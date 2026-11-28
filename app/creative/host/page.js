@@ -1,7 +1,7 @@
 'use client';
 
 // v64: CREATIVE CITY — màn chiếu của giáo viên (chỉ tài khoản admin).
-// Chọn/tạo phòng, chuyển trạm cho cả lớp, điều khiển câu đố Ảnh Lạ, bấm giờ vẽ,
+// Chọn/tạo phòng, chuyển trạm cho cả lớp, điều khiển câu đố Tiên Đoán, bấm giờ vẽ,
 // duyệt tranh, xem Phòng Tranh & word cloud cỡ lớn, sửa bộ câu hỏi và danh sách thương hiệu.
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -12,7 +12,8 @@ import {
   adminRooms, adminCreateRoom, adminUpdateRoom, adminResetRoom, adminPlayers, adminQuestions, adminSaveQuestion,
   adminDeleteQuestion, adminUploadQuizImage, adminArt, adminSetArt, adminBrands, adminSaveBrand, adminDeleteBrand,
   adminClearWords, adminQuiz, adminDraw, adminShuffleQuestions, adminScans, withZoom, parseQuizImage,
-  adminDeleteRoom, ccZone, ccStation, joinLink, CC_ZONES, CC_ZONE_VIEWS, CC_QUIZ_SECONDS, CC_QUIZ_COUNT,
+  adminDeleteRoom, ccZone, ccStation, joinLink, CC_ZONES, randomPin, publicUrl, CC_ANON,
+  adminAsks, adminSetAsk, adminPinAsk, adminClearAsks, adminSetDrawPrompt, CC_ZONE_VIEWS, CC_QUIZ_SECONDS, CC_QUIZ_COUNT,
 } from '@/lib/creative';
 import { Av, Board, Cloud, Pin, QuizPhoto, Ring, Shape, TILE_COLORS } from '../ui';
 
@@ -98,7 +99,7 @@ function Host() {
     try {
       const list = await adminPlayers(code);
       setPlayers(list);
-      if (seen.current) list.forEach((p) => { if (!seen.current.has(p.id)) pushToast({ name: p.name, color: p.color }); });
+      if (seen.current) list.forEach((p) => { if (!seen.current.has(p.id) && p.name !== CC_ANON) pushToast({ name: p.name, color: p.color }); });
       seen.current = new Set(list.map((p) => p.id));
     } catch { /* ignore */ }
   }, [code, pushToast]);
@@ -143,7 +144,7 @@ function Host() {
     const title = `${z ? `${ccStation(z).name} · ` : ''}Lớp ${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')} · ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
     try {
       for (let i = 0; i < 6; i += 1) {
-        const pin = String(100000 + Math.floor(Math.random() * 900000));
+        const pin = randomPin();
         try {
           await adminCreateRoom(pin, title, z);
           try { if (z) localStorage.setItem(`cc_host_zone_${pin}`, z); } catch { /* ignore */ }
@@ -247,9 +248,10 @@ function Host() {
               </div>
               {tab === 'gate' && <HostGate room={room} players={players} scans={Math.max(scans.size, players.length)} patchRoom={patchRoom} joinUrl={joinUrl} onStart={() => goStation(zone || 'guess')} />}
               {tab === 'guess' && <HostGuess room={room} st={st} offset={offset} questions={questions.filter((x) => x.active).slice(0, room.quiz_count ?? CC_QUIZ_COUNT)} allCount={questions.filter((x) => x.active).length} quiz={quiz} reloadQuestions={loadQuestions} patchRoom={patchRoom} />}
-              {tab === 'draw' && <HostDraw room={room} st={st} offset={offset} players={players} code={code} ping={ping} reload={loadRooms} />}
+              {tab === 'draw' && <HostDraw room={room} st={st} offset={offset} players={players} code={code} ping={ping} reload={loadRooms} goWall={() => goStation('wall')} />}
               {tab === 'wall' && <HostWall code={code} />}
               {tab === 'plaza' && <HostPlaza st={st} code={code} refresh={refresh} ping={ping} />}
+              {tab === 'ask' && <HostAsk code={code} ping={ping} />}
               {tab === 'questions' && <QuestionsEditor questions={questions} reload={loadQuestions} />}
               {tab === 'brands' && <BrandsEditor />}
               {tab === 'rooms' && <RoomsPanel rooms={rooms} current={room} onCreated={async (c) => { await loadRooms(); setCode(c); }} patchRoom={patchRoom} onDelete={deleteRoom}
@@ -257,7 +259,7 @@ function Host() {
             </div>
             <aside className="cc-host-side">
               <JoinCard url={joinUrl} code={code} zone={zone} players={st?.players ?? players.length} scans={Math.max(scans.size, players.length)} />
-              <div className="cc-glass cc-card"><span className="cc-label">Bảng điểm Ảnh Lạ</span><Board rows={st?.top} /></div>
+              {(!zone || zone === 'guess') && <div className="cc-glass cc-card"><span className="cc-label">Bảng điểm Tiên Đoán</span><Board rows={st?.top} /></div>}
             </aside>
           </div>
         )}
@@ -403,7 +405,7 @@ function HostGate({ room, players, scans, patchRoom, joinUrl, onStart }) {
   );
 }
 
-/* ------------------------------------------------------------------ Ảnh Lạ */
+/* ------------------------------------------------------------------ Tiên Đoán */
 // v68: chế độ TỰ CHẠY — bấm Bắt đầu một lần: mỗi câu 10 giây -> hết giờ lộ đáp án (5 giây)
 // -> bảng điểm (5 giây) -> tự sang câu tiếp theo, tới hết bộ câu hỏi.
 const REVEAL_S = 5;
@@ -496,8 +498,8 @@ function HostGuess({ room, st, offset, questions, allCount, quiz, reloadQuestion
     if (phase === 'board' && isLast) quiz('run', 0);
   };
 
-  if (!questions.length) return <><HH title="Phòng Ảnh Lạ" sub="Trạm 1" /><div className="cc-empty">Chưa có câu hỏi đang bật. Thêm ở tab Bộ câu hỏi.</div></>;
-  if (!q) return <><HH title="Phòng Ảnh Lạ" sub="Trạm 1 · đã hết câu hỏi"><button type="button" className="cc-btn" onClick={() => quiz('idle', 0)}>Về câu 1</button></HH><div className="cc-empty">Đã chơi hết {questions.length} câu.</div></>;
+  if (!questions.length) return <><HH title="Phòng Tiên Đoán" sub="Trạm 1" /><div className="cc-empty">Chưa có câu hỏi đang bật. Thêm ở tab Bộ câu hỏi.</div></>;
+  if (!q) return <><HH title="Phòng Tiên Đoán" sub="Trạm 1 · đã hết câu hỏi"><button type="button" className="cc-btn" onClick={() => quiz('idle', 0)}>Về câu 1</button></HH><div className="cc-empty">Đã chơi hết {questions.length} câu.</div></>;
 
   const autoBar = auto ? (
     <div className="cc-autobar">
@@ -568,94 +570,234 @@ function HostGuess({ room, st, offset, questions, allCount, quiz, reloadQuestion
 }
 
 /* ------------------------------------------------------------------ Xưởng Vẽ (bấm giờ + duyệt tranh) */
-function HostDraw({ room, st, offset, players, code, ping, reload }) {
+function HostDraw({ room, st, offset, players, code, ping, reload, goWall }) {
   const [mins, setMins] = useState(room.draw_minutes || 4);
   const [art, setArt] = useState([]);
+  const [brands, setBrands] = useState([]);
+  const [rolling, setRolling] = useState(null); // tên đề đang quay khi bốc
   const [now, setNow] = useState(Date.now());
   const [err, setErr] = useState('');
   const started = ms(room.draw_started_at);
-  useEffect(() => { if (!started) return undefined; const id = setInterval(() => setNow(Date.now()), 500); return () => clearInterval(id); }, [started]);
+  useEffect(() => { if (!started) return undefined; const id = setInterval(() => setNow(Date.now()), 250); return () => clearInterval(id); }, [started]);
+  useEffect(() => { adminBrands().then((b) => setBrands(b.filter((x) => x.active))).catch(() => {}); }, []);
   const loadArt = useCallback(async () => { try { setArt(await adminArt(code)); } catch (e) { setErr(ccError(e)); } }, [code]);
-  useEffect(() => { loadArt(); const id = setInterval(loadArt, 4000); return () => clearInterval(id); }, [loadArt]);
+  useEffect(() => { loadArt(); const id = setInterval(loadArt, 3000); return () => clearInterval(id); }, [loadArt]);
   const leftS = started ? room.draw_minutes * 60 - (now + offset - started) / 1000 : null;
+  const over = leftS != null && leftS <= 0;
   const pending = art.filter((a) => a.status === 'pending');
+  const roundArt = started ? art.filter((a) => ms(a.created_at) >= started - 5000) : [];
   const set = async (ids, status) => { try { await Promise.all(ids.map((id) => adminSetArt(id, status))); loadArt(); ping(); } catch (e) { setErr(ccError(e)); } };
-  const timer = async (m) => { try { await adminDraw(code, m); await reload(); ping(); } catch (e) { setErr(ccError(e)); } };
-  const counts = useMemo(() => {
-    const m = new Map(); players.forEach((p) => { if (p.brand) m.set(p.brand, (m.get(p.brand) || 0) + 1); });
-    return [...m.entries()].sort((a, b) => b[1] - a[1]);
-  }, [players]);
-  const maxC = Math.max(1, ...counts.map((c) => c[1]));
-  const uploaded = art.length;
+  const timer = async (m) => { setErr(''); try { await adminDraw(code, m); await reload(); ping(); } catch (e) { setErr(ccError(e)); } };
+  const endNow = async () => {
+    setErr('');
+    try { await adminUpdateRoom(code, { draw_started_at: new Date(Date.now() + offset - room.draw_minutes * 60000 - 1000).toISOString() }); await reload(); ping(); } catch (e) { setErr(ccError(e)); }
+  };
+  const prompt = brands.find((b) => b.name === room.draw_brand) || (room.draw_brand ? { name: room.draw_brand, item: room.draw_brand } : null);
+  // 🎲 bốc đề: quay vòng các đề khoảng 1,6 giây rồi dừng ở một đề ngẫu nhiên (khác đề đang có)
+  const roll = async () => {
+    if (!brands.length) { setErr('Chưa có đề vẽ nào đang bật. Thêm ở tab Đề vẽ.'); return; }
+    setErr('');
+    const pool = brands.length > 1 ? brands.filter((b) => b.name !== room.draw_brand) : brands;
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    let i = 0;
+    await new Promise((res) => {
+      const tick = () => {
+        i += 1; setRolling(brands[i % brands.length].item);
+        if (i < 16) setTimeout(tick, 50 + i * 9); else res();
+      };
+      tick();
+    });
+    setRolling(null);
+    try { await adminSetDrawPrompt(code, pick.name); await reload(); ping(); } catch (e) { setErr(ccError(e)); }
+  };
+  const stepMin = (d) => setMins((m) => Math.min(60, Math.max(1, (Number(m) || 1) + d)));
   return (
     <>
-      <HH title="Xưởng Vẽ Sáng Tạo" sub="Trạm 2 · đề vẽ vui + trò Vẽ tiếp 30 giây trên điện thoại, không vẽ logo hay tên nhãn hàng">
-        <input type="number" min={1} max={60} className="cc-input" style={{ width: 80, height: 40 }} value={mins} onChange={(e) => setMins(Number(e.target.value) || 1)} aria-label="Số phút vẽ" />
-        <button type="button" className="cc-btn" onClick={() => timer(mins)}>{started ? 'Bấm giờ lại' : 'Bấm giờ vẽ'}</button>
-        {started && <button type="button" className="cc-btn ghost" onClick={() => timer(null)}>Tắt đồng hồ</button>}
-      </HH>
+      <HH title="Xưởng Vẽ Sáng Tạo" sub="Trạm 2 · giáo viên bốc một đề chung, cả lớp vẽ cùng đề trên điện thoại xoay ngang" />
       {err && <p className="cc-err">{err}</p>}
-      <div className="cc-split">
-        <div style={{ display: 'grid', gap: 12, alignContent: 'start' }}>
-          <span className="cc-label">Thời gian còn lại</span>
-          <div className="cc-bigclock">{leftS == null ? `${room.draw_minutes}:00` : leftS > 0 ? fmtClock(leftS) : 'Hết giờ'}</div>
-          <div className="cc-stat"><span>Tranh đã tải lên</span><b>{uploaded} / {st?.players ?? players.length}</b></div>
-          <div className="cc-progress"><i style={{ width: `${players.length ? Math.min(100, (uploaded / players.length) * 100) : 0}%` }} /></div>
-          <span className="cc-label" style={{ marginTop: 6 }}>Đề đã phát</span>
-          {counts.length ? <div style={{ display: 'grid', gap: 8 }}>{counts.map(([b, c]) => <div key={b} className="cc-hbar"><span>{b}</span><div className="track"><i style={{ width: `${(c / maxC) * 100}%` }} /></div><b>{c}</b></div>)}</div>
-            : <div className="cc-empty">Chưa ai bốc đề.</div>}
-        </div>
-        <div style={{ display: 'grid', gap: 10, alignContent: 'start' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span className="cc-label">Hàng chờ duyệt ({pending.length})</span>
-            {pending.length > 1 && <button type="button" className="cc-btn mint sm" style={{ marginLeft: 'auto' }} onClick={() => set(pending.map((a) => a.id), 'ok')}>Duyệt tất cả</button>}
+      <div className="cc-drawhost">
+        <div className="cc-promptcard">
+          <span className="cc-label" style={{ color: 'var(--pink)' }}>① Đề chung của cả lớp</span>
+          <div className={`cc-promptcard-main${rolling ? ' rolling' : ''}`}>{rolling || prompt?.item || 'Chưa bốc đề'}</div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button type="button" className="cc-btn gold" onClick={roll} disabled={!!rolling || (started && !over)}>🎲 {prompt ? 'Bốc đề khác' : 'Bốc đề cho cả lớp'}</button>
+            {prompt && !started && <button type="button" className="cc-btn ghost" onClick={async () => { await adminSetDrawPrompt(code, null); await reload(); ping(); }}>Bỏ đề</button>}
           </div>
-          {pending.length ? (
-            <div className="cc-queue">
-              {pending.map((a) => (
-                <div key={a.id} className="cc-qitem">
-                  <Pin a={{ ...a, pending: false }} />
-                  <div className="qm"><div className="row">
-                    <button type="button" className="cc-btn mint sm" onClick={() => set([a.id], 'ok')}>Duyệt</button>
-                    <button type="button" className="cc-btn ghost sm" onClick={() => set([a.id], 'hidden')}>Ẩn</button>
-                  </div></div>
-                </div>
-              ))}
+        </div>
+        <div className="cc-promptcard timer">
+          <span className="cc-label">② Thời gian vẽ</span>
+          <div className={`cc-bigclock${!over && leftS != null && leftS <= 15 ? ' hot' : ''}`}>{leftS == null ? `${mins}:00` : over ? 'Hết giờ!' : fmtClock(leftS)}</div>
+          {(!started || over) ? (
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              <span className="cc-step">
+                <button type="button" onClick={() => stepMin(-1)} aria-label="Bớt 1 phút">−</button>
+                <input type="number" min={1} max={60} value={mins} onChange={(e) => setMins(Number(e.target.value) || 1)} aria-label="Số phút vẽ" />
+                <button type="button" onClick={() => stepMin(1)} aria-label="Thêm 1 phút">+</button>
+              </span>
+              <span className="cc-hint">phút</span>
+              <button type="button" className="cc-btn" onClick={() => timer(mins)} disabled={!prompt || !!rolling}>▶ {over ? 'Vẽ lượt mới' : 'Bắt đầu vẽ'}</button>
             </div>
-          ) : <div className="cc-empty">Chưa có tranh chờ duyệt.</div>}
+          ) : (
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button type="button" className="cc-btn ghost" onClick={endNow}>⏹ Kết thúc ngay (tự nộp bài)</button>
+            </div>
+          )}
+          <span className="cc-hint">{!prompt ? 'Bốc đề trước, rồi bấm Bắt đầu vẽ.' : !started ? 'Bấm Bắt đầu: điện thoại cả lớp tự mở khung vẽ toàn màn hình, xoay ngang.' : over ? 'Tranh đã tự nộp. Duyệt bên dưới rồi mở Phòng Tranh để cả lớp bình chọn.' : 'Hết giờ tranh tự nộp vào hàng chờ duyệt.'}</span>
+        </div>
+        <div className="cc-promptcard">
+          <span className="cc-label">③ Đã nộp lượt này</span>
+          <div className="cc-bigclock" style={{ color: 'var(--mint)' }}>{roundArt.length}<small style={{ fontSize: '.4em', color: 'var(--muted)' }}> / {st?.players ?? players.length}</small></div>
+          <div className="cc-progress"><i style={{ width: `${players.length ? Math.min(100, (roundArt.length / players.length) * 100) : 0}%` }} /></div>
+          <button type="button" className="cc-btn mint" onClick={async () => { if (pending.length) await set(pending.map((a) => a.id), 'ok'); goWall(); }}>
+            <span className="material-symbols-outlined" style={{ fontSize: 18 }}>how_to_vote</span>{pending.length ? `Duyệt ${pending.length} tranh & mở Phòng Tranh bình chọn` : 'Mở Phòng Tranh để bình chọn'}
+          </button>
         </div>
       </div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <span className="cc-label">Hàng chờ duyệt ({pending.length})</span>
+        {pending.length > 1 && <button type="button" className="cc-btn mint sm" style={{ marginLeft: 'auto' }} onClick={() => set(pending.map((a) => a.id), 'ok')}>Duyệt tất cả</button>}
+      </div>
+      {pending.length ? (
+        <div className="cc-masonry wide">
+          {pending.map((a) => (
+            <Pin key={a.id} a={{ ...a, pending: false }} extra={(
+              <div style={{ display: 'flex', gap: 6, marginTop: 4 }}>
+                <button type="button" className="cc-btn mint sm" onClick={() => set([a.id], 'ok')}>Duyệt</button>
+                <button type="button" className="cc-btn ghost sm" onClick={() => set([a.id], 'hidden')}>Ẩn</button>
+              </div>
+            )} />
+          ))}
+        </div>
+      ) : <div className="cc-empty">Chưa có tranh chờ duyệt.</div>}
     </>
   );
 }
 
 /* ------------------------------------------------------------------ Phòng Tranh */
+// v73: kiểu Pinterest + bảng vàng top 3 (nhiều tim nhất)
 function HostWall({ code }) {
   const [art, setArt] = useState([]);
   const [sort, setSort] = useState('new');
   const [open, setOpen] = useState(null);
   const load = useCallback(async () => { try { setArt(await adminArt(code)); } catch { /* ignore */ } }, [code]);
-  useEffect(() => { load(); const id = setInterval(load, 5000); return () => clearInterval(id); }, [load]);
+  useEffect(() => { load(); const id = setInterval(load, 4000); return () => clearInterval(id); }, [load]);
   let list = art.filter((a) => a.status === 'ok');
+  const top = [...list].filter((a) => a.hearts > 0).sort((a, b) => b.hearts - a.hearts).slice(0, 3);
+  const ranks = new Map(top.map((a, i) => [a.id, i + 1]));
   if (sort === 'hot') list = [...list].sort((a, b) => b.hearts - a.hearts);
+  const podium = top.length === 3 ? [top[1], top[0], top[2]] : top;
   return (
     <>
-      <HH title="Phòng Tranh" sub={`Trạm 3 · ${list.length} tác phẩm`}>
-        <button type="button" className={`cc-chip${sort === 'new' ? ' on' : ''}`} onClick={() => setSort('new')}>Mới nhất</button>
-        <button type="button" className={`cc-chip${sort === 'hot' ? ' on' : ''}`} onClick={() => setSort('hot')}>Nhiều tim nhất</button>
+      <HH title="Phòng Tranh" sub={`Trạm 3 · ${list.length} tác phẩm · cả lớp thả tim bình chọn trên điện thoại`}>
+        <div className="cc-sortseg">
+          <button type="button" className={sort === 'new' ? 'on' : ''} onClick={() => setSort('new')}>Mới nhất</button>
+          <button type="button" className={sort === 'hot' ? 'on' : ''} onClick={() => setSort('hot')}>♥ Nhiều tim nhất</button>
+        </div>
       </HH>
+      {sort === 'hot' && top.length > 0 && (
+        <div className="cc-podium">
+          {podium.map((a) => (
+            <figure key={a.id}>
+              <img src={publicUrl(a.image_path)} alt={a.title || `Tranh của ${a.author}`} />
+              <figcaption>{['🥇', '🥈', '🥉'][ranks.get(a.id) - 1]} {a.author} · ♥ {a.hearts}</figcaption>
+            </figure>
+          ))}
+        </div>
+      )}
       {list.length ? (
         <div className="cc-masonry wide">
-          {list.map((a) => <Pin key={a.id} a={a} onOpen={setOpen} extra={<button type="button" className="cc-btn ghost sm" onClick={async () => { await adminSetArt(a.id, 'hidden'); load(); }}>Ẩn tranh</button>} />)}
+          {list.map((a) => <Pin key={a.id} a={a} rank={ranks.get(a.id)} onOpen={setOpen} extra={<button type="button" className="cc-btn ghost sm" style={{ justifySelf: 'start' }} onClick={async () => { await adminSetArt(a.id, 'hidden'); load(); }}>Ẩn tranh</button>} />)}
         </div>
       ) : <div className="cc-empty">Chưa có tranh nào được duyệt.</div>}
       {open && (
-        <div role="dialog" aria-modal="true" onClick={() => setOpen(null)} style={{ position: 'fixed', inset: 0, zIndex: 60, background: 'rgba(5,4,10,.82)', display: 'grid', placeItems: 'center', padding: 24 }}>
-          <div className="cc-glass" style={{ maxWidth: 760, width: '100%', overflow: 'hidden', background: 'var(--surface)' }}>
-            <Pin a={open} />
+        <div className="cc-lightbox" role="dialog" aria-modal="true" onClick={() => setOpen(null)}>
+          <div className="cc-lightbox-in" style={{ width: 'min(900px,100%)' }}>
+            <img src={publicUrl(open.image_path)} alt={open.title || 'Tranh'} style={{ maxHeight: '76vh' }} />
+            <div className="cc-lightbox-meta"><h3>{open.title || `Tranh của ${open.author}`}</h3><span className="cc-hint">{open.brand} · bởi {open.author} · ♥ {open.hearts}</span></div>
           </div>
         </div>
       )}
+    </>
+  );
+}
+
+/* ------------------------------------------------------------------ v73: Đảo Câu Hỏi */
+// Câu hỏi ẩn danh hiện lên màn chiếu như đang hỏi trực tiếp. Không ghim câu nào -> tự chiếu câu mới nhất.
+function HostAsk({ code, ping }) {
+  const [asks, setAsks] = useState(null);
+  const [tab, setTab] = useState('hot');
+  const [confirm, setConfirm] = useState(false);
+  const [err, setErr] = useState('');
+  const load = useCallback(async () => { try { setAsks(await adminAsks(code)); } catch (e) { setErr(ccError(e)); } }, [code]);
+  useEffect(() => {
+    load(); const id = setInterval(load, 2500);
+    const ch = ccChannel(code, (m) => { if (m?.kind === 'ask') load(); });
+    return () => { clearInterval(id); ch.close(); };
+  }, [load, code]);
+  const all = asks || [];
+  const open = all.filter((a) => a.status === 'new');
+  const pinned = all.find((a) => a.pinned && a.status !== 'hidden');
+  const spot = pinned || open[0] || null; // không ghim -> câu mới nhất chưa trả lời
+  const act = async (fn) => { setErr(''); try { await fn(); await load(); ping(); } catch (e) { setErr(ccError(e)); } };
+  const nextTop = () => [...open].filter((a) => a.id !== spot?.id).sort((a, b) => b.votes - a.votes || Date.parse(a.created_at) - Date.parse(b.created_at))[0];
+  let list = all.filter((a) => (tab === 'done' ? a.status === 'answered' : tab === 'hidden' ? a.status === 'hidden' : a.status === 'new'));
+  if (tab === 'hot') list = [...list].sort((a, b) => b.votes - a.votes || Date.parse(b.created_at) - Date.parse(a.created_at));
+  return (
+    <>
+      <HH title="Đảo Câu Hỏi" sub={`Trạm 5 · hỏi ẩn danh · ${open.length} câu chờ trả lời / ${all.filter((a) => a.status !== 'hidden').length} câu`}>
+        {confirm
+          ? <><span className="cc-hint">Xoá toàn bộ câu hỏi?</span><button type="button" className="cc-btn danger sm" onClick={() => { setConfirm(false); act(() => adminClearAsks(code)); }}>Xoá</button><button type="button" className="cc-btn ghost sm" onClick={() => setConfirm(false)}>Giữ lại</button></>
+          : <button type="button" className="cc-btn ghost sm" onClick={() => setConfirm(true)}>Xoá tất cả câu hỏi</button>}
+      </HH>
+      {err && <p className="cc-err">{err}</p>}
+      <div className="cc-askhost">
+        <div className="cc-spot">
+          {spot ? (
+            <>
+              <div className="cc-spot-who"><span className="cc-anon"><span className="material-symbols-outlined">visibility_off</span></span>Một bạn ẩn danh hỏi{pinned ? '' : ' · vừa gửi'}</div>
+              <div key={spot.id} className={`cc-spot-bubble${spot.body.length > 140 ? ' long' : ''}`}>{spot.body}</div>
+              <div className="cc-spot-meta">
+                <span><b>{spot.votes}</b> bạn cũng muốn hỏi</span>
+                <span style={{ marginLeft: 'auto', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <button type="button" className="cc-btn mint" onClick={() => act(async () => { await adminSetAsk(spot.id, { status: 'answered', pinned: false }); const n = nextTop(); if (n && pinned) await adminPinAsk(code, n.id); })}>✓ Đã trả lời{pinned ? ' · câu tiếp' : ''}</button>
+                  {nextTop() && <button type="button" className="cc-btn ghost" onClick={() => act(() => adminPinAsk(code, nextTop().id))}>Câu nổi bật tiếp ›</button>}
+                  {pinned && <button type="button" className="cc-btn ghost sm" onClick={() => act(() => adminPinAsk(code, null))}>Bỏ ghim (tự chiếu câu mới)</button>}
+                </span>
+              </div>
+            </>
+          ) : (
+            <div className="cc-spot-empty"><span className="q">?</span>Chưa có câu hỏi nào<span className="cc-hint" style={{ fontSize: 15 }}>Mời học sinh quét QR để hỏi ẩn danh. Câu hỏi sẽ hiện lên đây ngay.</span></div>
+          )}
+        </div>
+        <div className="cc-glass cc-card" style={{ alignContent: 'start' }}>
+          <div className="cc-sortseg" role="tablist">
+            <button type="button" className={tab === 'hot' ? 'on' : ''} onClick={() => setTab('hot')}>Nổi bật</button>
+            <button type="button" className={tab === 'new' ? 'on' : ''} onClick={() => setTab('new')}>Mới</button>
+            <button type="button" className={tab === 'done' ? 'on' : ''} onClick={() => setTab('done')}>Đã trả lời</button>
+            <button type="button" className={tab === 'hidden' ? 'on' : ''} onClick={() => setTab('hidden')}>Đã ẩn</button>
+          </div>
+          {asks == null ? <span className="cc-hint">Đang tải…</span> : list.length ? (
+            <div className="cc-askq">
+              {list.map((a) => (
+                <div key={a.id} className={`cc-askq-item${spot?.id === a.id ? ' on' : ''}${a.status === 'answered' ? ' done' : ''}`}>
+                  <p>{a.body}</p>
+                  <div className="cc-askq-row">
+                    <span className="v">▲ {a.votes}</span>
+                    {a.status === 'hidden'
+                      ? <button type="button" className="cc-btn ghost sm" onClick={() => act(() => adminSetAsk(a.id, { status: 'new' }))}>Hiện lại</button>
+                      : <>
+                        {spot?.id !== a.id && <button type="button" className="cc-btn gold sm" onClick={() => act(async () => { if (a.status !== 'new') await adminSetAsk(a.id, { status: 'new' }); await adminPinAsk(code, a.id); })}>Chiếu</button>}
+                        {a.status === 'new' && <button type="button" className="cc-btn ghost sm" onClick={() => act(() => adminSetAsk(a.id, { status: 'answered', pinned: false }))}>✓</button>}
+                        <button type="button" className="cc-btn ghost sm" onClick={() => act(() => adminSetAsk(a.id, { status: 'hidden', pinned: false }))}>Ẩn</button>
+                      </>}
+                    <span className="cc-hint" style={{ marginLeft: 'auto' }}>{new Date(a.created_at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : <div className="cc-empty">Không có câu nào.</div>}
+        </div>
+      </div>
     </>
   );
 }
@@ -665,7 +807,7 @@ function HostPlaza({ st, code, refresh, ping }) {
   const [confirm, setConfirm] = useState(false);
   return (
     <>
-      <HH title="Quảng trường" sub="Trạm 4 · kết bài">
+      <HH title="Quảng trường Ngôn Từ" sub="Trạm 4 · kết bài · từ nào nhiều người viết càng to, càng sáng">
         {confirm
           ? <><span className="cc-hint">Xoá toàn bộ từ?</span><button type="button" className="cc-btn danger sm" onClick={async () => { await adminClearWords(code); setConfirm(false); ping(); refresh(); }}>Xoá</button><button type="button" className="cc-btn ghost sm" onClick={() => setConfirm(false)}>Giữ lại</button></>
           : <button type="button" className="cc-btn ghost sm" onClick={() => setConfirm(true)}>Xoá word cloud</button>}
@@ -681,7 +823,7 @@ function QuestionsEditor({ questions, reload }) {
   const blank = { question: 'Đây là gì?', opts: ['', '', '', ''], ok: 0, sort: (questions.at(-1)?.sort || 0) + 1, active: true, image_path: null, builtin: null };
   return (
     <>
-      <HH title="Bộ câu hỏi Ảnh Lạ" sub={`Dùng chung cho mọi phòng · ${questions.filter((x) => x.active).length} câu đang bật`}>
+      <HH title="Bộ câu hỏi Tiên Đoán" sub={`Dùng chung cho mọi phòng · ${questions.filter((x) => x.active).length} câu đang bật`}>
         <button type="button" className="cc-btn ghost sm" onClick={async () => { await adminShuffleQuestions(); reload(); }}>🔀 Xáo trộn thứ tự + đáp án</button>
       </HH>
       <p className="cc-hint" style={{ margin: 0 }}>Ảnh thật được phóng sát vào một chi tiết; khi lộ đáp án mới hiện toàn cảnh. Chỉnh độ phóng và điểm phóng ngay dưới ảnh. Mỗi lần tạo lớp mới, bộ câu hỏi tự xáo trộn.</p>
@@ -709,7 +851,7 @@ function QuestionRow({ q, reload, isNew }) {
   const upload = async (e) => {
     const f = e.target.files?.[0]; if (!f) return;
     setBusy(true); setMsg('Đang tải ảnh…');
-    try { const path = withZoom(await adminUploadQuizImage(f), 2.5, 50, 50); setRow((r) => ({ ...r, image_path: path })); if (!isNew) await save({ image_path: path }); else setMsg('Đã chọn ảnh, bấm Thêm câu hỏi để lưu.'); } catch (ex) { setMsg(ccError(ex)); } finally { setBusy(false); e.target.value = ''; }
+    try { const path = withZoom(await adminUploadQuizImage(f), 4, 50, 50); setRow((r) => ({ ...r, image_path: path })); if (!isNew) await save({ image_path: path }); else setMsg('Đã chọn ảnh, bấm Thêm câu hỏi để lưu.'); } catch (ex) { setMsg(ccError(ex)); } finally { setBusy(false); e.target.value = ''; }
   };
   const hasPic = row.image_path || row.builtin;
   const im = parseQuizImage(row.image_path);
@@ -722,14 +864,14 @@ function QuestionRow({ q, reload, isNew }) {
         <input id={`qf-${row.id || 'new'}`} type="file" accept="image/*" className="cc-sr" onChange={upload} />
         {im && (
           <div style={{ display: 'grid', gap: 4, fontSize: 11 }} className="cc-hint">
-            <label>Phóng {im.z}x<input type="range" min={1} max={6} step={0.5} value={im.z} onChange={(e) => setZoom(Number(e.target.value), im.x, im.y)} style={{ width: '100%' }} /></label>
+            <label>Phóng {im.z}x<input type="range" min={1} max={8} step={0.5} value={im.z} onChange={(e) => setZoom(Number(e.target.value), im.x, im.y)} style={{ width: '100%' }} /></label>
             {im.z > 1 && <>
               <label>Ngang {im.x}%<input type="range" min={0} max={100} step={5} value={im.x} onChange={(e) => setZoom(im.z, Number(e.target.value), im.y)} style={{ width: '100%' }} /></label>
               <label>Dọc {im.y}%<input type="range" min={0} max={100} step={5} value={im.y} onChange={(e) => setZoom(im.z, im.x, Number(e.target.value))} style={{ width: '100%' }} /></label>
             </>}
           </div>
         )}
-        <input className="cc-input" style={{ height: 32, fontSize: 11 }} placeholder="…hoặc dán link ảnh" value={im && /^https?:/.test(im.base) ? im.base : ''} onChange={(e) => set('image_path', e.target.value.trim() ? withZoom(e.target.value.trim(), im?.z || 3, im?.x ?? 50, im?.y ?? 50) : null)} aria-label="Link ảnh" />
+        <input className="cc-input" style={{ height: 32, fontSize: 11 }} placeholder="…hoặc dán link ảnh" value={im && /^https?:/.test(im.base) ? im.base : ''} onChange={(e) => set('image_path', e.target.value.trim() ? withZoom(e.target.value.trim(), im?.z || 4, im?.x ?? 50, im?.y ?? 50) : null)} aria-label="Link ảnh" />
         {row.image_path && row.builtin && <button type="button" className="cc-btn ghost sm" onClick={() => (isNew ? set('image_path', null) : save({ image_path: null }))}>Dùng hình minh hoạ</button>}
       </div>
       <div style={{ display: 'grid', gap: 8, minWidth: 0 }}>
@@ -807,15 +949,19 @@ function BrandRow({ b, onSave, onDelete }) {
 /* ------------------------------------------------------------------ Phòng */
 function RoomsPanel({ rooms, current, onCreated, patchRoom, onReset, onDelete }) {
   const [delCode, setDelCode] = useState('');
+  // v73: mã phòng tự có sẵn (6 số ngẫu nhiên, không trùng lớp đang có); vẫn sửa được
+  const freshPin = useCallback(() => { let c = randomPin(); for (let i = 0; i < 20 && rooms.some((r) => r.code === c); i += 1) c = randomPin(); return c; }, [rooms]);
   const [code, setCode] = useState('');
+  useEffect(() => { setCode((c) => c || freshPin()); }, [freshPin]);
   const [title, setTitle] = useState('');
+  const [newZone, setNewZone] = useState('');
   const [err, setErr] = useState('');
   const [confirm, setConfirm] = useState(false);
   const create = async (e) => {
     e.preventDefault(); setErr('');
     const c = normRoom(code);
     if (!/^[A-Z0-9-]{3,16}$/.test(c)) { setErr('Mã phòng 3–16 ký tự: chữ không dấu, số hoặc dấu gạch.'); return; }
-    try { await adminCreateRoom(c, title.trim() || 'Creative City'); setCode(''); setTitle(''); onCreated(c); } catch (ex) { setErr(ex?.code === '23505' ? 'Mã phòng này đã có.' : ccError(ex)); }
+    try { await adminCreateRoom(c, title.trim() || 'Creative City', newZone || null); try { if (newZone) localStorage.setItem(`cc_host_zone_${c}`, newZone); } catch { /* ignore */ } setCode(randomPin()); setTitle(''); onCreated(c); } catch (ex) { setErr(ex?.code === '23505' ? 'Mã phòng này đã có.' : ccError(ex)); }
   };
   return (
     <div style={{ display: 'grid', gap: 16, paddingTop: current ? 0 : 18 }}>
@@ -824,8 +970,8 @@ function RoomsPanel({ rooms, current, onCreated, patchRoom, onReset, onDelete })
         <div className="cc-glass cc-card">
           <span className="cc-label">Phòng đang mở · {current.code}</span>
           <div className="cc-field"><label htmlFor="cc-rt">Tên buổi học</label><input id="cc-rt" className="cc-input" defaultValue={current.title} onBlur={(e) => e.target.value.trim() && e.target.value !== current.title && patchRoom({ title: e.target.value.trim() })} /></div>
-          <div className="cc-field"><label htmlFor="cc-qs">Số giây mỗi câu Ảnh Lạ</label><input id="cc-qs" className="cc-input" style={{ width: 100 }} type="number" min={3} max={120} defaultValue={current.quiz_seconds} key={`s${current.quiz_seconds}`} onBlur={(e) => { const v = Math.min(120, Math.max(3, Number(e.target.value) || CC_QUIZ_SECONDS)); if (v !== current.quiz_seconds) patchRoom({ quiz_seconds: v }); }} /></div>
-          <div className="cc-field"><label htmlFor="cc-qc">Số câu Ảnh Lạ mỗi lượt</label><input id="cc-qc" className="cc-input" style={{ width: 100 }} type="number" min={1} max={100} defaultValue={current.quiz_count ?? CC_QUIZ_COUNT} key={`c${current.quiz_count}`} onBlur={(e) => { const v = Math.min(100, Math.max(1, Number(e.target.value) || CC_QUIZ_COUNT)); if (v !== (current.quiz_count ?? CC_QUIZ_COUNT)) patchRoom({ quiz_count: v }); }} /></div>
+          <div className="cc-field"><label htmlFor="cc-qs">Số giây mỗi câu Tiên Đoán</label><input id="cc-qs" className="cc-input" style={{ width: 100 }} type="number" min={3} max={120} defaultValue={current.quiz_seconds} key={`s${current.quiz_seconds}`} onBlur={(e) => { const v = Math.min(120, Math.max(3, Number(e.target.value) || CC_QUIZ_SECONDS)); if (v !== current.quiz_seconds) patchRoom({ quiz_seconds: v }); }} /></div>
+          <div className="cc-field"><label htmlFor="cc-qc">Số câu Tiên Đoán mỗi lượt</label><input id="cc-qc" className="cc-input" style={{ width: 100 }} type="number" min={1} max={100} defaultValue={current.quiz_count ?? CC_QUIZ_COUNT} key={`c${current.quiz_count}`} onBlur={(e) => { const v = Math.min(100, Math.max(1, Number(e.target.value) || CC_QUIZ_COUNT)); if (v !== (current.quiz_count ?? CC_QUIZ_COUNT)) patchRoom({ quiz_count: v }); }} /></div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
             <button type="button" className="cc-btn ghost sm" onClick={() => patchRoom({ is_open: !current.is_open })}>{current.is_open ? 'Đóng phòng' : 'Mở lại phòng'}</button>
             {confirm
@@ -843,9 +989,16 @@ function RoomsPanel({ rooms, current, onCreated, patchRoom, onReset, onDelete })
         </div>
       )}
       <form className="cc-glass cc-card" onSubmit={create}>
-        <span className="cc-label">Tạo phòng mới</span>
+        <span className="cc-label">Tạo phòng mới · mã có sẵn, bấm 🎲 để đổi</span>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <input className="cc-input" style={{ maxWidth: 200 }} value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="Mã, VD: CC-2711" aria-label="Mã phòng" />
+          <span className="cc-codefield">
+            <input className="cc-input" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="Mã phòng" aria-label="Mã phòng (tự có sẵn, sửa được)" />
+            <button type="button" onClick={() => setCode(freshPin())} title="Đổi mã khác" aria-label="Đổi mã khác"><span className="material-symbols-outlined" style={{ fontSize: 18 }}>casino</span></button>
+          </span>
+          <select className="cc-input" style={{ width: 'auto' }} value={newZone} onChange={(e) => setNewZone(e.target.value)} aria-label="Khu">
+            <option value="">Cả thành phố</option>
+            {CC_ZONES.map((z) => <option key={z} value={z}>{ccStation(z).full}</option>)}
+          </select>
           <input className="cc-input" style={{ flex: 1, minWidth: 200 }} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Tên buổi, VD: THPT Lê Quý Đôn · 11A2" aria-label="Tên buổi" />
           <button className="cc-btn" type="submit">Tạo phòng</button>
         </div>

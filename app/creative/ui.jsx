@@ -61,37 +61,60 @@ export function Board({ rows, meName }) {
 }
 
 const WC = ['#ffd27a', '#ff8fb1', '#7ee8ff', '#c6bfff', '#5ee0a0', '#ece9f5', '#ffb876'];
+// v73: Quảng trường Ngôn Từ — từ nào nhiều người viết thì TO hơn, ĐẬM hơn và SÁNG hơn (phát sáng, từ đứng đầu nhấp nháy).
 export function Cloud({ words, big = false, highlight }) {
   const list = words || [];
   if (!list.length) return <div className={`cc-cloud${big ? ' big' : ''}`}><span className="cc-hint" style={{ fontFamily: 'Inter' }}>Chưa có từ nào. Hãy là người đầu tiên!</span></div>;
   const max = Math.max(...list.map((w) => w.n));
-  const k = big ? 1.7 : 1;
+  const min = Math.min(...list.map((w) => w.n));
+  const k = big ? 1.75 : 1;
+  // xếp từ to ở giữa, nhỏ dần ra hai bên
+  const order = [];
+  list.forEach((w, i) => { if (i % 2) order.push(w); else order.unshift(w); });
   return (
     <div className={`cc-cloud${big ? ' big' : ''}`} aria-live="polite">
-      {list.map((w, i) => (
-        <span key={w.w} style={{ fontSize: `${(13 + (24 * w.n) / max) * k}px`, color: WC[i % WC.length], textShadow: w.w === highlight ? '0 0 16px currentColor' : undefined }}>{w.w}</span>
-      ))}
+      {order.map((w) => {
+        const i = list.indexOf(w);
+        const t = max === min ? 1 : (w.n - min) / (max - min); // 0 = ít nhất, 1 = nhiều nhất
+        const g = Math.round(4 + 22 * t) * (big ? 1.4 : 1);
+        const glow = t > 0.15 ? `0 0 ${g}px currentColor, 0 0 ${Math.round(g / 3)}px currentColor` : 'none';
+        const top = w.n === max && max > 1;
+        return (
+          <span key={w.w} className={`cc-word${top ? ' top' : ''}${w.w === highlight ? ' mine' : ''}`} title={`${w.n} lượt`}
+            style={{
+              fontSize: `${(13 + 30 * (w.n / max)) * k}px`,
+              fontWeight: 300 + Math.round(t * 4) * 100,
+              color: WC[i % WC.length],
+              opacity: 0.5 + 0.5 * t,
+              filter: `brightness(${(0.8 + 0.45 * t).toFixed(2)}) saturate(${(0.8 + 0.5 * t).toFixed(2)})`,
+              textShadow: glow,
+            }}>{w.w}</span>
+        );
+      })}
     </div>
   );
 }
 
-export function Pin({ a, onOpen, onHeart, extra, fresh }) {
+// v73: thẻ tranh kiểu Pinterest — ảnh bo tròn, tim nổi trên ảnh, huy hiệu top 3, tên tác giả bên dưới.
+const MEDAL = ['🥇', '🥈', '🥉'];
+export function Pin({ a, onOpen, onHeart, extra, fresh, rank }) {
   return (
-    <article className={`cc-pin${fresh ? ' new' : ''}`}>
-      <button type="button" className="art" onClick={() => onOpen && onOpen(a)} aria-label={`Xem lớn ${a.title || 'tranh'}`}>
-        <img src={publicUrl(a.image_path)} alt={a.title || 'Tranh của học sinh'} loading="lazy" />
-      </button>
-      {a.pending && <span className="cc-pending">Chờ duyệt</span>}
+    <article className={`cc-pin${fresh ? ' new' : ''}${rank ? ` top top${rank}` : ''}`}>
+      <div className="cc-pin-art">
+        <button type="button" className="art" onClick={() => onOpen && onOpen(a)} aria-label={`Xem lớn ${a.title || 'tranh'}`}>
+          <img src={publicUrl(a.image_path)} alt={a.title || 'Tranh của học sinh'} loading="lazy" />
+        </button>
+        {rank && <span className="cc-medal" title={`Hạng ${rank}`}>{MEDAL[rank - 1]}</span>}
+        {a.pending && <span className="cc-pending">Chờ duyệt</span>}
+        {!a.pending && a.mine && <span className="cc-minetag">Của em</span>}
+        {onHeart
+          ? <button type="button" className={`cc-heartbtn${a.liked ? ' on' : ''}`} onClick={() => onHeart(a)} disabled={a.pending} aria-pressed={!!a.liked} aria-label={a.liked ? 'Bỏ tim' : 'Thả tim'}>{a.liked ? '♥' : '♡'}<b>{a.hearts}</b></button>
+          : <span className="cc-heartbtn static">♥<b>{a.hearts}</b></span>}
+      </div>
       <div className="meta">
-        <b>{a.title || 'Chưa đặt tên'}</b>
+        {a.title && <b>{a.title}</b>}
         {a.caption && <span className="cap">{a.caption}</span>}
-        <div className="foot">
-          {a.brand ? <span className="cc-tag">{a.brand}</span> : <span />}
-          {onHeart
-            ? <button type="button" className={`cc-heart${a.liked ? ' on' : ''}`} onClick={() => onHeart(a)} disabled={a.pending} aria-pressed={!!a.liked}>{a.liked ? '♥' : '♡'} {a.hearts}</button>
-            : <span className="cc-heart">♥ {a.hearts}</span>}
-        </div>
-        <span className="cc-hint">bởi {a.author}</span>
+        <div className="by"><Av name={a.author} size={22} /><span>{a.author}</span></div>
         {extra}
       </div>
     </article>

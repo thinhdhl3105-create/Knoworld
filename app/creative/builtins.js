@@ -38,7 +38,8 @@ const vb = (a) => a.map((v) => v.toFixed(2)).join(' ');
 export function builtinSvg(key, uid, full = false) {
   const a = ART[key];
   if (!a) return '';
-  const c = full ? [0, 0, 200] : a.crop;
+  // v73: cắt sát hơn nữa (còn 60% vùng cũ, giữ tâm) để khó đoán hơn
+  const c = full ? [0, 0, 200] : [a.crop[0] + a.crop[2] * 0.2, a.crop[1] + a.crop[2] * 0.2, a.crop[2] * 0.6];
   const h = c[2] * 0.75;
   return `<svg viewBox="${vb([c[0], c[1] + (c[2] - h) / 2, c[2], h])}" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">${uniq(a.svg, uid)}</svg>`;
 }

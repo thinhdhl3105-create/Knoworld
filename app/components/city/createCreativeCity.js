@@ -44,7 +44,7 @@ export function createCreativeCity(root, opts = {}) {
   const HOME_T = new THREE.Vector3(0, -2, 0);
   camera.position.copy(HOME_T).add(CAM_DIR);
   let vBase = 100, aspect = 1;
-  const homeZoom = () => Math.min(vBase * aspect / 150, vBase / 118) * (RW() < 500 ? 1.35 : 1);
+  const homeZoom = () => Math.min(vBase * aspect / 165, vBase / 130) /* v73: chừa chỗ cho Đảo Câu Hỏi */ * (RW() < 500 ? 1.35 : 1);
   function fit() {
     aspect = RW() / RH();
     vBase = Math.max(100, 170 / aspect);
@@ -223,6 +223,12 @@ export function createCreativeCity(root, opts = {}) {
       nbox(d.cx + s * (hs + 0.04), Y0 - 0.06, d.cz, 0.06, 0.06, d.size, d.color, g);
     }
     floorGlow(d.cx, Y0 + 0.02, d.cz, d.size * 1.1, d.size * 1.1, d.color, 0.08, g);
+    if (d.island) { // v73: ốc đảo bay — khối đá lơ lửng bên dưới
+      box(d.cx, -3.2, d.cz, d.size, 3.2, d.size, '#2a2540', g);
+      box(d.cx, -5.4, d.cz, d.size - 4, 2.2, d.size - 4, '#211d36', g);
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(d.size * 0.42, 9, 6), mat('#1a1730')); tip.rotation.x = Math.PI; tip.position.set(d.cx, -9.9, d.cz); g.add(tip);
+      floorGlow(d.cx, -12, d.cz, d.size * 1.6, d.size * 1.6, d.color, 0.25, g);
+    }
   }
   const Y = Y0;
 
@@ -422,6 +428,39 @@ export function createCreativeCity(root, opts = {}) {
     for (const [lx, lz] of [[-5, 4], [3, 4], [4, -5], [-5, -5]]) lamp(x0 - 1 + lx, Y, z0 - 1 + lz, '#d6ccff', g);
     for (const [bx, bz, w, dd, h] of [[11.5, -11, 4, 5, 11], [11.5, -3, 4, 4, 6], [11.5, 5, 4, 4, 8], [4, 12, 5, 4, 5], [-11, 12, 5, 4, 7]])
       bldg(x0 + bx, Y, z0 + bz, w, dd, h, c, 'lav', g);
+  }
+
+  // ---------- v73: Đảo Câu Hỏi (ốc đảo bay, nối bằng cầu neon) ----------
+  {
+    const d = D.ask, g = groups.ask, x0 = d.cx, z0 = d.cz, c = d.color, hs = d.size / 2;
+    // cầu nối từ trục đường phía bắc ra đảo
+    const z1 = -HALF - 1.5, z2 = z0 + hs + 0.5, zm = (z1 + z2) / 2, L = Math.abs(z2 - z1);
+    box(0, -0.25, zm, 4.2, 0.35, L, '#2b2846', g);
+    for (const sx of [-1, 1]) {
+      nbox(sx * 2.05, 0.95, zm, 0.08, 0.08, L, c, g);
+      for (let t = 0; t <= L; t += 3) cyl(sx * 2.05, 0.1, z1 - t, 0.07, 0.9, '#6b6790', g, 6);
+    }
+    const arch = new THREE.Mesh(new THREE.TorusGeometry(2.6, 0.12, 6, 30, Math.PI), neon(c)); arch.position.set(0, 0.1, z2 + 0.4); g.add(arch);
+    // sân tròn + tháp dấu hỏi
+    cyl(x0, Y, z0, 7, 0.25, '#3a3150', g, 36);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(7, 0.08, 6, 60), neon(c)); ring.rotation.x = -Math.PI / 2; ring.position.set(x0, Y + 0.27, z0); g.add(ring);
+    cyl(x0, Y + 0.25, z0, 2.1, 1.0, '#2e2a48', g, 20);
+    cyl(x0, Y + 1.25, z0, 1.5, 7.5, '#3a3458', g, 18, 1.15);
+    for (let fy = Y + 2; fy < Y + 8.4; fy += 1.2) { const t = new THREE.Mesh(new THREE.TorusGeometry(1.42 - (fy - Y) * 0.04, 0.05, 6, 30), neon(c)); t.rotation.x = Math.PI / 2; t.position.set(x0, fy, z0); g.add(t); }
+    const qm = textSprite('?', '#ffb876', 5.2, g); qm.position.set(x0, Y + 12.2, z0); bobbers.push({ o: qm, y: Y + 12.2, amp: 0.5 });
+    const qg = glow(x0, Y + 12, z0, 13, c, g, 0.55); bobbers.push({ o: qg, y: Y + 12, amp: 0, pulse: true });
+    // bong bóng hỏi đáp lơ lửng quanh tháp
+    const BUB = [['Tại sao…?', '#ffd27a'], ['Nếu như…?', '#7ee8ff'], ['Làm sao…?', '#ff8fb1'], ['Em hỏi nè', '#5ee0a0'], ['Cái gì…?', '#c6bfff']];
+    BUB.forEach(([t, col], i) => {
+      const a = i / BUB.length * Math.PI * 2 + 0.4; const sp = textSprite(t, col, 0.95, g);
+      const yy = Y + 4.5 + (i % 3) * 1.6; sp.position.set(x0 + Math.cos(a) * 5.2, yy, z0 + Math.sin(a) * 5.2);
+      bobbers.push({ o: sp, y: yy, amp: 0.35, ph: i * 1.3 });
+    });
+    // ghế ngồi + đèn + cây
+    for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; box(x0 + Math.cos(a) * 5, Y + 0.25, z0 + Math.sin(a) * 5, 1.1, 0.4, 0.5, '#5a4e7a', g).rotation.y = -a; }
+    for (const [lx, lz] of [[-8, -8], [8, -8], [-8, 8], [8, 8]]) { tree(x0 + lx, Y, z0 + lz, g, 1.2); }
+    for (const [lx, lz] of [[-3, 9.5], [3, 9.5]]) lamp(x0 + lx, Y, z0 + lz, '#ffd9a0', g);
+    const sg = signPlane('ĐẢO CÂU HỎI', 6.4, 1.1, '#ffb876', '#15121c', g); sg.position.set(x0, Y + 2.6, z0 + 2.12);
   }
 
   // ================= khu phố nền giữa các khu =================
@@ -641,7 +680,7 @@ export function createCreativeCity(root, opts = {}) {
 
   // ================= nhãn khu, chọn, bay tới =================
   const labelsEl = $('labels'), tip = $('tip');
-  const LBL_Y = { hub: 19.5, guess: 11.5, draw: 22.5, wall: 17.5, plaza: 11 };
+  const LBL_Y = { hub: 19.5, guess: 11.5, draw: 22.5, wall: 17.5, plaza: 11, ask: 16 };
   const v3 = new THREE.Vector3();
   for (const d of CC_DISTRICTS) {
     const l = document.createElement('button'); l.type = 'button'; l.className = 'ccx-lbl' + (d.id === 'hub' ? ' hub' : '');
