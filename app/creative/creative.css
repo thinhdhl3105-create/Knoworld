@@ -468,3 +468,29 @@ body:has(> main .cc), body:has(.cc){padding-bottom:0}
 .cc-promptcard-main{font:600 clamp(26px,2.6vw,40px)/1.15 var(--display);letter-spacing:-.02em;min-height:2.3em;display:flex;align-items:center}
 .cc-promptcard-main.rolling{color:var(--gold);filter:blur(.4px)}
 .cc-bigclock.hot{color:var(--coral);animation:ccBeat 1s infinite}
+
+/* ================================================================ v74: vẽ toàn màn hình kiểu app vẽ */
+.cc-padfull.fs{display:block;padding:0;background:#fbfaff;overflow:hidden;touch-action:none}
+.cc-padfull.fs .cc-padbox{position:absolute;inset:0;height:auto;min-height:0;background:#fbfaff;display:grid;place-items:center}
+.cc-padfull.fs .cc-pad{border:0;border-radius:0;box-shadow:none;max-width:none}
+.cc-fs-side{position:absolute;z-index:3;left:max(10px,env(safe-area-inset-left));top:50%;transform:translateY(-50%);max-height:calc(100% - 20px);overflow-y:auto;scrollbar-width:none;display:grid;gap:8px;justify-items:center;padding:10px 8px;border-radius:18px;background:rgba(22,20,32,.9);box-shadow:0 10px 30px rgba(0,0,0,.3);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.cc-fs-side::-webkit-scrollbar{display:none}
+.cc-fs-colors{display:grid;grid-template-columns:repeat(2,26px);gap:6px}
+.cc-fs-colors .cc-sw{width:26px;height:26px}
+.cc-fs-sep{display:block;width:100%;height:1px;background:rgba(255,255,255,.12)}
+.cc-fs-grid{display:grid;grid-template-columns:repeat(2,30px);gap:4px}
+.cc-fs-btn{width:30px;height:30px;border-radius:9px;border:0;background:transparent;color:#e9e6f5;display:grid;place-items:center;padding:0}
+.cc-fs-btn .material-symbols-outlined{font-size:20px}
+.cc-fs-btn .dot{display:block;border-radius:50%;box-shadow:0 0 0 1px rgba(255,255,255,.4)}
+.cc-fs-btn.on{background:var(--lav);color:var(--ink-on-lav)}
+.cc-fs-btn:disabled{opacity:.35}
+.cc-fs-zk{border:0;background:rgba(255,255,255,.1);color:#fff;border-radius:8px;font:600 11px var(--body);padding:4px 6px}
+.cc-fs-top{position:absolute;z-index:3;top:max(10px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right));display:flex;align-items:center;gap:8px;max-width:calc(100% - 120px);padding:5px 5px 5px 14px;border-radius:999px;background:rgba(22,20,32,.9);box-shadow:0 10px 30px rgba(0,0,0,.3);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.cc-fs-title{display:flex;align-items:center;gap:8px;min-width:0;font:600 14px var(--display);color:#fff}
+.cc-fs-title b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.cc-fs-title .cc-clock{font-size:16px}
+.cc-fs-top .cc-padfull-done{min-height:34px;height:34px;border-radius:999px;padding:0 14px}
+.cc-fs-top .cc-padfull-x{width:34px;height:34px}
+.cc-fs-rot{position:absolute;z-index:3;left:50%;bottom:10px;transform:translateX(-50%);display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:999px;background:rgba(22,20,32,.85);color:var(--pink);font:600 12px var(--body);pointer-events:none}
+.cc-fs-msg{position:absolute;z-index:3;left:50%;top:60px;transform:translateX(-50%);margin:0;padding:6px 12px;border-radius:999px;background:rgba(22,20,32,.9);color:#ffc4c4;font-size:12.5px;white-space:nowrap}
+.cc-padfull.fs .cc-pad-over{z-index:2}

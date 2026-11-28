@@ -454,16 +454,14 @@ function HalfDraw({ onDone }) {
     <div style={{ display: 'grid', gap: 12 }}>
       <div className="cc-brief cc-half-brief">
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-          <span className="cc-label" style={{ color: 'var(--pink)' }}>Vẽ tiếp · {HALF_SECONDS} giây</span>
+          <span className="cc-label" style={{ color: 'var(--pink)' }}>⚡ Vẽ tiếp · {HALF_SECONDS} giây</span>
           <span className={`cc-clock${running && left <= 10 ? ' hot' : ''}`}>{over ? 'Hết giờ!' : `0:${String(Math.ceil(left)).padStart(2, '0')}`}</span>
         </div>
-        <div className="cc-brief-main">Đây là <b>nửa {h.name}</b>. Nửa còn lại là gì?</div>
-        <div className="cc-rule">Vẽ tiếp bên phải đường đứt nét thành một thứ <b>hoàn toàn khác</b>: {h.hint}</div>
         {running && <div className="cc-half-bar"><i style={{ width: `${(left / HALF_SECONDS) * 100}%` }} /></div>}
       </div>
       <DrawPad key={`${idx}-${round}`} bg={bg} disabled={!running} blockMsg={over ? 'Hết 30 giây rồi! Mang tranh sang Phòng Tranh hoặc thử hình khác.' : 'Bấm Bắt đầu 30 giây rồi vẽ nhé.'}
-        head={<><span className="cc-label" style={{ color: 'var(--pink)' }}>Vẽ tiếp</span><b>Nửa {h.name} → nửa kia là gì?</b><span className={`cc-clock${running && left <= 10 ? ' hot' : ''}`}>{over ? 'Hết giờ!' : `0:${String(Math.ceil(left)).padStart(2, '0')}`}</span></>}
-        doneLabel="Mang sang Phòng Tranh" onDone={(img) => onDone({ img, brand: `Vẽ tiếp: nửa ${h.name}` })}
+        head={<><span className="cc-label" style={{ color: 'var(--pink)' }}>⚡ Vẽ tiếp</span><span className={`cc-clock${running && left <= 10 ? ' hot' : ''}`}>{over ? 'Hết giờ!' : `0:${String(Math.ceil(left)).padStart(2, '0')}`}</span></>}
+        doneLabel="Mang sang Phòng Tranh" onDone={(img) => onDone({ img, brand: 'Vẽ tiếp 30s' })}
         top={startAt == null && (
           <div className="cc-half-start">
             <button type="button" className="cc-btn" onClick={() => setStartAt(Date.now())}>▶ Bắt đầu 30 giây</button>
@@ -545,7 +543,7 @@ function DrawPad({ disabled, blockMsg, onDone, onTimeUp, bg = null, top = null, 
       if (!ref.current || !boxRef.current) return;
       const bw = box.clientWidth, bh = full ? box.clientHeight : 0;
       if (fluid && !s.current.drew && full && bw > 0 && bh > 0) {
-        const want = Math.min(2.8, Math.max(4 / 3, bw / bh));
+        const want = Math.min(3.2, Math.max(1, bw / bh)); // v74: khung trắng tràn đúng tỉ lệ màn hình
         const cur = s.current.w / s.current.h;
         if (Math.abs(want - cur) / cur > 0.03) initCanvas(FLUID_W, Math.round(FLUID_W / want));
       }
@@ -673,13 +671,6 @@ function DrawPad({ disabled, blockMsg, onDone, onTimeUp, bg = null, top = null, 
 
   const set = (k, v) => { s.current[k] = v; if (k === 'color') s.current.erase = false; force((n) => n + 1); };
   const done = () => { if (!s.current.drew) { setMsg('Khung vẽ còn trống.'); return; } exitFull(); onDone(ref.current.toDataURL('image/png')); };
-  const zoomTools = (
-    <span className="cc-zoomtools" role="group" aria-label="Phóng to khung vẽ">
-      <button type="button" className="cc-tool" onClick={() => zoomBtn(1 / 1.4)} disabled={zk <= 1} aria-label="Thu nhỏ">−</button>
-      <button type="button" className="cc-tool zk" onClick={resetZoom} title="Về 100%">{Math.round(zk * 100)}%</button>
-      <button type="button" className="cc-tool" onClick={() => zoomBtn(1.4)} disabled={zk >= ZMAX} aria-label="Phóng to">+</button>
-    </span>
-  );
   const tools = (
     <>
       <div className="cc-tools cc-colors">
@@ -690,41 +681,73 @@ function DrawPad({ disabled, blockMsg, onDone, onTimeUp, bg = null, top = null, 
         <button type="button" className={`cc-tool${s.current.erase ? ' on' : ''}`} onClick={() => set('erase', !s.current.erase)}>Tẩy</button>
         <button type="button" className="cc-tool" disabled={disabled && !!bg} onClick={() => { const h = s.current.hist.pop(); if (h) ctx().putImageData(h, 0, 0); }}>Hoàn tác</button>
         <button type="button" className="cc-tool" disabled={disabled && !!bg} onClick={() => { snap(); paintBg(); }}>Xoá</button>
-        {full && zoomTools}
       </div>
     </>
   );
-  return (
-    <div className={full ? `cc-padfull land${rot ? ' rot' : ''}` : ''}>
-      {full && (
-        <div className="cc-padfull-head">
-          <div className="cc-padfull-title">{head}</div>
-          {rot && <span className="cc-rot-hint"><span className="cc-rotate-ico" aria-hidden="true">📱</span>Cầm ngang</span>}
+  // v74: toàn màn hình kiểu app vẽ — khung trắng tràn hết màn hình, công cụ nổi đè lên (thanh dọc bên trái + nút góc trên)
+  const undo = () => { const h = s.current.hist.pop(); if (h) ctx().putImageData(h, 0, 0); };
+  const sideTools = (
+    <div className="cc-fs-side" onPointerDown={(e) => e.stopPropagation()}>
+      <div className="cc-fs-colors">
+        {PEN.map((c) => <button key={c} type="button" className={`cc-sw${s.current.color === c && !s.current.erase ? ' on' : ''}`} style={{ background: c }} onClick={() => set('color', c)} aria-label={`Màu ${c}`} />)}
+      </div>
+      <i className="cc-fs-sep" />
+      <div className="cc-fs-grid">
+        {[[3, 6], [7, 10], [16, 16]].map(([v, d]) => (
+          <button key={v} type="button" className={`cc-fs-btn${s.current.size === v && !s.current.erase ? ' on' : ''}`} onClick={() => { set('size', v); set('erase', false); }} aria-label={`Nét ${v}`}>
+            <span className="dot" style={{ width: d, height: d, background: s.current.erase ? '#fff' : s.current.color }} />
+          </button>
+        ))}
+        <button type="button" className={`cc-fs-btn${s.current.erase ? ' on' : ''}`} onClick={() => set('erase', !s.current.erase)} aria-label="Tẩy" title="Tẩy"><span className="material-symbols-outlined">ink_eraser</span></button>
+        <button type="button" className="cc-fs-btn" disabled={disabled && !!bg} onClick={undo} aria-label="Hoàn tác" title="Hoàn tác"><span className="material-symbols-outlined">undo</span></button>
+        <button type="button" className="cc-fs-btn" disabled={disabled && !!bg} onClick={() => { snap(); paintBg(); }} aria-label="Xoá hết" title="Xoá hết"><span className="material-symbols-outlined">delete</span></button>
+      </div>
+      <i className="cc-fs-sep" />
+      <div className="cc-fs-grid">
+        <button type="button" className="cc-fs-btn" onClick={() => zoomBtn(1.4)} disabled={zk >= ZMAX} aria-label="Phóng to"><span className="material-symbols-outlined">zoom_in</span></button>
+        <button type="button" className="cc-fs-btn" onClick={() => zoomBtn(1 / 1.4)} disabled={zk <= 1} aria-label="Thu nhỏ"><span className="material-symbols-outlined">zoom_out</span></button>
+      </div>
+      {zk > 1 && <button type="button" className="cc-fs-zk" onClick={resetZoom} title="Về 100%">{Math.round(zk * 100)}%</button>}
+    </div>
+  );
+  const box = (
+    <div className="cc-padbox" ref={boxRef}>
+      <div className="cc-pad" ref={padRef} style={{ position: 'relative', transformOrigin: '0 0' }}>
+        <canvas ref={ref} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} aria-label="Khung vẽ" />
+        {top && <div className="cc-pad-over">{top}</div>}
+      </div>
+    </div>
+  );
+  if (full) {
+    return (
+      <div className={`cc-padfull fs${rot ? ' rot' : ''}`}>
+        {box}
+        {sideTools}
+        <div className="cc-fs-top" onPointerDown={(e) => e.stopPropagation()}>
+          <div className="cc-fs-title">{head}</div>
           <button type="button" className="cc-btn cc-padfull-done" onClick={done} disabled={disabled && !!onTimeUp}>{doneLabel}</button>
           <button type="button" className="cc-padfull-x" onClick={exitFull} aria-label="Thu nhỏ khung vẽ"><span className="material-symbols-outlined">close_fullscreen</span></button>
         </div>
-      )}
-      {!full && touchDev && !land && (
+        {rot && <span className="cc-fs-rot"><span className="cc-rotate-ico" aria-hidden="true">📱</span>Cầm ngang máy</span>}
+        {msg && <p className="cc-fs-msg">{msg}</p>}
+      </div>
+    );
+  }
+  return (
+    <div>
+      {touchDev && !land && (
         <button type="button" className="cc-rotate" onClick={enterFull}>
           <span className="cc-rotate-ico" aria-hidden="true">📱</span>
           <span><b>Bấm để vẽ toàn màn hình</b> rồi cầm ngang điện thoại: khung vẽ tự xoay theo, không cần mở khoá xoay màn hình.</span>
         </button>
       )}
-      <div className="cc-padbox" ref={boxRef}>
-        <div className="cc-pad" ref={padRef} style={{ position: 'relative', transformOrigin: '0 0' }}>
-          <canvas ref={ref} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} aria-label="Khung vẽ" />
-          {top && <div className="cc-pad-over">{top}</div>}
-        </div>
-        {full && zk > 1 && <span className="cc-zoomtag">{Math.round(zk * 100)}% · chụm 2 ngón để thu nhỏ</span>}
-      </div>
+      {box}
       <div className="cc-padtools">
         {tools}
-        {!full && (
-          <div className="cc-padactions">
-            <button type="button" className="cc-btn ghost" onClick={enterFull}><span className="material-symbols-outlined" style={{ fontSize: 18 }}>open_in_full</span>Toàn màn hình</button>
-            <button type="button" className="cc-btn" onClick={done} disabled={disabled && !!onTimeUp}>{doneLabel}</button>
-          </div>
-        )}
+        <div className="cc-padactions">
+          <button type="button" className="cc-btn ghost" onClick={enterFull}><span className="material-symbols-outlined" style={{ fontSize: 18 }}>open_in_full</span>Toàn màn hình</button>
+          <button type="button" className="cc-btn" onClick={done} disabled={disabled && !!onTimeUp}>{doneLabel}</button>
+        </div>
         {msg && <p className="cc-err">{msg}</p>}
       </div>
     </div>
