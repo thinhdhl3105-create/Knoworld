@@ -16,6 +16,8 @@ import {
   adminAsks, adminSetAsk, adminPinAsk, adminClearAsks, adminSetDrawPrompt, CC_ZONE_VIEWS, CC_QUIZ_SECONDS, CC_QUIZ_COUNT,
 } from '@/lib/creative';
 import { Av, Board, Cloud, Pin, QuizPhoto, Ring, Shape, TILE_COLORS } from '../ui';
+import LiveScene from '@/app/components/scenes/LiveScene';
+import { CC_SCENE } from '@/app/components/scenes/sceneArt';
 
 const ms = (iso) => (iso ? Date.parse(iso) : 0);
 const fmtClock = (s) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, '0')}`;
@@ -246,6 +248,12 @@ function Host() {
                   </button>
                 ))}
               </div>
+              {CC_SCENE[tab] && !(tab === 'guess' && room.quiz_phase && room.quiz_phase !== 'idle') && (
+                <div style={{ marginTop: 12 }}>
+                  <LiveScene key={tab} id={CC_SCENE[tab]} name={ccStation(tab)?.full || ''}
+                    data={tab === 'gate' ? { pin: code, players: st?.players ?? players.length } : tab === 'plaza' ? { words: (st?.words || []).slice(0, 15) } : undefined} />
+                </div>
+              )}
               {tab === 'gate' && <HostGate room={room} players={players} scans={Math.max(scans.size, players.length)} patchRoom={patchRoom} joinUrl={joinUrl} onStart={() => goStation(zone || 'guess')} />}
               {tab === 'guess' && <HostGuess room={room} st={st} offset={offset} questions={questions.filter((x) => x.active).slice(0, room.quiz_count ?? CC_QUIZ_COUNT)} allCount={questions.filter((x) => x.active).length} quiz={quiz} reloadQuestions={loadQuestions} patchRoom={patchRoom} />}
               {tab === 'draw' && <HostDraw room={room} st={st} offset={offset} players={players} code={code} ping={ping} reload={loadRooms} goWall={() => goStation('wall')} />}

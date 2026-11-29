@@ -2,7 +2,7 @@
 
 // v76: TÒA SOẠN GÓC NHÌN — chỉ admin. Thầy soạn nội dung theo khối (hoặc dán cả bài),
 // chọn 1 trong 10 layout, chèn case study từ kho Knoworld, xem trước rồi phát hành.
-import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useAuth } from '@/app/components/AuthProvider';
@@ -14,6 +14,7 @@ import {
   searchCases, caseThumb, magError,
 } from '@/lib/magazine';
 import '../magazine.css';
+import LiveScene from '@/app/components/scenes/LiveScene';
 
 const STARTER = () => [
   { t: 'lede', x: '' },
@@ -180,6 +181,24 @@ function Editor() {
   const [keeps, setKeeps] = useState([]);
   const [confirmDel, setConfirmDel] = useState(false);
   const admin = isMagAdmin(user);
+  // v77: tòa soạn sống động — bấm phòng nào thì cuộn tới phần việc của phòng đó
+  const sceneRef = useRef(null);
+  const [roomOn, setRoomOn] = useState('tbt');
+  const goRoom = (k) => {
+    setRoomOn(k);
+    const ids = { tbt: 'mge-issues', hop: 'mge-lay', bientap: 'mge-body', anh: 'mge-cover', kho: 'mge-body', in: 'mge-pub', sanh: 'mge-need' };
+    let el = document.getElementById(ids[k]);
+    if (k === 'kho') { const c = document.querySelector('.mge-case'); if (c) el = c; else setMsg({ t: 'Kho case: thêm khối "Case study" ở cuối phần Nội dung để chèn case từ kho Knoworld.' }); }
+    if (k === 'sanh' && el) el.open = true;
+    if (!el) el = document.getElementById('mge-issues');
+    el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+  const sceneIssues = useMemo(() => (list || []).slice().sort((a, b) => a.no - b.no).slice(-4)
+    .map((it) => ({ no: it.no, color: it.color || MAG_LAYOUTS[(it.layout || 1) - 1]?.color })), [list]);
+  const stats = useMemo(() => {
+    const l = list || [];
+    return { draft: l.filter((x) => x.status === 'draft').length, sched: l.filter((x) => x.status === 'scheduled').length, pub: l.filter((x) => x.status === 'published').length };
+  }, [list]);
 
   const reload = useCallback(async () => { const r = await adminList(); setList(r); return r; }, []);
   const open = useCallback(async (id) => {
@@ -200,7 +219,7 @@ function Editor() {
   const move = (i, d) => { const bl = [...row.blocks]; const j = i + d; if (j < 0 || j >= bl.length) return; [bl[i], bl[j]] = [bl[j], bl[i]]; set({ blocks: bl }); };
   const del = (i) => set({ blocks: row.blocks.filter((_, j) => j !== i) });
   const add = (t) => set({ blocks: [...row.blocks, newBlock(t)] });
-  const newIssue = () => { setRow(blank(((list || [])[0]?.no || 0) + 1)); setDirty(true); setKeeps([]); setMsg({ t: 'Số mới — soạn xong bấm Lưu.' }); };
+  const newIssue = () => { const no = ((list || [])[0]?.no || 0) + 1; setRow(blank(no)); setDirty(true); setKeeps([]); setMsg({ t: 'Số mới — soạn xong bấm Lưu.' }); sceneRef.current?.fire('newIssue', { no }); };
 
   const cleanBlocks = (bl) => bl.map((b) => (['chips', 'take', 'refs'].includes(b.t) ? { ...b, items: unlines(lines(b.items)) } : b))
     .filter((b) => !((b.t === 'p' || b.t === 'lede' || b.t === 'note') && !String(b.x || '').trim()));
@@ -213,6 +232,7 @@ function Editor() {
       setRow({ ...saved, color: saved.color || '', cover_path: saved.cover_path || '', blocks: saved.blocks || [] });
       setDirty(false);
       await reload();
+      sceneRef.current?.fire((status || row.status) === 'published' ? 'publish' : 'saved');
       setMsg({ t: (status || row.status) === 'published' ? 'Đã phát hành. Số này đã lên sạp báo.' : (status || row.status) === 'scheduled' ? 'Đã hẹn giờ phát hành.' : 'Đã lưu bản nháp.' });
     } catch (e) { setMsg({ t: magError(e), err: true }); } finally { setBusy(false); }
   };
@@ -249,8 +269,13 @@ function Editor() {
           <Link className="mge-btn" href="/magazine"><span className="material-symbols-outlined">storefront</span>Sạp báo</Link>
           <button type="button" className="mge-btn gold" onClick={newIssue}><span className="material-symbols-outlined">add</span>Số mới</button>
         </div>
+        <div className="mge-ticker" aria-live="polite"><b>Tin nóng</b><div className="run"><span>
+          {row ? `Đang soạn số ${String(row.no).padStart(2, '0')}${row.title ? ` "${row.title.replace(/\*/g, '')}"` : ''} · ${row.blocks.length} khối · khoảng ${mins} phút đọc` : 'Tòa soạn sẵn sàng'}
+          <i>/</i>{stats.pub} số đã lên sạp<i>/</i>{stats.sched} số hẹn giờ<i>/</i>{stats.draft} bản nháp<i>/</i>{keeps.length} câu trên tường Mang về
+        </span></div></div>
+        <LiveScene ref={sceneRef} id="toasoan" name="tòa soạn" data={{ issues: sceneIssues }} onRoom={goRoom} activeRoom={roomOn} minWidth={720} />
         <div className="mge-grid">
-          <aside className="mge-panel">
+          <aside className="mge-panel" id="mge-issues">
             <h2>Các số</h2>
             <div className="mge-list">
               {list === null ? <span className="mge-hint">Đang tải…</span> : list.length === 0 ? <span className="mge-hint">Chưa có số nào.</span> : list.map((it) => (
@@ -260,7 +285,7 @@ function Editor() {
                 </button>
               ))}
             </div>
-            <details>
+            <details id="mge-need">
               <summary className="mge-hint" style={{ cursor: 'pointer' }}>Nội dung cần chuẩn bị cho một số</summary>
               <div className="mge-guide" style={{ marginTop: 8 }}>{NEED.map(([t, k]) => <div key={t}><span>{t}</span><em className={k}>{k === 'req' ? 'Cần' : 'Nên có'}</em></div>)}</div>
             </details>

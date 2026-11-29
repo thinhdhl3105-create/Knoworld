@@ -10,8 +10,10 @@ import MagReader, { Cover, splitIssue } from './MagReader';
 import {
   MAG_NAME, fetchShelf, fetchIssue, fetchKeeps, addKeep, toggleHeart, isHearted, magError,
   readProgress, saveProgress, isMagAdmin,
+  magLayout,
 } from '@/lib/magazine';
 import './magazine.css';
+import LiveScene from '@/app/components/scenes/LiveScene';
 
 export const MAG_FONTS = 'https://fonts.googleapis.com/css2?family=Anton&family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&family=Caveat:wght@600&family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,700;1,9..144,400;1,9..144,600&family=IBM+Plex+Mono:wght@500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap';
 export function MagFonts() { return <link rel="stylesheet" href={MAG_FONTS} />; }
@@ -66,8 +68,9 @@ function Shelf({ city }) {
           {isMagAdmin(user) && !creative && (
             <div><Link href="/magazine/toa-soan" className="mgs-pill gold"><span className="material-symbols-outlined">edit_note</span>Tòa soạn</Link></div>
           )}
-          <div className="mgs-awning" aria-hidden="true" />
         </section>
+        {/* v77: sạp báo sống động thay cho dải sọc mái hiên */}
+        {data && <LiveScene id="mag" name="sạp báo" data={{ covers: data.issues.slice().sort((a, b) => a.no - b.no).map((it) => ({ no: it.no, color: it.color || magLayout(it.layout).color })) }} />}
 
         {!data ? <p className="mg-eyebrow" style={{ padding: '30px 0' }}>Đang bày báo lên kệ…</p>
           : data.issues.length + data.upcoming.length === 0 ? (

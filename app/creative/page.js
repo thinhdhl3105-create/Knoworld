@@ -13,6 +13,8 @@ import {
 } from '@/lib/creative';
 import { HALF_DRAWINGS, halfSvgUrl } from './halves';
 import { Av, Board, Cloud, Pin, QuizPhoto, Ring, Shape, Skyline } from './ui';
+import LiveScene from '@/app/components/scenes/LiveScene';
+import { CC_SCENE } from '@/app/components/scenes/sceneArt';
 
 const ms = (iso) => (iso ? Date.parse(iso) : 0);
 const fmtClock = (s) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, '0')}`;
@@ -140,6 +142,12 @@ export default function CreativeCityPage() {
       <div className="cc-wrap">
         {!st ? <p className="cc-hint" style={{ paddingTop: 30 }}>Đang kết nối…</p> : (
           <>
+            {CC_SCENE[view] && !(view === 'guess' && ['run', 'reveal'].includes(st.quiz?.phase)) && (
+              <div style={{ paddingTop: 14 }}>
+                <LiveScene key={view} id={CC_SCENE[view]} name={ccStation(view)?.full || ''}
+                  data={view === 'gate' ? { pin: st.room, players: st.players } : view === 'plaza' ? { words: (st.words || []).slice(0, 15) } : undefined} />
+              </div>
+            )}
             {view === 'gate' && !zone && <GateHome st={st} />}
             {view === 'guess' && <Guess st={st} room={room} token={token} offset={offset} refresh={refresh} />}
             {view === 'draw' && <Draw st={st} room={room} token={token} offset={offset} refresh={refresh} onCarry={(c) => { setCarry(c); setView('wall'); window.scrollTo({ top: 0 }); }} onSubmitted={() => { if (views.includes('wall')) { setView('wall'); window.scrollTo({ top: 0 }); } }} />}
