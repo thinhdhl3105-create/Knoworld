@@ -9,8 +9,9 @@ import {
 import './avatar.css';
 
 export function AvatarFigure({ avatar, viewBox = VIEW_FULL, className = '' }) {
-  const html = useMemo(() => renderAvatarSvg(avatar || DEFAULT_AVATAR, viewBox), [avatar, viewBox]);
-  return <span className={`kwa-figure ${className}`} dangerouslySetInnerHTML={{ __html: html }} />;
+  // v77.1: giữ nguyên object __html — object mới mỗi lần render khiến React gán lại innerHTML (hình bị vẽ lại, giật)
+  const inner = useMemo(() => ({ __html: renderAvatarSvg(avatar || DEFAULT_AVATAR, viewBox) }), [avatar, viewBox]);
+  return <span className={`kwa-figure ${className}`} dangerouslySetInnerHTML={inner} />;
 }
 
 function Chips({ items, value, onPick, label }) {

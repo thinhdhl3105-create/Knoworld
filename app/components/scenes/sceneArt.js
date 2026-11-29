@@ -10,6 +10,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 const pad2 = (n) => String(n).padStart(2, '0');
 
 /* ------------------------------------------------------------ nhân vật */
+const OL = `stroke="#0d0b14" stroke-width="2.3" paint-order="stroke" stroke-linejoin="round"`;
 export function person({ shirt = '#ff4f8b', skin = SKIN[0], hair = '#2a2030', pants = '#2b2a3a', pose = '', hold = '', hairStyle = 'short', glasses = false, mask = false, c = '', s = 1.15 } = {}) {
   const hairP = hairStyle === 'bun' ? `<path d="M-10,-53 a10,10 0 0 1 20,0 q-6,-5 -10,-4 q-6,0 -10,4z" fill="${hair}"/><circle cx="-1" cy="-64" r="5" fill="${hair}"/>`
     : hairStyle === 'long' ? `<path d="M-11,-50 a11,11 0 0 1 22,0 v10 h-4 v-8 q-6,-5 -14,0 v8 h-4z" fill="${hair}"/>`
@@ -30,21 +31,23 @@ export function person({ shirt = '#ff4f8b', skin = SKIN[0], hair = '#2a2030', pa
     stamp: '<rect x="10" y="-34" width="12" height="8" rx="2" fill="#e8362f"/><rect x="14" y="-42" width="4" height="9" fill="#5a3a22"/>',
   }[hold] || '';
   return `<g class="p ${pose}" ${c ? `data-c="${c}"` : ''}><g transform="scale(${s})"><g class="bodyg">
-    <rect class="leg l" x="-7" y="-22" width="5.5" height="22" rx="2.5" fill="${pants}"/>
-    <rect class="leg r" x="1.5" y="-22" width="5.5" height="22" rx="2.5" fill="${pants}"/>
-    <rect class="arm l" x="-15" y="-41" width="5" height="19" rx="2.5" fill="${shirt}"/>
-    <rect x="-11" y="-43" width="22" height="25" rx="8" fill="${shirt}"/>
-    <g class="head"><circle cx="0" cy="-53" r="10" fill="${skin}"/>${hairP}
+    <rect class="leg l" x="-7" y="-22" width="5.5" height="22" rx="2.5" fill="${pants}" ${OL}/>
+    <rect class="leg r" x="1.5" y="-22" width="5.5" height="22" rx="2.5" fill="${pants}" ${OL}/>
+    <rect class="arm l" x="-15" y="-41" width="5" height="19" rx="2.5" fill="${shirt}" ${OL}/>
+    <rect x="-11" y="-43" width="22" height="25" rx="8" fill="${shirt}" ${OL}/>
+    <g class="head"><circle cx="0" cy="-53" r="10" fill="${skin}" ${OL}/><g ${OL}>${hairP}</g>
       <g class="eyes nk"><circle cx="-2" cy="-52" r="1.5" fill="#1a1626"/><circle cx="5" cy="-52" r="1.5" fill="#1a1626"/></g>
       ${glasses ? '<g class="nk" fill="none" stroke="#1a1626" stroke-width="1.3"><circle cx="-2" cy="-52" r="3.2"/><circle cx="5" cy="-52" r="3.2"/></g>' : ''}
       ${mask ? '<path d="M-9,-55 h18 v5 q-4,2 -6,0 q-3,-2 -6,0 q-2,2 -6,0z" fill="#17141f"/><g class="nk"><circle cx="-2" cy="-52.5" r="1.2" fill="#fff"/><circle cx="5" cy="-52.5" r="1.2" fill="#fff"/></g>' : ''}
       <path class="nk" d="M0,-47.5 q2.5,2 5,0" stroke="#1a1626" stroke-width="1.2" fill="none" stroke-linecap="round"/></g>
-    <rect class="arm r" x="10" y="-41" width="5" height="19" rx="2.5" fill="${shirt}"/>${H}
+    <rect class="arm r" x="10" y="-41" width="5" height="19" rx="2.5" fill="${shirt}" ${OL}/>${H}
   </g></g></g>`;
 }
 const at = (x, y, inner, extra = '') => `<g transform="translate(${x},${y})" ${extra}>${inner}</g>`;
 const flipAt = (x, y, inner, extra = '') => `<g transform="translate(${x},${y}) scale(-1,1)" ${extra}>${inner}</g>`;
-const walker = (c, x0, x1, y, d, dl, o, cls = 'walker') => `<g class="${cls}" data-c="${c}" style="--x0:${x0}px;--x1:${x1}px;--y:${y}px;--d:${d};--dl:${dl}"><g class="flip">${person({ ...o, pose: 'walking' })}</g></g>`;
+// v77.1: vật di chuyển được tách ra lớp riêng (GPU) bởi LiveScene — xem data-mv. Thời gian tính bằng ms.
+const mv = (spec) => ` data-mv='${JSON.stringify(spec)}'`;
+const walker = (c, x0, x1, y, d, dl, o, t = 'pp') => `<g${mv({ t, x0, x1, y, d: parseFloat(d) * 1000, dl: parseFloat(dl) * 1000 })} data-c="${c}">${person({ ...o, pose: 'walking' })}</g>`;
 const stars = (n, h) => { let s = ''; for (let i = 0; i < n; i++) s += `<circle cx="${(i * 977) % 1200}" cy="${(i * 131) % h}" r="${(i % 3) * 0.5 + 0.5}" fill="#fff" opacity="${0.3 + (i % 4) * 0.15}"/>`; return s; };
 const sky = (id, a, b) => `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient>`;
 const sign = (x, y, text, { fill = '#17141f', color = '#ffc43d', stroke = '#ff4f8b', size = 22, padX = 18, h } = {}) => {
@@ -74,13 +77,19 @@ const chair = (x, floor, c = '#3d3656') => `<rect class="ink" x="${x - 13}" y="$
 const lamp = (x, top, P) => `<path d="M${x - 14},${top + 34} L${x - 95},${top + 172} L${x + 95},${top + 172} L${x + 14},${top + 34}z" fill="url(#${P}lamp)"/><g class="lamp"><line x1="${x}" y1="${top}" x2="${x}" y2="${top + 22}" stroke="${INK}" stroke-width="2"/><path class="ink" d="M${x - 15},${top + 35} q15,-20 30,0z" fill="#ffc43d"/></g>`;
 const plant = (x, floor) => `<path d="M${x},${floor - 18} q-14,-20 -4,-34 M${x},${floor - 18} q12,-16 8,-32 M${x},${floor - 18} q2,-22 0,-40" stroke="#2fbf8f" stroke-width="6" fill="none" stroke-linecap="round"/><rect class="ink" x="${x - 10}" y="${floor - 20}" width="20" height="20" rx="3" fill="#d4703f"/>`;
 
+const boardSvg = (list) => {
+  const issues = (list || []).slice(0, 4);
+  while (issues.length < 4) issues.push({ no: (issues[issues.length - 1]?.no || 0) + 1, color: PAL[issues.length], ghost: true });
+  return issues.map((it, i) => {
+    const x = 122 + i * 39, r = i % 2 ? 3 : -4;
+    return `<g transform="rotate(${r} ${x + 15} 180)" opacity="${it.ghost ? 0.45 : 1}"><rect class="ink" x="${x}" y="150" width="30" height="40" rx="2" fill="${esc(it.color || PAL[i])}"/><text class="title" x="${x + 15}" y="176" text-anchor="middle" font-size="13" fill="#17141f">${pad2(it.no)}</text><circle cx="${x + 15}" cy="153" r="3" fill="#e8362f"/></g>`;
+  }).join('');
+};
 const toasoan = {
   viewBox: '0 0 1200 720',
   label: 'Mặt cắt tòa soạn Góc Nhìn: các phòng đang làm việc',
   build(data = {}) {
     const P = 'ts-';
-    const issues = (data.issues || []).slice(0, 4);
-    while (issues.length < 4) issues.push({ no: (issues[issues.length - 1]?.no || 0) + 1, color: PAL[issues.length], ghost: true });
     let s = `<defs>${sky(P + 'sky', '#1b1734', '#2a1f3d')}
       <radialGradient id="${P}lamp" cx=".5" cy="0" r="1"><stop offset="0" stop-color="#ffd98a" stop-opacity=".4"/><stop offset=".6" stop-color="#ffd98a" stop-opacity="0"/></radialGradient>
       <clipPath id="${P}clip"><rect x="82" y="112" width="1036" height="532"/></clipPath></defs>
@@ -90,7 +99,7 @@ const toasoan = {
     <g class="neon">${sign(600, 34, 'TÒA SOẠN GÓC NHÌN', { size: 28 })}</g>
     <line x1="980" y1="96" x2="980" y2="36" stroke="${INK}" stroke-width="4"/><circle class="blinkr" cx="980" cy="34" r="6" fill="#ff4f6b"/>
     <rect class="ink" x="900" y="66" width="44" height="30" rx="4" fill="#3a3352"/>
-    <g class="cat"><g class="flip"><path class="tail" d="M-12,-8 q-10,-6 -8,-18" stroke="#16131f" stroke-width="3.5" fill="none" stroke-linecap="round"/><ellipse cx="0" cy="-7" rx="13" ry="7" fill="#16131f"/><circle cx="12" cy="-14" r="6" fill="#16131f"/><path d="M8,-19 l2,-6 l3,5z M13,-19 l3,-6 l2,6z" fill="#16131f"/><circle cx="14" cy="-15" r="1.3" fill="#ffc43d"/></g></g>
+    <g${mv({ t: 'pp', x0: 160, x1: 500, y: 96, d: 22000, dl: 0, b: [-34, -34, 64, 40] })}><g><path class="tail" d="M-12,-8 q-10,-6 -8,-18" stroke="#16131f" stroke-width="3.5" fill="none" stroke-linecap="round"/><ellipse cx="0" cy="-7" rx="13" ry="7" fill="#16131f"/><circle cx="12" cy="-14" r="6" fill="#16131f"/><path d="M8,-19 l2,-6 l3,5z M13,-19 l3,-6 l2,6z" fill="#16131f"/><circle cx="14" cy="-15" r="1.3" fill="#ffc43d"/></g></g>
     <rect x="66" y="92" width="1068" height="572" rx="6" fill="#2a2440" stroke="${INK}" stroke-width="5"/>
     <g clip-path="url(#${P}clip)">`;
     const room = (k, x, y, w, h, fill, inner) => `<g class="room" data-room="${k}" tabindex="0" role="button" aria-label="${ROOMS_TS.find((r) => r.k === k).name}">
@@ -99,10 +108,7 @@ const toasoan = {
     // Tầng 3 — Tổng biên tập
     let t = lamp(250, 112, P) + lamp(450, 112, P);
     t += `<rect class="ink" x="110" y="136" width="172" height="90" rx="6" fill="#c99a5b"/>`;
-    issues.forEach((it, i) => {
-      const x = 122 + i * 39, r = i % 2 ? 3 : -4;
-      t += `<g transform="rotate(${r} ${x + 15} 180)" opacity="${it.ghost ? 0.45 : 1}"><rect class="ink" x="${x}" y="150" width="30" height="40" rx="2" fill="${esc(it.color || PAL[i])}"/><text class="title" x="${x + 15}" y="176" text-anchor="middle" font-size="13" fill="#17141f">${pad2(it.no)}</text><circle cx="${x + 15}" cy="153" r="3" fill="#e8362f"/></g>`;
-    });
+    t += `<g class="ls-board">${boardSvg(data.issues)}</g>`;
     t += `<text x="196" y="216" text-anchor="middle" font-size="11" fill="#3a2a17" font-weight="800">Kế hoạch các số</text>
       <circle class="ink" cx="340" cy="160" r="21" fill="#fbfaf7"/><line class="ls-hh" x1="340" y1="160" x2="340" y2="148" stroke="${INK}" stroke-width="3.5" stroke-linecap="round"/><line class="ls-mh" x1="340" y1="160" x2="340" y2="144" stroke="#e8362f" stroke-width="2.5" stroke-linecap="round"/>
       <rect class="ink" x="488" y="136" width="58" height="42" rx="3" fill="#fbfaf7"/><text class="title" x="517" y="164" text-anchor="middle" font-size="13" fill="#e8362f" transform="rotate(-8 517 160)">DUYỆT</text>
@@ -124,7 +130,7 @@ const toasoan = {
     [[150, '#ff6a3d', '#2a2030', 'short', SKIN[0], 'bt1'], [300, '#2f6bff', '#7a3b22', 'long', SKIN[1], 'bt2'], [450, '#2fbf8f', '#1b1620', 'bun', SKIN[4], 'bt3']].forEach(([x, sh, hr, st, sk, c]) => {
       t += chair(x, 464) + at(x, 478, person({ shirt: sh, hair: hr, hairStyle: st, skin: sk, pose: 'typing', c })) + desk(x - 48, 464, 96);
     });
-    t += `<g class="paperfly" transform="translate(470,424)"><rect class="ink" width="12" height="15" fill="#fbfaf7"/></g>`;
+    t += `<g${mv({ t: 'kf', box: [466, 420, 20, 23], origin: '50% 50%', d: 5000, kf: [{ o: 0, a: 0 }, { o: 0.6, a: 0 }, { o: 0.65, a: 1, x: 4, y: -3, r: 12 }, { o: 1, a: 0, x: 60, y: -40, r: 160 }] })}><rect class="ink" x="470" y="424" width="12" height="15" fill="#fbfaf7"/></g>`;
     s += room('bientap', 82, 292, 488, 172, '#4a3170', t);
     // Tầng 2 — Ảnh
     t = `<rect x="700" y="300" width="150" height="164" fill="#ece6f6"/>${at(780, 464, person({ shirt: '#ff4f8b', hairStyle: 'long', skin: SKIN[3], pose: 'talking', hold: 'box', c: 'anh2' }))}
@@ -136,13 +142,13 @@ const toasoan = {
     for (let r = 0; r < 3; r++) { const y = 318 + r * 46; t += `<rect class="ink" x="890" y="${y + 34}" width="130" height="5" fill="#8a6a43"/>`; for (let b = 0; b < 9; b++) { const hgt = 22 + ((b * 7 + r * 3) % 10); t += `<rect x="${894 + b * 14}" y="${y + 34 - hgt}" width="11" height="${hgt}" rx="1.5" fill="${PAL[(b + r * 2) % 6]}" stroke="${INK}" stroke-width="1.2"/>`; } }
     t += `<line x1="1030" y1="464" x2="1046" y2="314" stroke="#c99a5b" stroke-width="4"/><line x1="1056" y1="464" x2="1072" y2="314" stroke="#c99a5b" stroke-width="4"/>`;
     for (let r = 0; r < 7; r++) t += `<line x1="${1032 + r * 2.2}" y1="${452 - r * 20}" x2="${1058 + r * 2.2}" y2="${452 - r * 20}" stroke="#c99a5b" stroke-width="3"/>`;
-    t += `<g class="ladder-man" data-c="kho">${at(12, 0, person({ shirt: '#ffc43d', hair: '#3a2a1a', skin: SKIN[2], hold: 'box', glasses: true }))}</g>`;
+    t += `<g data-c="kho"${mv({ t: 'kf', box: [1010, 360, 84, 110], d: 7000, ease: 'ease-in-out', kf: [{ o: 0, y: 0 }, { o: 0.2, y: 0 }, { o: 0.45, y: -60 }, { o: 0.7, y: -60 }, { o: 0.95, y: 0 }, { o: 1, y: 0 }] })}>${at(1052, 464, person({ shirt: '#ffc43d', hair: '#3a2a1a', skin: SKIN[2], hold: 'box', glasses: true }))}</g>`;
     s += room('kho', 878, 292, 240, 172, '#4a3a20', t);
     // Tầng 1 — Xưởng in
     t = lamp(320, 472, P) + `<rect class="ink" x="110" y="534" width="150" height="110" rx="10" fill="#5a5470"/><rect class="ink" x="124" y="548" width="62" height="24" rx="4" fill="#17141f"/><text class="ls-count title" x="155" y="566" text-anchor="middle" font-size="14" fill="#2fbf8f">0128</text>`;
     [[210, 580, 22], [210, 622, 16], [150, 608, 14]].forEach(([x, y, r]) => { t += `<g class="spin"><circle cx="${x}" cy="${y}" r="${r}" fill="#3a3352" stroke="#ffc43d" stroke-width="4"/><line x1="${x - r}" y1="${y}" x2="${x + r}" y2="${y}" stroke="#ffc43d" stroke-width="3"/><line x1="${x}" y1="${y - r}" x2="${x}" y2="${y + r}" stroke="#ffc43d" stroke-width="3"/></g>`; });
     t += `<rect class="ink" x="250" y="596" width="170" height="7" rx="3" fill="#2b2a3a"/>`;
-    ['s1', 's2', 's3'].forEach((c) => { t += `<g class="sheet ${c}"><rect class="ink" x="252" y="580" width="22" height="15" rx="1" fill="#fbfaf7"/><rect x="255" y="584" width="12" height="3" fill="#ff4f8b"/></g>`; });
+    [0, -1066, -2133].forEach((dl) => { t += `<g${mv({ t: 'kf', n: 'sheet', box: [250, 576, 28, 22], d: 3200, dl, kf: [{ o: 0, x: 0, y: 0, a: 0 }, { o: 0.08, x: 17, y: 0, a: 1 }, { o: 0.7, x: 150, y: 0, a: 1 }, { o: 0.85, x: 190, y: 18, a: 1 }, { o: 1, x: 200, y: 26, a: 0 }] })}><rect class="ink" x="252" y="580" width="22" height="15" rx="1" fill="#fbfaf7"/><rect x="255" y="584" width="12" height="3" fill="#ff4f8b"/></g>`; });
     t += [0, 1, 2, 3, 4, 5].map((i) => `<rect x="440" y="${636 - i * 5}" width="40" height="5" fill="${i % 2 ? '#fbfaf7' : '#e9e4f2'}" stroke="${INK}" stroke-width="1"/>`).join('');
     t += at(332, 644, person({ shirt: '#33c6e8', pants: '#1f3c66', hair: '#17141f', hairStyle: 'cap', skin: SKIN[4], pose: 'talking', c: 'in1' }));
     t += `<rect class="ink" x="500" y="584" width="58" height="60" rx="4" fill="#c99a5b"/><text x="529" y="610" text-anchor="middle" font-size="10" fill="#3a2a17" font-weight="900">GIAO</text><text x="529" y="624" text-anchor="middle" font-size="10" fill="#3a2a17" font-weight="900">SẠP BÁO</text>`;
@@ -164,17 +170,18 @@ const toasoan = {
     s += walker('w3', 120, 540, 464, '15s', '-1s', { shirt: '#8d7fff', hairStyle: 'cap', hold: 'paper', skin: SKIN[0] });
     s += walker('w4', 640, 740, 284, '9s', '-4s', { shirt: '#ff6a3d', hold: 'cup', skin: SKIN[1] });
     s += `<rect x="570" y="112" width="60" height="532" fill="#16131f"/><line x1="600" y1="112" x2="600" y2="644" stroke="#3a3352" stroke-width="2" stroke-dasharray="4 6"/>
-      <g class="lift"><rect x="574" y="116" width="52" height="166" rx="4" fill="#3a3352" stroke="#ffc43d" stroke-width="3"/>${at(600, 282, person({ shirt: '#2fbf8f', hair: '#3a2a1a', skin: SKIN[1], hold: 'paper' }))}</g>
+      <g${mv({ t: 'kf', box: [570, 112, 60, 176], d: 16000, ease: 'ease-in-out', kf: [[0, 360], [0.14, 360], [0.24, 180], [0.38, 180], [0.48, 0], [0.62, 0], [0.72, 180], [0.86, 180], [0.96, 360], [1, 360]].map(([o, y]) => ({ o, y })) })}><rect x="574" y="116" width="52" height="166" rx="4" fill="#3a3352" stroke="#ffc43d" stroke-width="3"/>${at(600, 282, person({ shirt: '#2fbf8f', hair: '#3a2a1a', skin: SKIN[1], hold: 'paper' }))}</g>
       <rect x="82" y="284" width="1036" height="8" fill="#2a2440"/><rect x="82" y="464" width="1036" height="8" fill="#2a2440"/><rect x="870" y="292" width="8" height="172" fill="#2a2440"/></g>
       <rect x="0" y="660" width="1200" height="60" fill="#16131f"/><rect x="0" y="652" width="1200" height="10" fill="#2c2640"/>
       <rect x="40" y="590" width="7" height="64" fill="#3a3352"/><circle cx="43" cy="588" r="9" fill="#ffd98a" stroke="${INK}" stroke-width="2"/>
       <rect x="1150" y="610" width="6" height="44" fill="#3a3352"/><rect class="ink" x="1108" y="604" width="74" height="22" rx="4" fill="#ffc43d"/><text x="1145" y="619" text-anchor="middle" font-size="11" font-weight="900" fill="#17141f">Sạp báo</text>`;
     s += ROOMS_TS.map((r) => { const w = r.name.length * 7.2 + 26; return `<g class="plate" data-plate="${r.k}"><rect x="${r.x}" y="${r.y}" width="${w}" height="22" rx="11" fill="#17141f" stroke="${r.c}" stroke-width="2.5"/><circle cx="${r.x + 12}" cy="${r.y + 11}" r="4" fill="${r.c}"/><text x="${r.x + 22}" y="${r.y + 15.5}" font-size="12" font-weight="800" fill="#ece9f5">${r.name}</text></g>`; }).join('');
-    s += `<g class="bike"><g class="wheel"><circle cx="-18" cy="-12" r="11" fill="none" stroke="#ece9f5" stroke-width="3.5"/></g><g class="wheel"><circle cx="22" cy="-12" r="11" fill="none" stroke="#ece9f5" stroke-width="3.5"/></g>
-      <path d="M-18,-12 L0,-12 L10,-30 L22,-12 M0,-12 L-6,-30" stroke="#ff4f8b" stroke-width="3.5" fill="none"/><rect class="ink" x="-36" y="-38" width="22" height="16" rx="2" fill="#c99a5b"/>${at(-2, -18, person({ shirt: '#ffc43d', hair: '#ff4f8b', hairStyle: 'cap', skin: SKIN[2] }))}</g>
+    s += `<g${mv({ t: 'kf', n: 'bike', box: [1018, 528, 92, 130], manual: true })}><g transform="translate(1060,652)"><g class="wheel"><circle cx="-18" cy="-12" r="11" fill="none" stroke="#ece9f5" stroke-width="3.5"/></g><g class="wheel"><circle cx="22" cy="-12" r="11" fill="none" stroke="#ece9f5" stroke-width="3.5"/></g>
+      <path d="M-18,-12 L0,-12 L10,-30 L22,-12 M0,-12 L-6,-30" stroke="#ff4f8b" stroke-width="3.5" fill="none"/><rect class="ink" x="-36" y="-38" width="22" height="16" rx="2" fill="#c99a5b"/>${at(-2, -18, person({ shirt: '#ffc43d', hair: '#ff4f8b', hairStyle: 'cap', skin: SKIN[2] }))}</g></g>
       <g class="ls-fx"></g>`;
     return s;
   },
+  update(root, data = {}) { const g = root.querySelector('.ls-board'); if (g) g.innerHTML = boardSvg(data.issues); },
   lines: () => ({
     tbt: ['Chương 2 hơi dài nha…', 'Ai thấy bút đỏ của thầy không?', 'Số này phải hay hơn số trước!', 'Ổn rồi, duyệt!'],
     tl: ['Thầy ơi, bản thảo đây ạ', 'Câu dẫn em sửa rồi nè'],
@@ -197,16 +204,15 @@ const toasoan = {
     return () => { clearInterval(a); clearInterval(b); };
   },
   events: {
-    publish(root, say) {
+    publish(root, say, info, api) {
       const svg = root.querySelector('svg'); if (!svg) return;
-      svg.classList.add('rush'); say('in1', 'Chạy hết tốc lực!');
+      root.classList.add('rush'); api?.rate('sheet', 3.5); say('in1', 'Chạy hết tốc lực!');
       const fx = root.querySelector('.ls-fx'); let h = '<g class="burst">';
       for (let i = 0; i < 22; i++) { const a = Math.random() * Math.PI * 2, r = 80 + Math.random() * 120; h += `<rect x="300" y="560" width="12" height="15" fill="${['#fbfaf7', '#ffc43d', '#ff4f8b', '#33c6e8'][i % 4]}" stroke="${INK}" stroke-width="1.2" style="--bx:${Math.cos(a) * r}px;--by:${Math.sin(a) * r - 60}px;--br:${Math.random() * 540}deg"/>`; }
       if (fx) fx.innerHTML = `${h}</g>`;
-      const bike = root.querySelector('.bike'); if (bike) { bike.classList.remove('go'); void bike.getBBox(); bike.classList.add('go'); }
+      api?.play('bike', [{ o: 0, x: 0 }, { o: 1, x: 300 }], { d: 4500, ease: 'ease-in' });
       setTimeout(() => say('tbt', 'Lên sạp rồi!'), 1200);
-      setTimeout(() => { svg.classList.remove('rush'); if (fx) fx.innerHTML = ''; }, 4200);
-      setTimeout(() => bike?.classList.remove('go'), 6000);
+      setTimeout(() => { root.classList.remove('rush'); api?.rate('sheet', 1); if (fx) fx.innerHTML = ''; }, 4200);
     },
     newIssue(root, say, info) {
       say('tbt', info?.no ? `Mở số ${pad2(info.no)}, mọi người ơi!` : 'Mở số mới nào!');
@@ -240,23 +246,28 @@ const hub = {
     ${at(556, 368, person({ shirt: '#fbfaf7', hair: '#1b1620', glasses: true, pose: 'talking', c: 'gv' }))}
     <rect class="ink" x="608" y="314" width="76" height="32" rx="4" fill="#17141f"/>${[0, 1, 2, 3].map((i) => `<circle class="ls-lamp" data-i="${i}" cx="${622 + i * 16}" cy="326" r="5" fill="#3a3352"/>`).join('')}
     <rect class="ink" x="540" y="398" width="120" height="112" rx="60" fill="#17141f"/><rect x="550" y="408" width="100" height="102" rx="50" fill="#ffd27a" opacity=".22"/>
-    <rect class="ink" x="430" y="414" width="84" height="64" rx="8" fill="#17141f"/><text x="472" y="434" text-anchor="middle" font-size="11" fill="#ffd27a" font-weight="900">MÃ PIN</text>
-    <text class="title" x="472" y="462" text-anchor="middle" font-size="17" fill="#2fbf8f">${esc(pin)}</text>
-    ${data.players != null ? `<rect class="ink" x="690" y="430" width="100" height="40" rx="8" fill="#2fbf8f"/><text class="title" x="740" y="456" text-anchor="middle" font-size="16" fill="#0d2a1f">${Number(data.players) || 0} cư dân</text>` : ''}
+    <rect class="ink" x="676" y="392" width="118" height="66" rx="8" fill="#17141f"/><text x="735" y="412" text-anchor="middle" font-size="11" fill="#ffd27a" font-weight="900">MÃ PIN</text>
+    <text class="title ls-pin" x="735" y="442" text-anchor="middle" font-size="20" fill="#2fbf8f">${esc(pin)}</text>
+    <g class="ls-players-g" ${data.players != null ? '' : 'display="none"'}><rect class="ink" x="676" y="466" width="118" height="34" rx="8" fill="#2fbf8f"/><text class="title ls-players" x="735" y="489" text-anchor="middle" font-size="15" fill="#0d2a1f">${Number(data.players) ? `${Number(data.players)} cư dân` : 'Chờ cư dân'}</text></g>
     <rect x="996" y="300" width="9" height="210" fill="${INK}"/>`;
     STN.forEach(([k, n, c], i) => {
       const y = 310 + i * 46, right = i % 2 === 0;
       s += `<g class="ls-sign" data-k="${k}" opacity=".7"><path class="ink" d="${right ? `M1004,${y} h110 l16,16 l-16,16 h-110z` : `M998,${y} h-110 l-16,16 l16,16 h110z`}" fill="${c}"/><text x="${right ? 1058 : 944}" y="${y + 21}" text-anchor="middle" font-size="13" font-weight="900" fill="#17141f">${n}</text></g>`;
     });
-    [['#ff4f8b', 'long'], ['#33c6e8', 'cap'], ['#2fbf8f', 'short'], ['#8d7fff', 'bun'], ['#ff6a3d', 'short']].forEach(([c, h], i) => { s += walker(`k${i}`, 40, 560, 510, '12s', `-${i * 2.4}s`, { shirt: c, hairStyle: h, skin: SKIN[i % 5], hold: i % 2 ? 'phone' : '' }, 'oneway'); });
-    s += at(210, 510, person({ shirt: '#ffc43d', hairStyle: 'cap', skin: SKIN[2], pose: 'typing', hold: 'phone', c: 'k9' }));
-    return s + '<g class="ls-runners"></g>';
+    [['#ff4f8b', 'long'], ['#33c6e8', 'cap'], ['#2fbf8f', 'short'], ['#8d7fff', 'bun'], ['#ff6a3d', 'short']].forEach(([c, h], i) => { s += walker(`k${i}`, 30, 560, 510, '12s', `-${i * 2.4}s`, { shirt: c, hairStyle: h, skin: SKIN[i % 5], hold: i % 2 ? 'phone' : '' }, 'ow'); });
+    return s;
   },
   lines: (data = {}) => ({
     gv: ['Cả lớp sẵn sàng chưa?', data.pin ? `Mã PIN hôm nay: ${String(data.pin).toUpperCase()}` : 'Nhập mã PIN để vào lớp nha', 'Thầy sắp mở trạm nha!'],
-    k9: ['Em nhập PIN nè…', 'Vào được rồi!'], k0: ['Chờ tớ với!'], k2: ['Hôm nay vẽ không ta?'], k4: ['Đông vui ghê!'],
+    k1: ['Em nhập PIN nè…', 'Vào được rồi!'], k0: ['Chờ tớ với!'], k2: ['Hôm nay vẽ không ta?'], k4: ['Đông vui ghê!'],
   }),
-  mount(root, { say, paused }) {
+  update(root, data = {}) {
+    const pin = root.querySelector('.ls-pin'); if (pin) pin.textContent = String(data.pin || '').toUpperCase().split('').join(' ') || '• • • •';
+    const pg = root.querySelector('.ls-players-g'); const pl = root.querySelector('.ls-players');
+    if (pg) { if (data.players != null) pg.removeAttribute('display'); else pg.setAttribute('display', 'none'); }
+    if (pl) pl.textContent = Number(data.players) ? `${Number(data.players)} cư dân` : 'Chờ cư dân';
+  },
+  mount(root, { say, paused, spawn }) {
     let i = 0;
     const run = () => {
       if (paused()) return;
@@ -264,11 +275,10 @@ const hub = {
       root.querySelectorAll('.ls-sign').forEach((g) => g.setAttribute('opacity', g.dataset.k === k ? '1' : '.45'));
       root.querySelectorAll('.ls-lamp').forEach((l) => l.setAttribute('fill', Number(l.dataset.i) === (i - 1) % 4 ? '#2fbf8f' : '#3a3352'));
       say('gv', `Lát nữa sang ${n} nha!`);
-      const box = root.querySelector('.ls-runners'); if (!box || !box.animate) return;
-      box.innerHTML = '';
       for (let j = 0; j < 4; j++) {
-        const g = document.createElementNS('http://www.w3.org/2000/svg', 'g'); g.innerHTML = person({ shirt: PAL[j + i % 3], hairStyle: rnd(['short', 'long', 'cap', 'bun']), skin: SKIN[j], pose: 'running' }); box.appendChild(g);
-        g.animate([{ transform: `translate(${640 + j * 14}px,510px)`, opacity: 0 }, { opacity: 1, offset: 0.1 }, { transform: 'translate(1170px,510px)', opacity: 1, offset: 0.9 }, { transform: 'translate(1230px,510px)', opacity: 0 }], { duration: 2800, delay: j * 260, easing: 'ease-in', fill: 'forwards' });
+        const x = 640 + j * 14;
+        spawn(`<g transform="translate(${x},510)">${person({ shirt: PAL[(j + i) % 8], hairStyle: ['short', 'long', 'cap', 'bun'][j], skin: SKIN[j], pose: 'running' })}</g>`, [x - 40, 410, 80, 106],
+          [{ o: 0, x: 0, a: 0 }, { o: 0.1, x: 55, a: 1 }, { o: 0.9, x: 520 - j * 14, a: 1 }, { o: 1, x: 580 - j * 14, a: 0 }], { d: 2800, delay: j * 260, ease: 'ease-in' });
       }
     };
     const t0 = setTimeout(run, 2500); const iv = setInterval(run, 11000);
@@ -285,7 +295,7 @@ const guess = {
     const OP = [['#e8362f', 'Cái lược', 'M0,-9 L9,7 L-9,7z'], ['#2f6bff', 'Bàn chải sơn', 'M0,-10 L10,0 L0,10 L-10,0z'], ['#d99a00', 'Bàn chải đánh răng', 'M-9,0 a9,9 0 1 0 18,0 a9,9 0 1 0 -18,0'], ['#1f9e6e', 'Kẹp tóc', 'M-8,-8 h16 v16 h-16z']];
     let s = `<defs>${sky(P + 'sky', '#0e1a33', '#18305a')}<linearGradient id="${P}cone" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7ee8ff" stop-opacity=".4"/><stop offset="1" stop-color="#7ee8ff" stop-opacity="0"/></linearGradient><clipPath id="${P}scr"><rect x="390" y="60" width="420" height="230" rx="10"/></clipPath></defs>
     <rect y="20" width="1200" height="520" fill="url(#${P}sky)"/>
-    ${[150, 350, 850, 1050].map((x, i) => `<rect class="ink" x="${x - 12}" y="20" width="24" height="14" fill="#2b3a5a"/><path class="sweep ${i % 2 ? 'b' : ''}" d="M${x - 8},34 L${x - 90},500 L${x + 90},500 L${x + 8},34z" fill="url(#${P}cone)"/>`).join('')}
+    ${[150, 350, 850, 1050].map((x, i) => `<rect class="ink" x="${x - 12}" y="20" width="24" height="14" fill="#2b3a5a"/><g${mv({ t: 'kf', box: [x - 90, 34, 180, 466], origin: '50% 0%', d: 5000, dl: i % 2 ? -2500 : 0, dir: 'alternate', ease: 'ease-in-out', kf: [{ o: 0, r: -18 }, { o: 1, r: 18 }] })}><path d="M${x - 8},34 L${x - 90},500 L${x + 90},500 L${x + 8},34z" fill="url(#${P}cone)"/></g>`).join('')}
     ${Array.from({ length: 24 }, (_, i) => `<rect x="${i * 50}" y="496" width="50" height="50" fill="${i % 2 ? '#13254a' : '#0b1426'}"/>`).join('')}<rect y="492" width="1200" height="6" fill="${INK}"/>
     <rect x="376" y="46" width="448" height="258" rx="16" fill="#17141f" stroke="#7ee8ff" stroke-width="5"/>
     <g clip-path="url(#${P}scr)"><rect x="390" y="60" width="420" height="230" fill="#f3efe6"/>
@@ -296,7 +306,7 @@ const guess = {
       </g></g>
     <text class="ls-q" x="600" y="86" text-anchor="middle" font-size="15" font-weight="900" fill="#17141f">Đây là gì?</text>
     <text x="600" y="40" text-anchor="middle" font-size="13" fill="#7ee8ff" font-weight="800">Phóng thật sát — đoán thật nhanh</text>
-    <rect x="390" y="314" width="420" height="10" rx="5" fill="#2b3a5a"/><rect class="timer" x="390" y="314" width="420" height="10" rx="5" fill="#ffc43d"/>`;
+    <rect x="390" y="314" width="420" height="10" rx="5" fill="#2b3a5a"/><g${mv({ t: 'kf', box: [390, 314, 420, 10], origin: '0% 50%', d: 10000, kf: [{ o: 0, sx: 1 }, { o: 1, sx: 0 }] })}><rect x="390" y="314" width="420" height="10" rx="5" fill="#ffc43d"/></g>`;
     OP.forEach(([c, t, sh], i) => { const x = 170 + i * 230; s += `<g class="opt" data-i="${i}"><rect x="${x}" y="338" width="210" height="46" rx="10" fill="${c}" stroke="${INK}" stroke-width="3"/><g transform="translate(${x + 24},361)"><path d="${sh}" fill="#fff"/></g><text x="${x + 44}" y="367" font-size="15" font-weight="900" fill="#fff">${t}</text></g>`; });
     [['#ff4f8b', 'long'], ['#ffc43d', 'cap'], ['#8d7fff', 'short'], ['#2fbf8f', 'bun']].forEach(([c, h], i) => {
       const x = 275 + i * 230;
@@ -347,16 +357,24 @@ const draw = {
     [[380, '#ff4f8b', 'd1'], [620, '#2f6bff', 'd2'], [860, '#1f9e6e', 'd3']].forEach(([x, c, cl], i) => {
       s += `<line x1="${x}" y1="516" x2="${x + 40}" y2="230" stroke="#8a6a43" stroke-width="6"/><line x1="${x + 150}" y1="516" x2="${x + 110}" y2="230" stroke="#8a6a43" stroke-width="6"/>
         <rect x="${x}" y="240" width="150" height="170" rx="4" fill="#fbfaf7" stroke="${INK}" stroke-width="4"/><rect class="ink" x="${x - 6}" y="408" width="162" height="9" fill="#8a6a43"/>
-        <g transform="translate(${x},240)"><path class="draw ${cl}" d="${PATHS[i]}" fill="none" stroke="${c}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></g>`;
+        <g transform="translate(${x},240)"><path class="draw" data-ph="${i * 0.33}" stroke-dasharray="900" stroke-dashoffset="900" d="${PATHS[i]}" fill="none" stroke="${c}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></g>`;
       const o = { shirt: PAL[i + 3], hairStyle: ['long', 'beret', 'cap'][i], hair: ['#5a3a22', '#e8362f', '#17141f'][i], skin: SKIN[i + 1], pose: 'scribble', hold: i === 2 ? 'brush' : 'phone' };
       s += i === 1 ? flipAt(x + 175, 516, person(o), `data-c="s${i}"`) : at(x - 25, 516, person({ ...o, c: `s${i}` }));
     });
     s += `<rect x="1112" y="380" width="70" height="136" rx="4" fill="#2a1c30" stroke="#5ee0a0" stroke-width="4"/><text x="1147" y="372" text-anchor="middle" font-size="12" font-weight="900" fill="#5ee0a0">Phòng Tranh</text>
-      <g class="plane"><path d="M0,0 L30,8 L0,16 L6,8z" fill="#fbfaf7" stroke="${INK}" stroke-width="2"/></g>
+      <g${mv({ t: 'kf', box: [856, 318, 38, 24], origin: '50% 50%', d: 6000, ease: 'ease-in', kf: [{ o: 0, x: 0, y: 0, a: 0 }, { o: 0.3, x: 0, y: 0, a: 0 }, { o: 0.35, x: 15, y: -8, a: 1 }, { o: 1, x: 300, y: -160, r: -12, a: 0 }] })}><path transform="translate(860,322)" d="M0,0 L30,8 L0,16 L6,8z" fill="#fbfaf7" stroke="${INK}" stroke-width="2"/></g>
       <rect class="ink" x="300" y="496" width="42" height="20" rx="3" fill="#c99a5b"/>${['#ff4f8b', '#ffc43d', '#33c6e8'].map((c, i) => `<rect class="ink" x="${303 + i * 12}" y="490" width="10" height="10" rx="2" fill="${c}"/>`).join('')}`;
     return s;
   },
   lines: () => ({ gv: ['Không cần đẹp, cần lạ!', 'Còn 30 giây nha cả lớp', 'Chụm hai ngón để phóng to'], s0: ['Thêm râu được không thầy?', 'Cho nó bay luôn!'], s1: ['Vẽ thêm ăng-ten', 'Tô hồng cho nổi'], s2: ['Nộp nè!', 'Hết giờ tự nộp hả?'] }),
+  tick(root, n) {
+    // nét vẽ hiện dần (8 khung/giây), mỗi vòng 7 giây
+    root.querySelectorAll('.draw').forEach((p) => {
+      const ph = ((n / 56) + Number(p.dataset.ph || 0)) % 1;
+      p.setAttribute('stroke-dashoffset', String(Math.round(900 * Math.max(0, 1 - ph / 0.6))));
+      p.setAttribute('opacity', ph > 0.86 ? '0' : '1');
+    });
+  },
   mount(root, { say, paused }) {
     let n = 90, i = 0;
     const iv = setInterval(() => {
@@ -390,7 +408,7 @@ const wall = {
       s += `<g><rect x="${x - 7}" y="${y + 69}" width="${w + 14}" height="${h + 14}" rx="3" fill="#7a5236" stroke="${INK}" stroke-width="3"/><rect x="${x}" y="${y + 76}" width="${w}" height="${h}" fill="#fbfaf7"/><g transform="translate(0,76)">${art}</g>
         <rect x="${x + w - 50}" y="${y + h + 62}" width="50" height="22" rx="11" fill="#17141f" stroke="#ff8fb1" stroke-width="2"/><text class="ls-hc" data-i="${i}" x="${x + w - 18}" y="${y + h + 77}" text-anchor="middle" font-size="12" font-weight="900" fill="#ff8fb1">${[12, 7, 18, 9, 24, 5, 11, 8][i]}</text>
         <path d="M${x + w - 44},${y + h + 71} a3.2,3.2 0 0 1 6.4,0 a3.2,3.2 0 0 1 6.4,0 q0,4 -6.4,8 q-6.4,-4 -6.4,-8z" fill="#ff4f8b"/>
-        <g class="heartup" style="animation-delay:-${i * 0.7}s"><path d="M${x + w / 2 - 7},${y + 82} a6,6 0 0 1 12,0 a6,6 0 0 1 12,0 q0,8 -12,15 q-12,-7 -12,-15z" fill="#ff4f8b" stroke="${INK}" stroke-width="2"/></g></g>`;
+        <g${mv({ t: 'kf', box: [x + w / 2 - 10, y + 76, 30, 26], origin: '50% 50%', d: 3000, dl: -i * 700, ease: 'ease-out', kf: [{ o: 0, y: 0, s: 0.6, a: 0 }, { o: 0.15, y: -10, s: 0.75, a: 1 }, { o: 1, y: -70, s: 1.1, a: 0 }] })}><path d="M${x + w / 2 - 7},${y + 82} a6,6 0 0 1 12,0 a6,6 0 0 1 12,0 q0,8 -12,15 q-12,-7 -12,-15z" fill="#ff4f8b" stroke="${INK}" stroke-width="2"/></g></g>`;
     });
     s += `<g class="ls-crown" style="transition:transform .6s"><path d="M0,0 l8,-15 l9,10 l9,-10 l8,15z" fill="#ffc43d" stroke="${INK}" stroke-width="2.5"/></g>`;
     s += walker('v1', 120, 560, 518, '20s', '-3s', { shirt: '#33c6e8', hairStyle: 'long', hair: '#5a3a22', skin: SKIN[3], hold: 'phone' });
@@ -416,6 +434,8 @@ const wall = {
 /* ============================================================ NGÔN TỪ */
 const DEF_WORDS = [['tò mò', 6], ['dám thử', 5], ['khác biệt', 4], ['vui', 4], ['ý tưởng', 3], ['tự do', 3], ['kết nối', 2], ['màu sắc', 2], ['phá cách', 2], ['lắng nghe', 1]].map(([w, n]) => ({ w, n }));
 const SL = [[600, 190], [440, 150], [770, 150], [430, 250], [780, 250], [600, 120], [600, 282], [330, 200], [870, 200], [520, 310], [690, 310], [350, 120], [850, 120], [330, 290], [880, 290]];
+const cloudSvg = (words, max) => words.map((w, i) => { const [x, y] = SL[i]; const size = 15 + (w.n / max) * 34; const c = PAL[i % 8]; const hot = w.n / max > 0.6;
+  return `${hot ? `<text class="title" x="${x}" y="${y}" text-anchor="middle" dominant-baseline="middle" font-size="${size.toFixed(1)}" fill="none" stroke="${c}" stroke-width="7" stroke-opacity=".28" stroke-linejoin="round">${esc(w.w)}</text>` : ''}<text class="title" x="${x}" y="${y}" text-anchor="middle" dominant-baseline="middle" font-size="${size.toFixed(1)}" fill="${c}">${esc(w.w)}</text>`; }).join('');
 const plaza = {
   viewBox: '0 0 1200 600',
   label: 'Quảng trường Ngôn Từ: từ bay lên đám mây chữ',
@@ -426,14 +446,12 @@ const plaza = {
     let s = `<defs>${sky(P + 'sky', '#241d48', '#34295e')}</defs><rect width="1200" height="600" fill="url(#${P}sky)"/>${stars(40, 120)}
     ${Array.from({ length: 20 }, (_, i) => `<path d="M${i * 60},500 l60,0 l-10,100 l-60,0z" fill="${i % 2 ? '#352d5c' : '#2a2548'}"/>`).join('')}<rect y="496" width="1200" height="6" fill="${INK}"/>
     <rect x="236" y="20" width="728" height="320" rx="18" fill="#141026" stroke="#c6bfff" stroke-width="5"/>
-    <text x="600" y="56" text-anchor="middle" font-size="17" font-weight="900" fill="#c6bfff">Sáng tạo với em là…</text><g class="ls-wc">`;
-    words.forEach((w, i) => { const [x, y] = SL[i]; const size = 15 + (w.n / max) * 34; const c = PAL[i % 8]; s += `<text class="title" x="${x}" y="${y}" text-anchor="middle" dominant-baseline="middle" font-size="${size.toFixed(1)}" fill="${c}" ${w.n / max > 0.6 ? `style="filter:drop-shadow(0 0 8px ${c})"` : ''}>${esc(w.w)}</text>`; });
-    s += `</g><rect class="ink" x="590" y="340" width="20" height="60" fill="#4b4266"/>
+    <text x="600" y="56" text-anchor="middle" font-size="17" font-weight="900" fill="#c6bfff">Sáng tạo với em là…</text><g class="ls-wc">${cloudSvg(words, max)}</g><rect class="ink" x="590" y="340" width="20" height="60" fill="#4b4266"/>
     <ellipse cx="600" cy="490" rx="124" ry="20" fill="#3c3470" stroke="${INK}" stroke-width="3"/><ellipse cx="600" cy="484" rx="104" ry="12" fill="#4fb3e8" opacity=".7"/>
     <rect class="ink" x="586" y="430" width="28" height="54" rx="6" fill="#6d6590"/>
     <g class="fount" fill="none" stroke="#7ee8ff" stroke-width="4" stroke-linecap="round"><path d="M600,430 q-30,-40 -60,30"/><path d="M600,430 q0,-50 0,-20"/><path d="M600,430 q30,-40 60,30"/></g>
     ${[[130, 498], [1010, 498]].map(([x, y]) => `<rect class="ink" x="${x}" y="${y - 22}" width="90" height="9" rx="3" fill="#8a6a43"/><rect x="${x + 6}" y="${y - 14}" width="7" height="14" fill="#6b4f3a"/><rect x="${x + 77}" y="${y - 14}" width="7" height="14" fill="#6b4f3a"/>`).join('')}
-    <g class="ls-risers"></g>`;
+`;
     [[160, '#ff4f8b', 'long'], [330, '#ffc43d', 'cap'], [470, '#33c6e8', 'short'], [760, '#2fbf8f', 'bun'], [900, '#ff6a3d', 'beret'], [1060, '#8d7fff', 'short']].forEach(([x, c, h], i) => { s += at(x, 498, person({ shirt: c, hairStyle: h, hair: h === 'beret' ? '#e8362f' : '#2a2030', skin: SKIN[i % 5], pose: i % 2 ? 'phoneup' : 'typing', hold: i % 2 ? 'phoneUp' : 'phone', c: `p${i}` })); });
     s += walker('w', 60, 1140, 560, '30s', '-8s', { shirt: '#fbfaf7', skin: SKIN[1], hold: 'cup' });
     return s;
@@ -442,15 +460,17 @@ const plaza = {
     const w = (data.words && data.words[0]?.w) || 'tò mò';
     return { p0: [`Gửi "${w}" nè!`], p1: ['Từ của tớ to nhất!'], p2: ['Còn 2 lượt gửi'], p3: ['Từ nào cũng hay hết'], p4: ['Viết gì đây ta…'], p5: ['Nhìn nó phát sáng kìa!'] };
   },
-  mount(root, { paused, data }) {
-    const words = (data?.words && data.words.length ? data.words : DEF_WORDS).slice(0, 8);
+  update(root, data = {}) {
+    const words = (data.words && data.words.length ? data.words : DEF_WORDS).slice().sort((a, b) => b.n - a.n).slice(0, SL.length);
+    const g = root.querySelector('.ls-wc'); if (g) g.innerHTML = cloudSvg(words, Math.max(...words.map((w) => w.n), 1));
+  },
+  mount(root, { paused, data, spawn }) {
     const iv = setInterval(() => {
-      if (paused() || !root.querySelector('.ls-risers')?.animate) return;
-      const w = rnd(words).w, x = rnd([160, 330, 470, 760, 900, 1060]);
-      const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-      g.innerHTML = `<rect x="-${w.length * 4.4 + 14}" y="-14" width="${w.length * 8.8 + 28}" height="28" rx="14" fill="#fbfaf7" stroke="${INK}" stroke-width="2.5"/><text text-anchor="middle" y="5" font-size="14" font-weight="900" fill="#17141f">${esc(w)}</text>`;
-      root.querySelector('.ls-risers').appendChild(g);
-      g.animate([{ transform: `translate(${x}px,420px)`, opacity: 0 }, { opacity: 1, offset: 0.15 }, { transform: `translate(${x + (600 - x) * 0.5}px,280px)`, opacity: 1, offset: 0.7 }, { transform: 'translate(600px,190px) scale(.4)', opacity: 0 }], { duration: 2400, easing: 'ease-in-out' }).finished.then(() => g.remove()).catch(() => g.remove());
+      if (paused()) return;
+      const words = (data()?.words && data().words.length ? data().words : DEF_WORDS).slice(0, 8);
+      const w = rnd(words).w, x = rnd([160, 330, 470, 760, 900, 1060]); const hw = w.length * 4.6 + 16;
+      spawn(`<g transform="translate(${x},420)"><rect x="${-hw}" y="-14" width="${hw * 2}" height="28" rx="14" fill="#fbfaf7" stroke="${INK}" stroke-width="2.5"/><text text-anchor="middle" y="5" font-size="14" font-weight="900" fill="#17141f">${esc(w)}</text></g>`,
+        [x - hw - 4, 404, hw * 2 + 8, 32], [{ o: 0, x: 0, y: 0, a: 0 }, { o: 0.15, x: (600 - x) * 0.08, y: -25, a: 1 }, { o: 0.7, x: (600 - x) * 0.5, y: -140, a: 1 }, { o: 1, x: 600 - x, y: -230, s: 0.4, a: 0 }], { d: 2400, ease: 'ease-in-out', origin: '50% 50%' });
     }, 3200);
     return () => clearInterval(iv);
   },
@@ -464,7 +484,7 @@ const ask = {
     const P = 'ak-';
     let s = `<defs>${sky(P + 'sky', '#2f1f42', '#46293d')}</defs><rect width="1200" height="600" fill="url(#${P}sky)"/>${stars(40, 160)}
     <g class="wave" opacity=".35">${[0, 1, 2].map((i) => `<ellipse cx="${200 + i * 400}" cy="572" rx="160" ry="10" fill="#7ee8ff"/>`).join('')}</g>
-    <g class="float">
+    <g>
       <path d="M380,30 q-40,0 -40,40 q-40,10 -20,50 q0,40 50,40 h460 q50,0 50,-40 q20,-40 -20,-50 q0,-40 -40,-40 q-30,-30 -80,-10 q-60,-40 -140,0 q-60,-20 -100,0 q-50,-15 -120,10z" fill="#fbfaf7" stroke="${INK}" stroke-width="4"/>
       <text x="600" y="64" text-anchor="middle" font-size="15" font-weight="900" fill="#c26a1f">Câu hỏi của cả lớp</text>
       ${[0, 1, 2].map((i) => `<rect x="370" y="${78 + i * 28}" width="460" height="22" rx="11" fill="${i ? '#f3e6d6' : '#ffb876'}" stroke="${INK}" stroke-width="2"/><rect x="386" y="${86 + i * 28}" width="${300 - i * 70}" height="6" rx="3" fill="#17141f" opacity=".35"/><text x="816" y="${93 + i * 28}" text-anchor="end" font-size="12" font-weight="900" fill="#c26a1f">+${[14, 9, 7][i]}</text>`).join('')}
@@ -474,7 +494,6 @@ const ask = {
       ${Array.from({ length: 25 }, (_, i) => ((i * 7) % 3 ? `<rect x="${808 + (i % 5) * 11}" y="${308 + Math.floor(i / 5) * 11}" width="10" height="10" fill="#17141f"/>` : '')).join('')}
       <text x="835" y="290" text-anchor="middle" font-size="12" font-weight="900" fill="#ffb876">Quét để hỏi</text>
       <rect x="560" y="350" width="10" height="70" fill="#5a5470"/><path class="ink" d="M530,320 h70 v34 h-70z" fill="#ffb876"/><path class="ink" d="M530,320 q35,-30 70,0" fill="#ff9a4d"/><rect x="545" y="334" width="40" height="5" rx="2" fill="#17141f"/>
-      <g class="ls-cards"></g>
       ${at(460, 420, person({ shirt: '#ff4f8b', hairStyle: 'long', skin: SKIN[1], mask: true, pose: 'pointing', hold: 'card', c: 'p0' }))}
       ${flipAt(660, 420, person({ shirt: '#33c6e8', hairStyle: 'cap', skin: SKIN[2], mask: true, pose: 'talking', hold: 'card' }), 'data-c="p1"')}
       ${at(740, 420, person({ shirt: '#8d7fff', hairStyle: 'bun', skin: SKIN[3], mask: true, pose: 'phoneup', hold: 'phoneUp', c: 'p2' }))}
@@ -483,37 +502,38 @@ const ask = {
     return s;
   },
   lines: () => ({ p0: ['Không ai biết mình hỏi đâu', 'Bỏ thư nè!'], p1: ['Câu này mình cũng muốn hỏi!'], p2: ['+1 cho câu đầu tiên'], w: ['Đeo mặt nạ vào đã…'] }),
-  mount(root, { paused }) {
+  mount(root, { paused, spawn }) {
     const iv = setInterval(() => {
-      const box = root.querySelector('.ls-cards'); if (paused() || !box?.animate) return;
-      const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-      g.innerHTML = `<rect width="24" height="17" rx="2" fill="#fbfaf7" stroke="${INK}" stroke-width="2"/><text x="12" y="13" text-anchor="middle" font-size="11" font-weight="900" fill="#ff4f8b">?</text>`;
-      box.appendChild(g);
-      g.animate([{ transform: 'translate(470px,370px)' }, { transform: 'translate(553px,330px)', offset: 0.35 }, { transform: 'translate(553px,330px)', offset: 0.5 }, { transform: 'translate(600px,170px) scale(.5)', opacity: 0 }], { duration: 3000, easing: 'ease-in-out' }).finished.then(() => g.remove()).catch(() => g.remove());
+      if (paused()) return;
+      spawn(`<g transform="translate(470,370)"><rect width="24" height="17" rx="2" fill="#fbfaf7" stroke="${INK}" stroke-width="2"/><text x="12" y="13" text-anchor="middle" font-size="11" font-weight="900" fill="#ff4f8b">?</text></g>`,
+        [467, 367, 30, 23], [{ o: 0, x: 0, y: 0, a: 1 }, { o: 0.35, x: 83, y: -40, a: 1 }, { o: 0.5, x: 83, y: -40, a: 1 }, { o: 1, x: 130, y: -200, s: 0.5, a: 0 }], { d: 3000, ease: 'ease-in-out', origin: '50% 50%' });
     }, 3500);
     return () => clearInterval(iv);
   },
 };
 
 /* ============================================================ SẠP BÁO */
+const rackSvg = (data = {}) => {
+  if (data.covers && data.covers.length === 0) return '<text x="540" y="380" text-anchor="middle" font-size="13" font-weight="900" fill="#ffc43d">Số đầu tiên sắp về</text>';
+  const covers = (data.covers && data.covers.length ? data.covers : [{ no: 1, color: '#ff4f8b' }, { no: 2, color: '#2f6bff' }, { no: 3, color: '#ffc43d' }]).slice(-3);
+  return covers.map((cv, i) => `<g transform="translate(${450 + i * 62},340) rotate(${[-3, 2, -2][i]} 25 34)"><rect width="50" height="68" rx="2" fill="${esc(cv.color || PAL[i])}" stroke="${INK}" stroke-width="3"/><rect x="6" y="8" width="38" height="4" fill="#fff" opacity=".7"/><text class="title" x="25" y="46" text-anchor="middle" font-size="20" fill="#17141f">${pad2(cv.no)}</text></g>`).join('');
+};
 const mag = {
   viewBox: '0 200 1200 420',
   label: 'Sạp Báo Góc Nhìn: ốc đảo bay, người đọc báo',
   build(data = {}) {
     const P = 'mg-';
-    const covers = (data.covers && data.covers.length ? data.covers : [{ no: 1, color: '#ff4f8b' }, { no: 2, color: '#2f6bff' }, { no: 3, color: '#ffc43d' }]).slice(-3);
-    const empty = data.covers && data.covers.length === 0;
     let s = `<defs>${sky(P + 'sky', '#1b1734', '#2a1f3d')}</defs><rect y="200" width="1200" height="420" fill="url(#${P}sky)"/>${stars(50, 400).replace(/cy="(\d+)"/g, (m, v) => `cy="${Number(v) + 200}"`)}
     <circle cx="1080" cy="250" r="24" fill="#fff3c4"/><circle cx="1091" cy="243" r="21" fill="#1b1734"/>
     <path class="glow" d="M0,452 L170,452" stroke="#ff4f8b" stroke-width="5"/><path d="M0,470 L170,470" stroke="#ff4f8b" stroke-width="4" opacity=".6"/>
     ${[20, 60, 100, 140].map((x) => `<line x1="${x}" y1="452" x2="${x}" y2="470" stroke="#ff4f8b" stroke-width="3" opacity=".7"/>`).join('')}
-    <g class="float">${island(160, 1060, 470, '#3c8f5e')}
+    <g>${island(160, 1060, 470, '#3c8f5e')}
       <rect class="ink" x="420" y="300" width="360" height="170" fill="#4b4266"/>
       <rect class="ink" x="398" y="278" width="404" height="24" fill="#fbfaf7"/>
       ${Array.from({ length: 10 }, (_, i) => `<rect x="${400 + i * 40}" y="279" width="20" height="22" fill="#ff4f8b"/><path d="M${400 + i * 40},301 a10,10 0 0 0 20,0z M${420 + i * 40},301 a10,10 0 0 0 20,0z" fill="${i % 2 ? '#ff4f8b' : '#fbfaf7'}" stroke="${INK}" stroke-width="2"/>`).join('')}
       ${sign(600, 228, 'SẠP BÁO GÓC NHÌN', { size: 20, h: 42 })}
       <rect class="ink" x="440" y="330" width="200" height="90" rx="4" fill="#2a2340"/>
-      <g class="ls-rack">${empty ? '<text x="540" y="380" text-anchor="middle" font-size="13" font-weight="900" fill="#ffc43d">Số đầu tiên sắp về</text>' : covers.map((cv, i) => `<g transform="translate(${450 + i * 62},340) rotate(${[-3, 2, -2][i]} 25 34)"><rect width="50" height="68" rx="2" fill="${esc(cv.color || PAL[i])}" stroke="${INK}" stroke-width="3"/><rect x="6" y="8" width="38" height="4" fill="#fff" opacity=".7"/><text class="title" x="25" y="46" text-anchor="middle" font-size="20" fill="#17141f">${pad2(cv.no)}</text></g>`).join('')}</g>
+      <g class="ls-rack">${rackSvg(data)}</g>
       ${at(712, 436, person({ shirt: '#ffc43d', hair: '#5a3a22', hairStyle: 'bun', skin: SKIN[1], pose: 'talking', c: 'ven' }))}
       <rect class="ink" x="660" y="400" width="110" height="70" fill="#ff4f8b"/><rect x="660" y="400" width="110" height="8" fill="#fbfaf7"/>
       <rect class="ink" x="430" y="430" width="220" height="40" fill="#3a3352"/>
@@ -528,6 +548,7 @@ const mag = {
     </g>${walker('w', -30, 150, 452, '14s', '-2s', { shirt: '#ff6a3d', skin: SKIN[0] })}`;
     return s;
   },
+  update(root, data = {}) { const g = root.querySelector('.ls-rack'); if (g) g.innerHTML = rackSvg(data); },
   lines: (data = {}) => {
     const last = data.covers && data.covers.length ? data.covers[data.covers.length - 1] : null;
     return {

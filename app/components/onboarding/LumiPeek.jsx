@@ -33,6 +33,9 @@ const CLOUD_SVG = `<svg viewBox="0 0 150 62" xmlns="http://www.w3.org/2000/svg" 
   <path d="M26 54 C10 54 5 40 17 34 C14 21 31 14 42 21 C48 8 70 5 79 18 C88 9 108 12 110 27 C125 23 141 34 134 47 C143 52 135 60 125 59 L32 60 C24 60 20 57 26 54Z" fill="url(#kwlC)"/>
   <path d="M40 30 C46 25 55 25 60 30 M86 26 C92 22 100 23 104 28" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round" opacity=".9"/>
 </svg>`;
+// v77.1: object __html cố định (tránh React gán lại innerHTML mỗi lần render → Lumi giật)
+const FIG_HTML = { __html: FIG_SVG };
+const CLOUD_HTML = { __html: CLOUD_SVG };
 
 const PAGE_LINES = [
   ['/knowledge-hub', ['Psst… khái niệm nào cũng có đồ thị liên kết đó, bấm thử xem!', 'Lumi hay lạc trong thư viện này lắm 📚']],
@@ -372,9 +375,9 @@ export default function LumiPeek() {
             >
               <span className="kwl-ride">
                 <span className="kwl-flip">
-                  <span key={hop} className={`kwl-pose ${hop ? 'is-hop' : ''}`} data-mood={mood} dangerouslySetInnerHTML={{ __html: FIG_SVG }} />
+                  <span key={hop} className={`kwl-pose ${hop ? 'is-hop' : ''}`} data-mood={mood} dangerouslySetInnerHTML={FIG_HTML} />
                 </span>
-                {run.kind === 'cloud' && <span className="kwl-cloud" dangerouslySetInnerHTML={{ __html: CLOUD_SVG }} />}
+                {run.kind === 'cloud' && <span className="kwl-cloud" dangerouslySetInnerHTML={CLOUD_HTML} />}
               </span>
             </button>
           </div>

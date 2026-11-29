@@ -12,6 +12,9 @@ import useProgress from '../useProgress';
 import { loadOnb, saveOnb, todayKey, replayOnboarding } from '@/lib/onboarding';
 import { toast } from '@/lib/engagement';
 import { LUMI_SVG } from './lumiArt';
+
+// v77.1: object __html cố định (tránh React gán lại innerHTML mỗi lần render → Lumi giật)
+const LUMI_HTML = { __html: LUMI_SVG };
 import './onboarding.css';
 
 /* ------------------------------------------------------------------ Lumi */
@@ -108,7 +111,7 @@ function createLumi(el, bub, { isOff, onSleep }) {
 function InlineLumi({ text, mood = 'happy', onSleep }) {
   return (
     <div className="kwo-inline" data-mood={mood}>
-      <div className="kwo-li-fig" dangerouslySetInnerHTML={{ __html: LUMI_SVG }} />
+      <div className="kwo-li-fig" dangerouslySetInnerHTML={LUMI_HTML} />
       <div className="kwo-li-b">
         <span className="kwo-nm">Lumi</span> {text}
         <button type="button" className="kwo-off is-inline" onClick={onSleep}>Ẩn Lumi ✕</button>
@@ -471,7 +474,7 @@ export default function Onboarding() {
     <>
       {/* Lumi nổi + bong bóng thoại */}
       <div ref={lumiRef} className="kwo-lumi" data-mood="happy" title="Lumi" onClick={onLumiClick} aria-hidden="true">
-        <div className="kwo-lb" dangerouslySetInnerHTML={{ __html: LUMI_SVG }} />
+        <div className="kwo-lb" dangerouslySetInnerHTML={LUMI_HTML} />
       </div>
       <div ref={bubRef} className="kwo-bubble" role="status" aria-live="polite" />
 
@@ -609,7 +612,7 @@ function Ring({ n, t }) {
 export function OnboardingReplay() {
   return (
     <button type="button" onClick={replayOnboarding} className="kwo-replay">
-      <span className="kwo-replay-fig" dangerouslySetInnerHTML={{ __html: LUMI_SVG }} />
+      <span className="kwo-replay-fig" dangerouslySetInnerHTML={LUMI_HTML} />
       Xem lại hướng dẫn cùng Lumi
     </button>
   );

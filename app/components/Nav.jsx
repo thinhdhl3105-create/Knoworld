@@ -13,6 +13,8 @@ import { LUMI_SVG } from './onboarding/lumiArt';
 
 // v61: nút Lumi trên thanh menu — bấm là Lumi bay xuống mở menu (xử lý trong onboarding/LumiPeek.jsx).
 const NAV_LUMI_SVG = LUMI_SVG.replaceAll('kwoB', 'kwnB').replaceAll('kwoG', 'kwnG');
+// v77.1: object __html cố định (tránh React gán lại innerHTML mỗi lần render → Lumi trên menu giật)
+const NAV_LUMI_HTML = { __html: NAV_LUMI_SVG };
 
 const ADMIN_EMAIL = 'thinh.dhl3105@gmail.com';
 
@@ -271,7 +273,7 @@ export default function Nav() {
             onClick={() => { setOpen(false); setOpenGroup(null); window.dispatchEvent(new CustomEvent('kw-lumi-call')); }}
             aria-label="Gọi Lumi" title="Gọi Lumi"
           >
-            <span className="kw-lumi-ico" data-mood="happy" dangerouslySetInnerHTML={{ __html: NAV_LUMI_SVG }} />
+            <span className="kw-lumi-ico" data-mood="happy" dangerouslySetInnerHTML={NAV_LUMI_HTML} />
           </button>
 
           {/* v64: widget cài Knoworld lên điện thoại */}

@@ -22,7 +22,10 @@ export function rich(s) {
 const plain = (s) => String(s || '').replace(/\*\*?([^*]+)\*\*?/g, '$1');
 
 /* --------------------------------------------- hình minh hoạ mặc định khi chưa có ảnh bìa */
-const SV = (html, cls) => <div className={cls} aria-hidden="true" dangerouslySetInnerHTML={{ __html: html }} />;
+// v77.1: object __html cố định theo nội dung (tránh React gán lại innerHTML mỗi lần render)
+const SV_CACHE = new Map();
+const svHtml = (html) => { let o = SV_CACHE.get(html); if (!o) { o = { __html: html }; if (SV_CACHE.size > 200) SV_CACHE.clear(); SV_CACHE.set(html, o); } return o; };
+const SV = (html, cls) => <div className={cls} aria-hidden="true" dangerouslySetInnerHTML={svHtml(html)} />;
 const CUBE = '<svg viewBox="0 0 400 420" preserveAspectRatio="xMidYMax meet"><g stroke="#17141f" stroke-width="8" stroke-linejoin="round"><path d="M60 300 L200 230 L340 300 L200 370Z" fill="#fbfaf7"/><path d="M60 300 L60 160 L200 90 L200 230Z" fill="#17141f"/><path d="M200 230 L200 90 L340 160 L340 300Z" fill="#ffc43d"/></g><circle cx="330" cy="60" r="34" fill="#fbfaf7"/><circle cx="330" cy="60" r="14" fill="#17141f"/><path d="M300 82 L215 150" stroke="#17141f" stroke-width="3" stroke-dasharray="8 8"/><rect x="0" y="404" width="400" height="16" fill="#17141f"/></svg>';
 const SKY = '<svg viewBox="0 0 1200 700" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="mgsky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b5876"/><stop offset="1" stop-color="#f4a261"/></linearGradient></defs><rect width="1200" height="700" fill="url(#mgsky)"/><circle cx="900" cy="210" r="90" fill="#ffd6a0" opacity=".85"/><path d="M0 560 Q300 500 600 560 T1200 540 V700 H0Z" fill="#14303d"/></svg>';
 const EYE = '<svg viewBox="0 0 400 500" preserveAspectRatio="xMidYMid slice"><circle cx="200" cy="250" r="150" fill="var(--acc)"/><circle cx="200" cy="250" r="80" fill="#fbfaf7"/><circle cx="200" cy="250" r="34" fill="#17141f"/></svg>';
