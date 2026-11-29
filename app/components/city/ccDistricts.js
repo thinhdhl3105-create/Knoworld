@@ -13,5 +13,8 @@ export const CC_DISTRICTS = [
     desc: 'Word cloud "Sáng tạo với em là…": mỗi bạn góp tối đa 3 từ. Từ nào nhiều người viết thì càng to, càng đậm và phát sáng trên màn chiếu.' },
   { id: 'ask', name: 'Đảo Câu Hỏi', short: 'Đảo Câu Hỏi', color: '#ffb876', icon: 'forum', cx: 0, cz: -86, size: 24, station: 'ask', island: true,
     desc: 'Ốc đảo bay cạnh thành phố. Quét QR là vào hỏi ngay, hoàn toàn ẩn danh. Câu hỏi hiện lên màn chiếu như đang hỏi trực tiếp; cả lớp bấm "Mình cũng muốn hỏi" để đẩy câu hay lên đầu.' },
+  // v76: Sạp Báo Góc Nhìn — ốc đảo bay phía tây, nối bằng cầu neon. Mở thẳng tạp chí, không cần mã PIN.
+  { id: 'mag', name: 'Sạp Báo Góc Nhìn', short: 'Sạp Báo', color: '#ff6fa3', icon: 'auto_stories', cx: -86, cz: 0, size: 24, island: true, route: '/creative/magazine',
+    desc: 'Ốc đảo sạp báo mái sọc hồng–trắng. Mỗi số tạp chí Góc Nhìn là một bài học thầy biên soạn, dàn trang như tạp chí thật. Đọc không cần đăng nhập; cuối bài ghim một câu mang về lên tường chung.' },
 ];
 export const ccDistrict = (id) => CC_DISTRICTS.find((d) => d.id === id) || CC_DISTRICTS[0];

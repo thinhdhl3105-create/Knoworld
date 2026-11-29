@@ -44,7 +44,7 @@ export function createCreativeCity(root, opts = {}) {
   const HOME_T = new THREE.Vector3(0, -2, 0);
   camera.position.copy(HOME_T).add(CAM_DIR);
   let vBase = 100, aspect = 1;
-  const homeZoom = () => Math.min(vBase * aspect / 165, vBase / 130) /* v73: chừa chỗ cho Đảo Câu Hỏi */ * (RW() < 500 ? 1.35 : 1);
+  const homeZoom = () => Math.min(vBase * aspect / 185, vBase / 140) /* v73: chừa chỗ cho Đảo Câu Hỏi */ * (RW() < 500 ? 1.35 : 1);
   function fit() {
     aspect = RW() / RH();
     vBase = Math.max(100, 170 / aspect);
@@ -463,6 +463,60 @@ export function createCreativeCity(root, opts = {}) {
     const sg = signPlane('ĐẢO CÂU HỎI', 6.4, 1.1, '#ffb876', '#15121c', g); sg.position.set(x0, Y + 2.6, z0 + 2.12);
   }
 
+  // ---------- v76: Sạp Báo Góc Nhìn (ốc đảo bay phía tây, nối bằng cầu neon) ----------
+  {
+    const d = D.mag, g = groups.mag, x0 = d.cx, z0 = d.cz, c = d.color, hs = d.size / 2;
+    const x1 = -HALF - 1.5, x2 = x0 + hs + 0.5, xm = (x1 + x2) / 2, L = Math.abs(x2 - x1);
+    box(xm, -0.25, 0, L, 0.35, 4.2, '#2b2846', g);
+    for (const sz of [-1, 1]) {
+      nbox(xm, 0.95, sz * 2.05, L, 0.08, 0.08, c, g);
+      for (let t = 0; t <= L; t += 3) cyl(x1 - t, 0.1, sz * 2.05, 0.07, 0.9, '#6b6790', g, 6);
+    }
+    const arch = new THREE.Mesh(new THREE.TorusGeometry(2.6, 0.12, 6, 30, Math.PI), neon(c)); arch.rotation.y = Math.PI / 2; arch.position.set(x2 - 0.4, 0.1, 0); g.add(arch);
+    // quảng trường + sạp báo
+    cyl(x0, Y, z0, 8, 0.22, '#3a3150', g, 36);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(8, 0.08, 6, 60), neon(c)); ring.rotation.x = -Math.PI / 2; ring.position.set(x0, Y + 0.24, z0); g.add(ring);
+    const kx = x0 - 1, kz = z0;
+    box(kx, Y + 0.22, kz, 3.2, 3.2, 6, '#2f6b5e', g);
+    windows(kx, Y + 0.22, kz, 3.2, 3.2, 6, 'pink', 0.6);
+    box(kx + 2.1, Y + 0.22, kz, 1, 1.3, 6.2, '#244f46', g);
+    for (let i = 0; i < 10; i++) {
+      const zz = kz - 3 + 0.3 + i * 0.6, col = i % 2 ? '#fbfaf7' : '#ff4f8b';
+      box(kx + 1.4, Y + 3.42, zz, 3.2, 0.16, 0.6, col, g);
+      const sc = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.6, 10, 1, false, 0, Math.PI), mat(col));
+      sc.rotation.x = Math.PI / 2; sc.rotation.z = -Math.PI / 2; sc.position.set(kx + 3, Y + 3.42, zz); g.add(sc);
+    }
+    const COV = ['#ff4f8b', '#33c6e8', '#ffc43d', '#2fbf8f', '#8d7fff', '#ff6a3d', '#fbfaf7', '#2f6bff'];
+    for (let i = 0; i < 9; i++) nbox(kx + 2.62, Y + 0.45, kz - 2.6 + i * 0.65, 0.04, 0.72, 0.5, COV[i % 8], g);
+    for (const sz of [-1, 1]) {
+      box(kx + 1, Y + 0.22, kz + sz * 4.1, 2.6, 2.2, 0.5, '#3a3540', g);
+      for (let r = 0; r < 3; r++) for (let k = 0; k < 4; k++) nbox(kx - 0.1 + k * 0.62, Y + 0.45 + r * 0.68, kz + sz * 4.37, 0.48, 0.56, 0.04, COV[(r * 4 + k + (sz > 0 ? 2 : 0)) % 8], g);
+    }
+    const sg = signPlane('GÓC NHÌN', 4.6, 0.9, '#ff9cc0', '#15121c', g); sg.position.set(kx + 1.62, Y + 2.55, kz); sg.rotation.y = Math.PI / 2;
+    // cuốn tạp chí khổng lồ xoay trên nóc
+    const covT = canvasTex(256, 340, (x, w, h) => {
+      x.fillStyle = '#ff4f8b'; x.fillRect(0, 0, w, h);
+      x.fillStyle = '#17141f'; x.font = '800 52px "Space Grotesk", sans-serif'; x.fillText('GÓC', 18, 64); x.fillText('NHÌN', 18, 112); x.fillRect(18, 124, w - 36, 3);
+      x.beginPath(); x.moveTo(70, 250); x.lineTo(128, 220); x.lineTo(186, 250); x.lineTo(128, 280); x.closePath(); x.fillStyle = '#fbfaf7'; x.fill();
+      x.beginPath(); x.moveTo(70, 250); x.lineTo(70, 180); x.lineTo(128, 150); x.lineTo(128, 220); x.closePath(); x.fillStyle = '#17141f'; x.fill();
+      x.beginPath(); x.moveTo(128, 220); x.lineTo(128, 150); x.lineTo(186, 180); x.lineTo(186, 250); x.closePath(); x.fillStyle = '#ffc43d'; x.fill();
+    });
+    const piv = new THREE.Group(); piv.position.set(kx, Y + 6.4, kz); g.add(piv);
+    const pg = new THREE.Mesh(planeG, new THREE.MeshBasicMaterial({ map: covT, side: THREE.DoubleSide })); pg.scale.set(3, 4, 1); piv.add(pg);
+    spinners.push({ o: piv, ax: 'y', v: 0.6 });
+    cyl(kx, Y + 3.42, kz, 0.08, 1, '#8b8aa6', g, 6);
+    glow(kx, Y + 6.4, kz, 9, c, g, 0.35);
+    // trang báo bay lơ lửng
+    for (let i = 0; i < 6; i++) {
+      const a = i / 6 * Math.PI * 2; const sh = new THREE.Mesh(planeG, new THREE.MeshBasicMaterial({ color: COV[i], side: THREE.DoubleSide }));
+      sh.scale.set(0.8, 1.05, 1); const yy = Y + 4 + (i % 3) * 1.2; sh.position.set(x0 + Math.cos(a) * 5.6, yy, z0 + Math.sin(a) * 5.6); sh.rotation.set(0.3, a, 0.2); g.add(sh);
+      bobbers.push({ o: sh, y: yy, amp: 0.35, ph: i * 1.1 }); spinners.push({ o: sh, ax: 'y', v: 0.5 + (i % 3) * 0.2 });
+    }
+    for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2 + 0.5; box(x0 + Math.cos(a) * 6.3, Y + 0.22, z0 + Math.sin(a) * 6.3, 1.2, 0.4, 0.5, '#5a4e7a', g).rotation.y = -a; }
+    for (const [lx, lz] of [[-8.5, -8.5], [8.5, -8.5], [-8.5, 8.5], [8.5, 8.5]]) tree(x0 + lx, Y, z0 + lz, g, 1.2);
+    for (const [lx, lz] of [[9.5, -3], [9.5, 3]]) lamp(x0 + lx, Y, z0 + lz, '#ffd9a0', g);
+  }
+
   // ================= khu phố nền giữa các khu =================
   const FILL = new THREE.Group(); scene.add(FILL);
   for (const [ax, s, side] of [['x', 1, 1], ['x', 1, -1], ['x', -1, 1], ['x', -1, -1], ['z', 1, 1], ['z', 1, -1], ['z', -1, 1], ['z', -1, -1]]) {
@@ -680,7 +734,7 @@ export function createCreativeCity(root, opts = {}) {
 
   // ================= nhãn khu, chọn, bay tới =================
   const labelsEl = $('labels'), tip = $('tip');
-  const LBL_Y = { hub: 19.5, guess: 11.5, draw: 22.5, wall: 17.5, plaza: 11, ask: 16 };
+  const LBL_Y = { hub: 19.5, guess: 11.5, draw: 22.5, wall: 17.5, plaza: 11, ask: 16, mag: 13 };
   const v3 = new THREE.Vector3();
   for (const d of CC_DISTRICTS) {
     const l = document.createElement('button'); l.type = 'button'; l.className = 'ccx-lbl' + (d.id === 'hub' ? ' hub' : '');

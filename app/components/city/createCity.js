@@ -542,6 +542,9 @@ export function createCity(root, opts = {}) {
       desc: 'The library of ongoing research and theoretical foundations (members only).' },
     { key: 'news', city: 'main', name: 'News', route: '/news', dot: '#7ef0ff', cx: 7.5, cz: -22.5,
       desc: 'The tower with the LED ticker, running the latest market news.' },
+    // v76: Sạp Báo Góc Nhìn — tạp chí bài học, cạnh Knowledge Hub
+    { key: 'magazine', city: 'main', name: 'Góc Nhìn Newsstand', route: '/magazine', dot: '#ff4f8b', cx: -7.5, cz: -22.5,
+      desc: 'The striped kiosk with the giant spinning magazine: Góc Nhìn, where every issue is one lesson laid out like a magazine.' },
     { key: 'discussion', city: 'main', name: 'Discussion', route: '/discussion', dot: '#ff9a7a', cx: 7.5, cz: 7.5,
       desc: 'The café on the central square: questions, answers and debate.' },
     { key: 'videos', city: 'main', name: 'Video Case Studies', route: '/videos', dot: '#ffcc4d', cx: -22.5, cz: 22.5,
@@ -583,6 +586,43 @@ export function createCity(root, opts = {}) {
   let billboard = null;
 
   const BUILD = {
+    // v76: sạp báo mái sọc hồng–trắng, kệ tạp chí hai bên, cuốn tạp chí khổng lồ xoay trên nóc
+    magazine(b, g, cx, cz) {
+      box(cx, Y0, cz, 8, 0.16, 7, '#5d5566', g);
+      box(cx, Y0 + 0.16, cz - 1, 4.6, 2.5, 2.8, '#2f6b5e', g);
+      windows(cx, Y0 + 0.16, cz - 1, 4.6, 2.5, 2.8, { p: 0.7, step: 1.3 });
+      box(cx, Y0 + 0.16, cz + 0.75, 4.8, 1.05, 0.7, '#244f46', g);
+      for (let i = 0; i < 9; i++) {
+        box(cx - 2.6 + 0.3 + i * 0.578, Y0 + 2.66, cz + 0.2, 0.578, 0.14, 2.3, i % 2 ? '#fbfaf7' : '#ff4f8b', g);
+        const sc = new THREE.Mesh(new THREE.CylinderGeometry(0.29, 0.29, 0.578, 10, 1, false, 0, Math.PI), mat(i % 2 ? '#fbfaf7' : '#ff4f8b'));
+        sc.rotation.z = Math.PI / 2; sc.rotation.y = Math.PI / 2; sc.position.set(cx - 2.6 + 0.3 + i * 0.578, Y0 + 2.66, cz + 1.35); g.add(sc);
+      }
+      const COVERS = ['#ff4f8b', '#33c6e8', '#ffc43d', '#2fbf8f', '#8d7fff', '#ff6a3d', '#fbfaf7', '#2f6bff'];
+      for (let i = 0; i < 8; i++) neonBox(cx - 1.9 + i * 0.54, Y0 + 0.3, cz + 1.11, 0.42, 0.62, 0.03, COVERS[i], g, '#9a94a6');
+      for (const sx of [-1, 1]) {
+        box(cx + sx * 3.25, Y0 + 0.16, cz - 0.4, 0.5, 2.1, 2.6, '#3a3540', g);
+        for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) neonBox(cx + sx * 3.52, Y0 + 0.4 + r * 0.62, cz - 1.25 + c * 0.82, 0.03, 0.5, 0.62, COVERS[(r * 3 + c + (sx > 0 ? 3 : 0)) % 8], g, '#9a94a6');
+      }
+      sign('GÓC NHÌN · NEWSSTAND', cx, Y0 + 2.2, cz + 0.42, 4.2, 0.55, 'z', g, { fg: '#ffd6e4' });
+      // cuốn tạp chí khổng lồ xoay chậm
+      const cov = canvasTex(256, 340, (x, w, h) => {
+        x.fillStyle = '#ff4f8b'; x.fillRect(0, 0, w, h);
+        x.fillStyle = '#17141f'; x.font = '800 52px "Space Grotesk", sans-serif'; x.fillText('GÓC', 18, 64); x.fillText('NHÌN', 18, 112);
+        x.fillRect(18, 124, w - 36, 3);
+        x.beginPath(); x.moveTo(70, 250); x.lineTo(128, 220); x.lineTo(186, 250); x.lineTo(128, 280); x.closePath(); x.fillStyle = '#fbfaf7'; x.fill();
+        x.beginPath(); x.moveTo(70, 250); x.lineTo(70, 180); x.lineTo(128, 150); x.lineTo(128, 220); x.closePath(); x.fillStyle = '#17141f'; x.fill();
+        x.beginPath(); x.moveTo(128, 220); x.lineTo(128, 150); x.lineTo(186, 180); x.lineTo(186, 250); x.closePath(); x.fillStyle = '#ffc43d'; x.fill();
+        x.fillStyle = '#17141f'; x.font = '700 22px "Space Grotesk", sans-serif'; x.fillText('Bài học tuần này', 18, 318);
+      });
+      const cm = new THREE.MeshBasicMaterial({ map: cov, side: THREE.DoubleSide });
+      neons.push({ m: cm, night: new THREE.Color('#ffffff'), day: new THREE.Color('#d6d1c8') });
+      const piv = new THREE.Group(); piv.position.set(cx, Y0 + 4.9, cz - 1); g.add(piv);
+      const page = new THREE.Mesh(planeG, cm); page.scale.set(2.2, 2.9, 1); piv.add(page);
+      const spine = new THREE.Mesh(boxG, mat('#c93a6c')); spine.scale.set(0.08, 2.9, 0.12); spine.position.x = -1.1; piv.add(spine);
+      spinners.push({ o: piv, ax: 'y', v: 0.7 });
+      cyl(cx, Y0 + 2.8, cz - 1, 0.07, 0.7, '#8b8794', g, 6);
+      b.top = Y0 + 6.5;
+    },
     hub(b, g, cx, cz) {
       box(cx, Y0, cz, 6, 1.7, 6, '#4a4652', g);
       neonBox(cx, Y0 + 1.7, cz, 6.06, 0.14, 6.06, '#b388ff', g);

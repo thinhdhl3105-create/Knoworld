@@ -43,6 +43,7 @@ const PAGE_LINES = [
   ['/temple', ['Suỵt… nhỏ tiếng thôi, đang ở chùa đó 🙏', 'Gõ mõ chưa? Công đức tới đâu rồi?']],
   ['/journey', ['Streak của bạn đang cháy nè 🔥', 'Hành trình của bạn dài ghê rồi đó!']],
   ['/metro', ['Hook hôm nay viết chưa? MetroGram đang chờ! 🚇']],
+  ['/magazine', ['Số mới của Góc Nhìn lên kệ rồi nè 📰', 'Đọc xong nhớ ghim một câu mang về nha!']],
   ['/medisland', ['Agency của bạn chạy kênh nào tuần này? 📈', 'Nhớ đi hỏi cư dân trên đảo nha!']],
   ['/games', ['Bốc thăm đi, Lumi hồi hộp quá! 🎲']],
   ['/news', ['Tin mới nóng hổi nè 📰']],

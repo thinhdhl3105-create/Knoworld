@@ -38,6 +38,7 @@ const links = [
   { group: 'case-studies', label: 'Case Studies', dot: '#5ee0a0', children: CASE_STUDIES },
   { href: '/news', label: 'News', dot: '#ff8a8a' },
   { href: '/discussion', label: 'Discussion', dot: '#ff9bd2' },
+  { href: '/magazine', label: 'Góc Nhìn', dot: '#ff4f8b' }, // v76: Sạp Báo — tạp chí bài học
   { href: '/games', label: 'Game Island', dot: '#5ee0a0' },
   { href: '/temple', label: 'Temple', dot: '#ffb347' },
   { href: '/home', label: 'My Home', dot: '#e9a8ff' },

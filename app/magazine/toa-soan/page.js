@@ -1,0 +1,403 @@
+'use client';
+
+// v76: TÒA SOẠN GÓC NHÌN — chỉ admin. Thầy soạn nội dung theo khối (hoặc dán cả bài),
+// chọn 1 trong 10 layout, chèn case study từ kho Knoworld, xem trước rồi phát hành.
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
+import { useAuth } from '@/app/components/AuthProvider';
+import MagReader from '../MagReader';
+import { MagFonts } from '../MagazineApp';
+import {
+  MAG_NAME, MAG_LAYOUTS, MAG_COLORS, MAG_BLOCKS, PASTE_HELP, blockMeta, newBlock, parsePaste, readMinutes,
+  isMagAdmin, adminList, adminSave, adminDelete, adminDeleteKeep, fetchIssue, fetchKeeps, uploadMagImage, magImg,
+  searchCases, caseThumb, magError,
+} from '@/lib/magazine';
+import '../magazine.css';
+
+const STARTER = () => [
+  { t: 'lede', x: '' },
+  { t: 'chap', title: '', sub: '', q: '' },
+  { t: 'p', x: '' },
+  { t: 'take', items: [] },
+  { t: 'refs', items: [] },
+];
+const blank = (no) => ({
+  id: null, no, title: '', dek: '', lesson: '', question: '', author: 'Thầy Thịnh', layout: 1, color: '', cover_path: '',
+  blocks: STARTER(), in_knoworld: true, in_creative: true, status: 'draft', publish_at: null,
+});
+const toLocal = (iso) => { if (!iso) return ''; const d = new Date(iso); const p = (x) => String(x).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
+const lines = (arr) => (arr || []).join('\n');
+const unlines = (s) => String(s || '').split('\n').map((x) => x.trim()).filter(Boolean);
+
+const NEED = [
+  ['Tiêu đề bìa + 1 câu dẫn', 'req'], ['Đoạn mở bài (3–5 câu)', 'req'], ['2–5 chương: tên, dòng phụ, các đoạn văn', 'req'],
+  ['Ảnh bìa (layout 1, 2, 4, 6, 8, 9) và ảnh minh họa', 'opt'], ['1–2 câu trích lớn', 'opt'], ['Thử ngay: hoạt động nhỏ + số giây', 'opt'],
+  ['Case study từ kho Knoworld + 1 câu vì sao nên xem', 'opt'], ['Mang về: 3 ý tóm tắt', 'req'], ['Nguồn tham khảo: tác giả, năm, sách, trang', 'req'],
+];
+
+function ImgSlot({ path, onPath, label = 'Tải ảnh' }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const pick = async (e) => {
+    const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
+    setBusy(true); setErr('');
+    try { onPath(await uploadMagImage(f)); } catch (ex) { setErr(magError(ex)); } finally { setBusy(false); }
+  };
+  return (
+    <div className="mge-img">
+      <label className="th" style={{ cursor: 'pointer' }}>
+        {path ? <img src={magImg(path)} alt="" /> : <span>{busy ? 'Đang tải…' : label}</span>}
+        <input type="file" accept="image/*" onChange={pick} className="sr-only" style={{ position: 'absolute', opacity: 0, width: 1, height: 1 }} />
+      </label>
+      {path && <button type="button" className="mge-btn sm danger" onClick={() => onPath('')}>Bỏ ảnh</button>}
+      {err && <p className="mge-msg err">{err}</p>}
+    </div>
+  );
+}
+
+function CasePicker({ b, set }) {
+  const [term, setTerm] = useState('');
+  const [res, setRes] = useState(null);
+  const [err, setErr] = useState('');
+  const kind = b.kind === 'image' ? 'image' : 'video';
+  useEffect(() => {
+    let live = true;
+    const t = setTimeout(() => { searchCases(kind, term.trim()).then((r) => live && setRes(r)).catch((e) => live && setErr(magError(e))); }, 250);
+    return () => { live = false; clearTimeout(t); };
+  }, [kind, term]);
+  const choose = (r) => set({ ...b, id: r.id, snap: { title: r.title, brand: r.brand, summary: r.summary, cover: r.cover_url, media: r.media_url, images: r.images || [] } });
+  return (
+    <div className="mge-case">
+      <div className="mge-row">
+        <select value={kind} onChange={(e) => set({ ...b, kind: e.target.value, id: null, snap: null })} style={{ width: 170 }} aria-label="Loại case study">
+          <option value="video">Video case study</option><option value="image">Image case study</option>
+        </select>
+        <input value={term} onChange={(e) => setTerm(e.target.value)} placeholder="Tìm theo tên hoặc thương hiệu" style={{ flex: 1, minWidth: 160 }} aria-label="Tìm case study" />
+      </div>
+      {b.snap && <p className="mge-hint">Đã chọn: <b style={{ color: '#fff' }}>{b.snap.title}</b>{b.snap.brand ? ` · ${b.snap.brand}` : ''}</p>}
+      {err && <p className="mge-msg err">{err}</p>}
+      <div className="mge-case-res">
+        {res === null ? <span className="mge-hint">Đang tải kho…</span> : res.length === 0 ? <span className="mge-hint">Không có case nào khớp.</span> : res.map((r) => {
+          const th = caseThumb({ cover: r.cover_url, media: r.media_url, images: r.images });
+          return (
+            <button type="button" key={r.id} className={b.id === r.id ? 'on' : ''} onClick={() => choose(r)}>
+              {th ? <img src={th} alt="" referrerPolicy="no-referrer" /> : <span className="ph" />}
+              <span style={{ minWidth: 0 }}><b>{r.title}</b><small>{r.brand || (kind === 'video' ? 'Video' : 'Ảnh')}</small></span>
+            </button>
+          );
+        })}
+      </div>
+      <label className="mge-f"><span>Vì sao nên xem <i>(hiện trong bài)</i></span><textarea rows={2} value={b.note || ''} onChange={(e) => set({ ...b, note: e.target.value })} /></label>
+    </div>
+  );
+}
+
+function BlockEditor({ b, set }) {
+  const f = (k) => (e) => set({ ...b, [k]: e.target.value });
+  switch (b.t) {
+    case 'lede': case 'p': case 'note':
+      return <textarea rows={b.t === 'note' ? 2 : 4} value={b.x || ''} onChange={f('x')} placeholder={b.t === 'lede' ? 'Đoạn mở bài…' : b.t === 'note' ? 'Ghi chú nhỏ…' : 'Đoạn văn… (dùng **đậm**, *nghiêng*)'} aria-label={blockMeta(b.t).label} />;
+    case 'chap':
+      return (
+        <>
+          <div className="mge-cols">
+            <label className="mge-f"><span>Tên chương</span><input value={b.title || ''} onChange={f('title')} /></label>
+            <label className="mge-f"><span>Dòng phụ <i>(mục lục)</i></span><input value={b.sub || ''} onChange={f('sub')} /></label>
+          </div>
+          <label className="mge-f"><span>Câu hỏi <i>(dùng cho layout Hỏi – Đáp)</i></span><input value={b.q || ''} onChange={f('q')} /></label>
+        </>
+      );
+    case 'pull':
+      return (
+        <>
+          <textarea rows={2} value={b.x || ''} onChange={f('x')} placeholder="Câu trích…" aria-label="Câu trích" />
+          <label className="mge-f"><span>Nguồn câu trích</span><input value={b.c || ''} onChange={f('c')} placeholder="Ví dụ: Ghi chú buổi học" /></label>
+        </>
+      );
+    case 'try':
+      return (
+        <>
+          <div className="mge-cols c3">
+            <label className="mge-f"><span>Số giây</span><input type="number" min={10} max={600} value={b.s || 60} onChange={(e) => set({ ...b, s: Number(e.target.value) || 60 })} /></label>
+            <label className="mge-f" style={{ gridColumn: 'span 2' }}><span>Tiêu đề hoạt động</span><input value={b.h || ''} onChange={f('h')} /></label>
+          </div>
+          <textarea rows={3} value={b.x || ''} onChange={f('x')} placeholder="Hướng dẫn hoạt động…" aria-label="Hướng dẫn" />
+        </>
+      );
+    case 'lst':
+      return (
+        <>
+          {(b.items || []).map((r, i) => (
+            <div className="mge-pair" key={i}>
+              <input value={r[0]} onChange={(e) => set({ ...b, items: b.items.map((x, j) => (j === i ? [e.target.value, x[1]] : x)) })} placeholder="Tên" aria-label="Tên" />
+              <input value={r[1]} onChange={(e) => set({ ...b, items: b.items.map((x, j) => (j === i ? [x[0], e.target.value] : x)) })} placeholder="Nội dung" aria-label="Nội dung" />
+              <button type="button" className="mge-x" onClick={() => set({ ...b, items: b.items.filter((_, j) => j !== i) })} aria-label="Xoá dòng">×</button>
+            </div>
+          ))}
+          <div><button type="button" className="mge-btn sm" onClick={() => set({ ...b, items: [...(b.items || []), ['', '']] })}>+ Thêm dòng</button></div>
+        </>
+      );
+    case 'chips': case 'take': case 'refs':
+      return <textarea rows={4} value={lines(b.items)} onChange={(e) => set({ ...b, items: e.target.value.split('\n') })} onBlur={(e) => set({ ...b, items: unlines(e.target.value) })} placeholder={b.t === 'refs' ? 'Mỗi dòng một nguồn. *Tên sách* để in nghiêng.' : 'Mỗi dòng một ý'} aria-label={blockMeta(b.t).label} />;
+    case 'gal': {
+      const items = [...(b.items || [])];
+      while (items.length < 3) items.push({ path: '', title: '', cap: '' });
+      const upd = (i, patch) => set({ ...b, items: items.map((x, j) => (j === i ? { ...x, ...patch } : x)).filter((x, j) => x.path || j < 3) });
+      return (
+        <>
+          <div className="mge-imgs">
+            {items.slice(0, 3).map((g, i) => (
+              <div key={i} style={{ display: 'grid', gap: 6 }}>
+                <ImgSlot path={g.path} onPath={(p) => upd(i, { path: p })} label={`Ảnh ${i + 1}`} />
+                <input value={g.title || ''} onChange={(e) => upd(i, { title: e.target.value })} placeholder="Tên ảnh" aria-label={`Tên ảnh ${i + 1}`} />
+                <input value={g.cap || ''} onChange={(e) => upd(i, { cap: e.target.value })} placeholder="Chú thích" aria-label={`Chú thích ảnh ${i + 1}`} />
+              </div>
+            ))}
+          </div>
+          <label className="mge-f"><span>Chú thích chung <i>(dưới bộ ảnh)</i></span><input value={b.cap || ''} onChange={f('cap')} /></label>
+          <p className="mge-hint">1 ảnh hiện khổ lớn; 2–3 ảnh xếp thành hàng.</p>
+        </>
+      );
+    }
+    case 'case': return <CasePicker b={b} set={set} />;
+    default: return null;
+  }
+}
+
+function Editor() {
+  const { user, loading } = useAuth();
+  const sp = useSearchParams();
+  const want = sp.get('so');
+  const [list, setList] = useState(null);
+  const [row, setRow] = useState(null);
+  const [dirty, setDirty] = useState(false);
+  const [msg, setMsg] = useState({ t: '', err: false });
+  const [busy, setBusy] = useState(false);
+  const [paste, setPaste] = useState('');
+  const [preview, setPreview] = useState(false);
+  const [pLayout, setPLayout] = useState(1);
+  const [keeps, setKeeps] = useState([]);
+  const [confirmDel, setConfirmDel] = useState(false);
+  const admin = isMagAdmin(user);
+
+  const reload = useCallback(async () => { const r = await adminList(); setList(r); return r; }, []);
+  const open = useCallback(async (id) => {
+    const r = await fetchIssue(id);
+    if (r) { setRow({ ...r, color: r.color || '', cover_path: r.cover_path || '', blocks: Array.isArray(r.blocks) ? r.blocks : [] }); setDirty(false); setConfirmDel(false); setMsg({ t: '' }); fetchKeeps(r.id).then(setKeeps); }
+  }, []);
+  useEffect(() => {
+    if (!admin) return;
+    reload().then((r) => {
+      if (want) open(want);
+      else if (r.length) open(r[0].id);
+      else setRow(blank(1));
+    }).catch((e) => setMsg({ t: magError(e), err: true }));
+  }, [admin, want, reload, open]);
+
+  const set = (patch) => { setRow((r) => ({ ...r, ...patch })); setDirty(true); };
+  const setBlock = (i, b) => set({ blocks: row.blocks.map((x, j) => (j === i ? b : x)) });
+  const move = (i, d) => { const bl = [...row.blocks]; const j = i + d; if (j < 0 || j >= bl.length) return; [bl[i], bl[j]] = [bl[j], bl[i]]; set({ blocks: bl }); };
+  const del = (i) => set({ blocks: row.blocks.filter((_, j) => j !== i) });
+  const add = (t) => set({ blocks: [...row.blocks, newBlock(t)] });
+  const newIssue = () => { setRow(blank(((list || [])[0]?.no || 0) + 1)); setDirty(true); setKeeps([]); setMsg({ t: 'Số mới — soạn xong bấm Lưu.' }); };
+
+  const cleanBlocks = (bl) => bl.map((b) => (['chips', 'take', 'refs'].includes(b.t) ? { ...b, items: unlines(lines(b.items)) } : b))
+    .filter((b) => !((b.t === 'p' || b.t === 'lede' || b.t === 'note') && !String(b.x || '').trim()));
+  const save = async (status) => {
+    if (!row.title.trim()) { setMsg({ t: 'Nhập tiêu đề bìa trước đã.', err: true }); return; }
+    if (status === 'scheduled' && !row.publish_at) { setMsg({ t: 'Chọn ngày giờ phát hành.', err: true }); return; }
+    setBusy(true); setMsg({ t: '' });
+    try {
+      const saved = await adminSave({ ...row, status: status || row.status, blocks: cleanBlocks(row.blocks) });
+      setRow({ ...saved, color: saved.color || '', cover_path: saved.cover_path || '', blocks: saved.blocks || [] });
+      setDirty(false);
+      await reload();
+      setMsg({ t: (status || row.status) === 'published' ? 'Đã phát hành. Số này đã lên sạp báo.' : (status || row.status) === 'scheduled' ? 'Đã hẹn giờ phát hành.' : 'Đã lưu bản nháp.' });
+    } catch (e) { setMsg({ t: magError(e), err: true }); } finally { setBusy(false); }
+  };
+  const remove = async () => {
+    if (!row.id) { setRow(null); return; }
+    setBusy(true);
+    try { await adminDelete(row.id); const r = await reload(); if (r.length) open(r[0].id); else setRow(blank(1)); setMsg({ t: 'Đã xoá số báo.' }); } catch (e) { setMsg({ t: magError(e), err: true }); } finally { setBusy(false); setConfirmDel(false); }
+  };
+  const doPaste = (replace) => {
+    const hasLede = !replace && row.blocks.some((b) => b.t === 'lede' && b.x);
+    const parsed = parsePaste(paste, { hasLede });
+    if (!parsed.length) { setMsg({ t: 'Chưa có nội dung để dán.', err: true }); return; }
+    const keep = replace ? [] : row.blocks.filter((b) => !((b.t === 'p' || b.t === 'lede') && !b.x) && !(b.t === 'chap' && !b.title) && !(['take', 'refs'].includes(b.t) && !(b.items || []).length));
+    set({ blocks: [...keep, ...parsed] }); setPaste('');
+    setMsg({ t: `Đã tách thành ${parsed.length} khối. Kiểm tra lại rồi bấm Lưu.` });
+  };
+  const mins = useMemo(() => (row ? readMinutes(row.blocks) : 0), [row]);
+
+  if (loading) return <main className="mge" style={{ '--mg-top': '76px' }}><p className="mge-gate">Đang kiểm tra tài khoản…</p></main>;
+  if (!admin) {
+    return (
+      <main className="mge" style={{ '--mg-top': '76px' }}>
+        <div className="mge-gate"><h1>Tòa soạn</h1><p>Chỉ tài khoản admin mới soạn được tạp chí.</p><Link className="mge-btn gold" href="/login">Đăng nhập</Link><Link className="mge-btn" href="/magazine">Về sạp báo</Link></div>
+      </main>
+    );
+  }
+  return (
+    <main className="mge" style={{ '--mg-top': '76px' }}>
+      <MagFonts />
+      <div className="mg-wrap">
+        <div className="mge-head">
+          <div><span className="mg-eyebrow">{MAG_NAME} · chỉ admin</span><h1>Tòa soạn</h1><p>Thầy biên soạn nội dung; layout lo phần dàn trang. Cần layout mới thì soạn nội dung rồi nhờ thiết kế thêm.</p></div>
+          <span className="sp" />
+          <Link className="mge-btn" href="/magazine"><span className="material-symbols-outlined">storefront</span>Sạp báo</Link>
+          <button type="button" className="mge-btn gold" onClick={newIssue}><span className="material-symbols-outlined">add</span>Số mới</button>
+        </div>
+        <div className="mge-grid">
+          <aside className="mge-panel">
+            <h2>Các số</h2>
+            <div className="mge-list">
+              {list === null ? <span className="mge-hint">Đang tải…</span> : list.length === 0 ? <span className="mge-hint">Chưa có số nào.</span> : list.map((it) => (
+                <button type="button" key={it.id} className={`mge-item${row?.id === it.id ? ' on' : ''}`} onClick={() => open(it.id)}>
+                  <span className="no" style={{ background: it.color || MAG_LAYOUTS[(it.layout || 1) - 1]?.color || '#ff4f8b' }}>{String(it.no).padStart(2, '0')}</span>
+                  <span style={{ minWidth: 0 }}><b>{(it.title || '').replace(/\*/g, '')}</b><small><span className={`mge-st ${it.status}`}>{it.status === 'published' ? 'Đã phát hành' : it.status === 'scheduled' ? 'Hẹn giờ' : 'Nháp'}</span>L{it.layout}</small></span>
+                </button>
+              ))}
+            </div>
+            <details>
+              <summary className="mge-hint" style={{ cursor: 'pointer' }}>Nội dung cần chuẩn bị cho một số</summary>
+              <div className="mge-guide" style={{ marginTop: 8 }}>{NEED.map(([t, k]) => <div key={t}><span>{t}</span><em className={k}>{k === 'req' ? 'Cần' : 'Nên có'}</em></div>)}</div>
+            </details>
+          </aside>
+
+          {row && (
+            <div style={{ display: 'grid', gap: 14, minWidth: 0 }}>
+              <section className="mge-panel" aria-labelledby="mge-cover">
+                <h2 id="mge-cover">Bìa</h2>
+                <div className="mge-cols c3">
+                  <label className="mge-f"><span>Số</span><input type="number" min={1} value={row.no} onChange={(e) => set({ no: Number(e.target.value) || 1 })} /></label>
+                  <label className="mge-f"><span>Tiêu đề bìa <i>(*chữ* để nhấn)</i></span><input value={row.title} onChange={(e) => set({ title: e.target.value })} placeholder="Nhìn *lạ*, nghĩ khác." /></label>
+                  <label className="mge-f"><span>Bài học</span><input value={row.lesson || ''} onChange={(e) => set({ lesson: e.target.value })} placeholder="Sáng tạo từ góc nhìn khác" /></label>
+                </div>
+                <label className="mge-f"><span>Câu dẫn</span><textarea rows={2} value={row.dek || ''} onChange={(e) => set({ dek: e.target.value })} /></label>
+                <div className="mge-cols">
+                  <label className="mge-f"><span>Câu hỏi bìa <i>(layout Hỏi – Đáp)</i></span><input value={row.question || ''} onChange={(e) => set({ question: e.target.value })} /></label>
+                  <label className="mge-f"><span>Tác giả</span><input value={row.author || ''} onChange={(e) => set({ author: e.target.value })} /></label>
+                </div>
+                <div className="mge-f"><span>Ảnh bìa <i>(dùng ở layout 1, 2, 4, 6, 8, 9 — không có thì dùng hình khối mặc định)</i></span>
+                  <div className="mge-cover"><div style={{ width: 160 }}><ImgSlot path={row.cover_path} onPath={(p) => set({ cover_path: p })} label="Tải ảnh bìa" /></div></div>
+                </div>
+              </section>
+
+              <section className="mge-panel" aria-labelledby="mge-lay">
+                <h2 id="mge-lay">Layout và màu</h2>
+                <div className="mge-lay">
+                  {MAG_LAYOUTS.map((L) => (
+                    <button type="button" key={L.n} className={Number(row.layout) === L.n ? 'on' : ''} onClick={() => set({ layout: L.n })} title={L.fit}>
+                      <small>{String(L.n).padStart(2, '0')}</small>{L.name}
+                    </button>
+                  ))}
+                </div>
+                <p className="mge-hint">{MAG_LAYOUTS[(row.layout || 1) - 1]?.d} Hợp với: {MAG_LAYOUTS[(row.layout || 1) - 1]?.fit}</p>
+                <div className="mge-sw" role="group" aria-label="Màu nhấn">
+                  <button type="button" className={!row.color ? 'on' : ''} onClick={() => set({ color: '' })} style={{ background: `conic-gradient(${MAG_LAYOUTS[(row.layout || 1) - 1]?.color} 0 50%, #fff 0)` }} title="Màu mặc định của layout" aria-label="Màu mặc định của layout" />
+                  {MAG_COLORS.map((c) => <button type="button" key={c} className={row.color === c ? 'on' : ''} onClick={() => set({ color: c })} style={{ background: c }} aria-label={`Màu ${c}`} />)}
+                  <input type="color" value={row.color || '#ff4f8b'} onChange={(e) => set({ color: e.target.value })} aria-label="Chọn màu khác" />
+                </div>
+              </section>
+
+              <section className="mge-panel" aria-labelledby="mge-body">
+                <div className="mge-row"><h2 id="mge-body" style={{ flex: 1 }}>Nội dung</h2><span className="mge-hint">{row.blocks.length} khối · khoảng {mins} phút đọc</span></div>
+                <details className="mge-pastebox">
+                  <summary className="mge-btn sm" style={{ width: 'fit-content', listStyle: 'none' }}><span className="material-symbols-outlined">content_paste</span>Dán cả bài từ Word / Google Docs</summary>
+                  <pre>{PASTE_HELP}</pre>
+                  <textarea rows={8} value={paste} onChange={(e) => setPaste(e.target.value)} placeholder="Dán bài vào đây…" aria-label="Dán bài" />
+                  <div className="mge-row">
+                    <button type="button" className="mge-btn gold sm" onClick={() => doPaste(false)} disabled={!paste.trim()}>Thêm vào cuối bài</button>
+                    <button type="button" className="mge-btn sm" onClick={() => doPaste(true)} disabled={!paste.trim()}>Thay toàn bộ nội dung</button>
+                  </div>
+                </details>
+                <div className="mge-blocks">
+                  {row.blocks.map((b, i) => {
+                    const m = blockMeta(b.t);
+                    return (
+                      <div key={i} className={`mge-b${b.t === 'chap' ? ' chap' : ''}`}>
+                        <div className="mge-bh">
+                          <span className="material-symbols-outlined" aria-hidden="true">{m.icon}</span>
+                          <b>{m.label}{b.t === 'chap' && b.title ? ` · ${b.title}` : ''}</b>
+                          <button type="button" onClick={() => move(i, -1)} disabled={i === 0} aria-label="Lên"><span className="material-symbols-outlined">arrow_upward</span></button>
+                          <button type="button" onClick={() => move(i, 1)} disabled={i === row.blocks.length - 1} aria-label="Xuống"><span className="material-symbols-outlined">arrow_downward</span></button>
+                          <button type="button" onClick={() => del(i)} aria-label="Xoá khối"><span className="material-symbols-outlined">delete</span></button>
+                        </div>
+                        <div className="mge-bb"><BlockEditor b={b} set={(nb) => setBlock(i, nb)} /></div>
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="mge-add" aria-label="Thêm khối">
+                  {MAG_BLOCKS.map((m) => <button type="button" key={m.t} onClick={() => add(m.t)} title={m.hint}><span className="material-symbols-outlined">add</span>{m.label}</button>)}
+                </div>
+              </section>
+
+              <section className="mge-panel" aria-labelledby="mge-pub">
+                <h2 id="mge-pub">Phát hành</h2>
+                <div className="mge-row">
+                  <label className="mge-row"><input type="checkbox" checked={!!row.in_knoworld} onChange={(e) => set({ in_knoworld: e.target.checked })} />Hiện ở Knoworld City</label>
+                  <label className="mge-row"><input type="checkbox" checked={!!row.in_creative} onChange={(e) => set({ in_creative: e.target.checked })} />Hiện ở Creative City</label>
+                </div>
+                <div className="mge-cols">
+                  <label className="mge-f"><span>Trạng thái</span>
+                    <select value={row.status} onChange={(e) => set({ status: e.target.value })}>
+                      <option value="draft">Bản nháp (chỉ thầy thấy)</option><option value="scheduled">Hẹn giờ phát hành</option><option value="published">Đã phát hành</option>
+                    </select>
+                  </label>
+                  {row.status === 'scheduled' && (
+                    <label className="mge-f"><span>Ngày giờ phát hành</span><input type="datetime-local" value={toLocal(row.publish_at)} onChange={(e) => set({ publish_at: e.target.value ? new Date(e.target.value).toISOString() : null })} /></label>
+                  )}
+                </div>
+                {row.status === 'scheduled' && <p className="mge-hint">Trước giờ phát hành, sạp báo hiện bìa mờ với chữ "Sắp phát hành".</p>}
+                {row.id && (
+                  <div className="mge-f"><span>Tường Mang về ({keeps.length})</span>
+                    {keeps.length ? <div className="mge-keeps">{keeps.map((k) => <span key={k.id}>{k.body}<button type="button" aria-label="Xoá câu này" onClick={async () => { await adminDeleteKeep(k.id); setKeeps(await fetchKeeps(row.id)); }}>×</button></span>)}</div> : <p className="mge-hint">Chưa có câu nào.</p>}
+                  </div>
+                )}
+              </section>
+
+              <div className="mge-bar">
+                {msg.t && <p className={`mge-msg${msg.err ? ' err' : ''}`}>{msg.t}</p>}
+                <span className="sp" />
+                {confirmDel ? (
+                  <>
+                    <span className="mge-hint">Xoá hẳn số này?</span>
+                    <button type="button" className="mge-btn sm danger" onClick={remove} disabled={busy}>Xoá</button>
+                    <button type="button" className="mge-btn sm" onClick={() => setConfirmDel(false)}>Không</button>
+                  </>
+                ) : <button type="button" className="mge-btn danger" onClick={() => setConfirmDel(true)} disabled={busy}><span className="material-symbols-outlined">delete</span>Xoá số</button>}
+                <button type="button" className="mge-btn" onClick={() => { setPLayout(Number(row.layout) || 1); setPreview(true); }}><span className="material-symbols-outlined">visibility</span>Xem trước</button>
+                <button type="button" className="mge-btn" onClick={() => save()} disabled={busy}><span className="material-symbols-outlined">save</span>{busy ? 'Đang lưu…' : dirty ? 'Lưu' : 'Đã lưu'}</button>
+                {row.status !== 'published' && <button type="button" className="mge-btn mint" onClick={() => save('published')} disabled={busy}><span className="material-symbols-outlined">rocket_launch</span>Phát hành ngay</button>}
+                {row.id && row.status === 'published' && <Link className="mge-btn gold" href={`/magazine?so=${row.id}`}><span className="material-symbols-outlined">menu_book</span>Mở trên sạp</Link>}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {preview && row && (
+        <div className="mge-modal" role="dialog" aria-modal="true" aria-label="Xem trước số báo">
+          <div className="mge-modal-in">
+            <div className="mgr-top" style={{ '--mg-top': '0px' }}>
+              <div className="mg-wrap">
+                <button type="button" onClick={() => setPreview(false)}><span className="material-symbols-outlined">close</span>Đóng</button>
+                <span className="t">Xem trước · Layout {pLayout}: {MAG_LAYOUTS[pLayout - 1]?.name}</span>
+                {pLayout !== Number(row.layout) && <button type="button" onClick={() => { set({ layout: pLayout }); }}>Dùng layout này</button>}
+              </div>
+              <div className="mgr-lpick">{MAG_LAYOUTS.map((L) => <button type="button" key={L.n} className={pLayout === L.n ? 'on' : ''} onClick={() => setPLayout(L.n)}>{L.n} · {L.name}</button>)}</div>
+            </div>
+            <MagReader issue={{ ...row, blocks: cleanBlocks(row.blocks), read_min: mins }} layout={pLayout} heart={{ on: false, count: row.hearts || 0, onToggle: () => {} }} />
+          </div>
+        </div>
+      )}
+    </main>
+  );
+}
+
+export default function ToaSoanPage() {
+  return <Suspense fallback={<div style={{ paddingTop: 120, textAlign: 'center', color: '#a6a0ba' }}>Đang mở tòa soạn…</div>}><Editor /></Suspense>;
+}

@@ -14,6 +14,7 @@ export default function manifest() {
       { name: 'Dashboard', short_name: 'Dashboard', url: '/dashboard', icons: [{ src: '/icon-192.png', sizes: '192x192' }] },
       { name: 'Knowledge Hub', short_name: 'Knowledge', url: '/knowledge-hub', icons: [{ src: '/icon-192.png', sizes: '192x192' }] },
       { name: 'MetroGram', short_name: 'MetroGram', url: '/metro/gram', icons: [{ src: '/icon-192.png', sizes: '192x192' }] },
+      { name: 'Góc Nhìn', short_name: 'Góc Nhìn', url: '/magazine', icons: [{ src: '/icon-192.png', sizes: '192x192' }] },
       { name: 'Medisland', short_name: 'Medisland', url: '/medisland', icons: [{ src: '/icon-192.png', sizes: '192x192' }] },
       { name: 'Creative City', short_name: 'Creative', url: '/creative', icons: [{ src: '/icon-192.png', sizes: '192x192' }] },
     ],

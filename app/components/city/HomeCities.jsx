@@ -190,12 +190,19 @@ function CreativePane({ active, onBack }) {
               ))}
             </div>
           )}
+          {d.route ? (
+            <Link href={d.route} className="cc-btn" style={{ justifySelf: 'start' }}><span className="material-symbols-outlined" style={{ fontSize: 18 }}>{d.icon}</span>Mở {d.short}</Link>
+          ) : (<>
           {!isHub && <p className="kwh-note">Hoạt động mở trong lớp học: vào lớp bằng mã PIN, giáo viên mở khu này thì điện thoại tự chuyển tới.</p>}
           <form onSubmit={join} className="kwh-pin">
             <input className="cc-input" value={pin} onChange={(e) => setPin(e.target.value.toUpperCase())} placeholder="Nhập mã PIN của lớp" aria-label="Mã PIN của lớp" autoComplete="off" />
             <button type="submit" className="cc-btn">Vào lớp</button>
           </form>
-          {isAdmin && (
+          </>)}
+          {isAdmin && d.route && (
+            <div className="kwh-admin"><Link href="/magazine/toa-soan" className="cc-btn gold sm"><span className="material-symbols-outlined" style={{ fontSize: 17 }}>edit_note</span>Tòa soạn</Link></div>
+          )}
+          {isAdmin && !d.route && (
             <div className="kwh-admin">
               <Link href={`/creative/host?new=1${!isHub && d.station ? `&zone=${d.station}` : ''}`} className="cc-btn gold sm"><span className="material-symbols-outlined" style={{ fontSize: 17 }}>add</span>{isHub ? 'Tạo lớp mới' : `Tạo lớp ${d.short}`}</Link>
               <Link href="/creative/host" className="cc-btn ghost sm"><span className="material-symbols-outlined" style={{ fontSize: 17 }}>cast</span>Mở màn chiếu</Link>
