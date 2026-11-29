@@ -845,6 +845,7 @@ function QuestionRow({ q, reload, isNew }) {
   const save = async (patch = {}) => {
     const next = { ...row, ...patch };
     if (!next.question.trim() || next.opts.some((o) => !String(o).trim())) { setMsg('Điền câu hỏi và đủ 4 đáp án.'); return; }
+    if (!next.image_path) { setMsg('Phòng Tiên Đoán chỉ dùng ảnh thật — tải ảnh hoặc dán link ảnh trước.'); return; }
     setBusy(true); setMsg('');
     try { await adminSaveQuestion({ ...next, opts: next.opts.map((o) => String(o).trim()) }); setMsg('Đã lưu'); await reload(); } catch (e) { setMsg(ccError(e)); } finally { setBusy(false); }
   };
@@ -853,7 +854,7 @@ function QuestionRow({ q, reload, isNew }) {
     setBusy(true); setMsg('Đang tải ảnh…');
     try { const path = withZoom(await adminUploadQuizImage(f), 4, 50, 50); setRow((r) => ({ ...r, image_path: path })); if (!isNew) await save({ image_path: path }); else setMsg('Đã chọn ảnh, bấm Thêm câu hỏi để lưu.'); } catch (ex) { setMsg(ccError(ex)); } finally { setBusy(false); e.target.value = ''; }
   };
-  const hasPic = row.image_path || row.builtin;
+  const hasPic = !!row.image_path;
   const im = parseQuizImage(row.image_path);
   const setZoom = (z, x, y) => set('image_path', withZoom(row.image_path, z, x, y));
   return (
@@ -872,7 +873,6 @@ function QuestionRow({ q, reload, isNew }) {
           </div>
         )}
         <input className="cc-input" style={{ height: 32, fontSize: 11 }} placeholder="…hoặc dán link ảnh" value={im && /^https?:/.test(im.base) ? im.base : ''} onChange={(e) => set('image_path', e.target.value.trim() ? withZoom(e.target.value.trim(), im?.z || 4, im?.x ?? 50, im?.y ?? 50) : null)} aria-label="Link ảnh" />
-        {row.image_path && row.builtin && <button type="button" className="cc-btn ghost sm" onClick={() => (isNew ? set('image_path', null) : save({ image_path: null }))}>Dùng hình minh hoạ</button>}
       </div>
       <div style={{ display: 'grid', gap: 8, minWidth: 0 }}>
         <div style={{ display: 'flex', gap: 8 }}>

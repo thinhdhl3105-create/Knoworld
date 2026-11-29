@@ -635,6 +635,7 @@ function DrawPad({ disabled, blockMsg, onDone, onTimeUp, bg = null, top = null, 
     }
     if (ptrs.current.size > 2) return;
     if (disRef.current) { setMsg(blockMsg || ''); return; }
+    if (ref.current.width !== s.current.w || ref.current.height !== s.current.h) initCanvas(s.current.w, s.current.h);
     s.current.down = true; snap(); s.current.drewBefore = s.current.drew; s.current.drew = true;
     const p = pos(e); s.current.last = p; const x = ctx(); x.fillStyle = ink(); x.beginPath(); x.arc(p[0], p[1], wid() / 2, 0, 7); x.fill();
   };
@@ -718,38 +719,36 @@ function DrawPad({ disabled, blockMsg, onDone, onTimeUp, bg = null, top = null, 
       </div>
     </div>
   );
-  if (full) {
-    return (
-      <div className={`cc-padfull fs${rot ? ' rot' : ''}`}>
-        {box}
-        {sideTools}
+  // v75: MỘT cây DOM duy nhất cho cả 2 chế độ — khung vẽ (canvas) giữ nguyên khi bật/tắt toàn màn hình.
+  // (Trước đây đổi chế độ là React tạo canvas mới 300×150 chưa khởi tạo -> bấm vẽ không ra nét, phải thoát ra vào lại.)
+  return (
+    <div className={full ? `cc-padfull fs${rot ? ' rot' : ''}` : 'cc-padinline'}>
+      {!full && touchDev && !land ? (
+        <button type="button" className="cc-rotate" onClick={enterFull}>
+          <span className="cc-rotate-ico" aria-hidden="true">📱</span>
+          <span><b>Bấm để vẽ toàn màn hình</b> rồi cầm ngang điện thoại: khung vẽ tự xoay theo, không cần mở khoá xoay màn hình.</span>
+        </button>
+      ) : null}
+      {box}
+      {full ? sideTools : null}
+      {full ? (
         <div className="cc-fs-top" onPointerDown={(e) => e.stopPropagation()}>
           <div className="cc-fs-title">{head}</div>
           <button type="button" className="cc-btn cc-padfull-done" onClick={done} disabled={disabled && !!onTimeUp}>{doneLabel}</button>
           <button type="button" className="cc-padfull-x" onClick={exitFull} aria-label="Thu nhỏ khung vẽ"><span className="material-symbols-outlined">close_fullscreen</span></button>
         </div>
-        {rot && <span className="cc-fs-rot"><span className="cc-rotate-ico" aria-hidden="true">📱</span>Cầm ngang máy</span>}
-        {msg && <p className="cc-fs-msg">{msg}</p>}
-      </div>
-    );
-  }
-  return (
-    <div>
-      {touchDev && !land && (
-        <button type="button" className="cc-rotate" onClick={enterFull}>
-          <span className="cc-rotate-ico" aria-hidden="true">📱</span>
-          <span><b>Bấm để vẽ toàn màn hình</b> rồi cầm ngang điện thoại: khung vẽ tự xoay theo, không cần mở khoá xoay màn hình.</span>
-        </button>
-      )}
-      {box}
-      <div className="cc-padtools">
-        {tools}
-        <div className="cc-padactions">
-          <button type="button" className="cc-btn ghost" onClick={enterFull}><span className="material-symbols-outlined" style={{ fontSize: 18 }}>open_in_full</span>Toàn màn hình</button>
-          <button type="button" className="cc-btn" onClick={done} disabled={disabled && !!onTimeUp}>{doneLabel}</button>
+      ) : (
+        <div className="cc-padtools">
+          {tools}
+          <div className="cc-padactions">
+            <button type="button" className="cc-btn ghost" onClick={enterFull}><span className="material-symbols-outlined" style={{ fontSize: 18 }}>open_in_full</span>Toàn màn hình</button>
+            <button type="button" className="cc-btn" onClick={done} disabled={disabled && !!onTimeUp}>{doneLabel}</button>
+          </div>
+          {msg && <p className="cc-err">{msg}</p>}
         </div>
-        {msg && <p className="cc-err">{msg}</p>}
-      </div>
+      )}
+      {full && rot ? <span className="cc-fs-rot"><span className="cc-rotate-ico" aria-hidden="true">📱</span>Cầm ngang máy</span> : null}
+      {full && msg ? <p className="cc-fs-msg">{msg}</p> : null}
     </div>
   );
 }
