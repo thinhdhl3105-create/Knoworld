@@ -168,6 +168,14 @@ select.cc-input{background:#1c1b23}
 @media (max-width:1000px){.cc-host{grid-template-columns:1fr}}
 .cc-host-main{padding:20px;min-height:620px;display:flex;flex-direction:column;gap:16px;min-width:0}
 .cc-host-side{display:grid;gap:16px;align-content:start}
+/* v79: cột QR bên phải dính theo khi cuộn màn chiếu */
+@media (min-width:1001px){.cc-host-side{position:sticky;top:var(--cc-hosttop,72px);align-self:start;max-height:calc(100vh - var(--cc-hosttop,72px) - 12px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}}
+.cc-owndraw{display:grid;gap:6px;margin-top:6px;padding-top:10px;border-top:1px dashed rgba(255,255,255,.14)}
+.cc-owndraw .cc-input{height:38px;flex:1;min-width:0}
+.cc-askwho{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.cc-askwho .cc-input{height:40px;flex:1;min-width:180px}
+.cc-askwho .cc-input:disabled{opacity:.45}
+.cc-askwho-anon{display:flex;gap:6px;align-items:center;font-size:14px;color:var(--soft);white-space:nowrap;cursor:pointer}
 .cc-hh{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .cc-hh h2{font-size:24px;font-weight:600}
 .cc-hh .ctrl{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}

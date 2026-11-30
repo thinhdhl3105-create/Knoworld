@@ -208,7 +208,7 @@ function GateJoin({ initRoom, zone, notice, onJoined }) {
           {notice && <div className="cc-result wait">{notice}</div>}
           {zone && initRoom && <div className="cc-zonebar" style={{ '--c': ccStation(zone).color }}><span className="material-symbols-outlined" aria-hidden="true">{ccStation(zone).icon}</span>Em đang vào {ccStation(zone).full}</div>}
           <div className="cc-field"><label htmlFor="cc-room">Mã PIN của lớp</label><input id="cc-room" className="cc-input" style={{ fontFamily: 'var(--display)', fontSize: 18, letterSpacing: '.08em' }} value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} autoComplete="off" autoCapitalize="characters" placeholder="VD: 482915" /></div>
-          {anon ? <p className="cc-hint" style={{ margin: 0 }}>Đảo Câu Hỏi hoàn toàn ẩn danh: không cần biệt danh, không ai biết ai hỏi.</p> : <>
+          {anon ? <p className="cc-hint" style={{ margin: 0 }}>Đảo Câu Hỏi không cần biệt danh. Màn chiếu không hiện tên; em tự chọn ghi họ tên hay gửi ẩn danh khi đặt câu hỏi.</p> : <>
           <div className="cc-field"><label htmlFor="cc-nick">Biệt danh</label><input id="cc-nick" className="cc-input" value={name} onChange={(e) => setName(e.target.value)} maxLength={24} autoComplete="off" placeholder="VD: Minh Anh 11A2" /></div>
           <div className="cc-field">
             <label>Màu cư dân</label>
@@ -369,7 +369,8 @@ function Draw({ st, room, token, offset, refresh, onCarry, onSubmitted }) {
 
 const subKey = (room, at) => `cc_sub_${room}_${at}`;
 function SharedDraw({ st, room, token, offset, refresh, onSubmitted }) {
-  const d = st.draw || {};
+  const d0 = st.draw || {};
+  const d = { ...d0, item: d0.item || d0.brand || null }; // v79: đề thầy tự ghi (không có trong danh sách đề)
   const started = ms(d.started_at);
   const deadlineLocal = started ? started + d.minutes * 60000 - offset : null; // giờ máy chủ -> giờ máy em
   const now = useNow(!!started);
@@ -902,7 +903,7 @@ function Plaza({ st, room, token, refresh }) {
 }
 
 /* ------------------------------------------------------------------ v73: Đảo Câu Hỏi */
-// Hỏi ẨN DANH: máy chủ không trả tên người hỏi cho ai cả. Câu hỏi hiện lên màn chiếu như đang hỏi trực tiếp;
+// v79: màn chiếu và các bạn KHÔNG thấy tên; em tự chọn ghi họ tên (chỉ admin tải file thấy) hoặc ẩn danh. Câu hỏi hiện lên màn chiếu như đang hỏi trực tiếp;
 // cả lớp bấm "Mình cũng muốn hỏi" để đẩy câu hay lên đầu.
 const agoText = (iso) => {
   const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
@@ -916,6 +917,12 @@ function Ask({ room, token }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState({ t: '', ok: false });
   const [sort, setSort] = useState('hot');
+  // v79: em tự chọn ghi họ tên (chỉ thầy cô thấy khi tải file) hoặc gửi ẩn danh
+  const nameKey = `cc_ask_name_${room}`;
+  const [who, setWho] = useState(() => { try { return localStorage.getItem(nameKey) || ''; } catch { return ''; } });
+  const [anon, setAnon] = useState(() => { try { return localStorage.getItem(`${nameKey}_anon`) === '1'; } catch { return false; } });
+  useEffect(() => { try { localStorage.setItem(nameKey, who); localStorage.setItem(`${nameKey}_anon`, anon ? '1' : '0'); } catch { /* ignore */ } }, [nameKey, who, anon]);
+  const named = !anon && who.trim().length > 0;
   const load = useCallback(async () => { try { setList(await ccAsks(room, token)); } catch { /* giữ danh sách cũ */ } }, [room, token]);
   useEffect(() => {
     load(); const id = setInterval(load, 3000);
@@ -927,8 +934,8 @@ function Ask({ room, token }) {
     const b = body.trim(); if (!b) return;
     setBusy(true); setMsg({ t: '', ok: false });
     try {
-      await ccAsk(room, token, b);
-      setBody(''); setMsg({ t: 'Đã gửi ẩn danh! Câu hỏi đang hiện trên màn chiếu.', ok: true });
+      await ccAsk(room, token, b, named ? who.trim() : null);
+      setBody(''); setMsg({ t: named ? 'Đã gửi! Màn chiếu không hiện tên em, chỉ thầy cô thấy tên trong file tổng hợp.' : 'Đã gửi ẩn danh! Câu hỏi đang hiện trên màn chiếu.', ok: true });
       ccAnnounce(room, { kind: 'ask' }); load();
       setTimeout(() => setMsg((m) => (m.ok ? { t: '', ok: false } : m)), 4000);
     } catch (ex) { setMsg({ t: ccError(ex), ok: false }); } finally { setBusy(false); }
@@ -941,13 +948,17 @@ function Ask({ room, token }) {
   if (sort === 'new') shown = [...shown].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   return (
     <section className="cc-sec">
-      <SecHead id="ask" sub="Hỏi gì cũng được, hoàn toàn ẩn danh: không ai biết em là ai, kể cả thầy cô." />
+      <SecHead id="ask" sub="Hỏi gì cũng được. Màn chiếu không bao giờ hiện tên. Em tự chọn ghi họ tên (chỉ thầy cô thấy) hoặc gửi ẩn danh hoàn toàn." />
       <form className="cc-askbox" onSubmit={send}>
-        <div className="cc-askbox-h"><span className="cc-anon" aria-hidden="true"><span className="material-symbols-outlined">visibility_off</span></span><span>Một bạn ẩn danh muốn hỏi…</span></div>
+        <div className="cc-askbox-h"><span className="cc-anon" aria-hidden="true"><span className="material-symbols-outlined">visibility_off</span></span><span>{named ? `${who.trim()} muốn hỏi… (lớp không thấy tên)` : 'Một bạn ẩn danh muốn hỏi…'}</span></div>
+        <div className="cc-askwho">
+          <input className="cc-input" value={anon ? '' : who} disabled={anon} onChange={(e) => setWho(e.target.value)} maxLength={60} autoComplete="name" placeholder="Họ tên của em (không bắt buộc)" aria-label="Họ tên (không bắt buộc)" />
+          <label className="cc-askwho-anon"><input type="checkbox" checked={anon} onChange={(e) => setAnon(e.target.checked)} />Gửi ẩn danh</label>
+        </div>
         <textarea className="cc-input" rows={3} maxLength={300} value={body} onChange={(e) => setBody(e.target.value)} placeholder="Gõ câu hỏi của em ở đây" aria-label="Câu hỏi" />
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <span className="cc-hint">{body.length}/300</span>
-          <button className="cc-btn" type="submit" style={{ marginLeft: 'auto' }} disabled={busy || !body.trim()}><span className="material-symbols-outlined" style={{ fontSize: 18 }}>send</span>{busy ? 'Đang gửi…' : 'Gửi ẩn danh'}</button>
+          <button className="cc-btn" type="submit" style={{ marginLeft: 'auto' }} disabled={busy || !body.trim()}><span className="material-symbols-outlined" style={{ fontSize: 18 }}>send</span>{busy ? 'Đang gửi…' : named ? 'Gửi câu hỏi' : 'Gửi ẩn danh'}</button>
         </div>
         {msg.t && <span className={msg.ok ? 'cc-ok' : 'cc-err'}>{msg.t}</span>}
       </form>

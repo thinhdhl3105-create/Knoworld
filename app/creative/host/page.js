@@ -13,7 +13,7 @@ import {
   adminDeleteQuestion, adminUploadQuizImage, adminArt, adminSetArt, adminBrands, adminSaveBrand, adminDeleteBrand,
   adminClearWords, adminQuiz, adminDraw, adminShuffleQuestions, adminScans, withZoom, parseQuizImage,
   adminDeleteRoom, ccZone, ccStation, joinLink, CC_ZONES, randomPin, publicUrl, CC_ANON,
-  adminAsks, adminSetAsk, adminPinAsk, adminClearAsks, adminSetDrawPrompt, CC_ZONE_VIEWS, CC_QUIZ_SECONDS, CC_QUIZ_COUNT,
+  adminAsks, adminAsksExport, adminSetAsk, adminPinAsk, adminClearAsks, adminSetDrawPrompt, CC_ZONE_VIEWS, CC_QUIZ_SECONDS, CC_QUIZ_COUNT,
 } from '@/lib/creative';
 import { Av, Board, Cloud, Pin, QuizPhoto, Ring, Shape, TILE_COLORS } from '../ui';
 import LiveScene from '@/app/components/scenes/LiveScene';
@@ -22,6 +22,70 @@ import { CC_SCENE } from '@/app/components/scenes/sceneArt';
 const ms = (iso) => (iso ? Date.parse(iso) : 0);
 const fmtClock = (s) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, '0')}`;
 const zoneName = (z) => ccStation(z)?.full || 'Cả thành phố';
+
+// v79: TẢI VỀ — tranh của một lớp (.zip) và câu hỏi Đảo Câu Hỏi kèm họ tên (.xlsx)
+const safeName = (x) => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D')
+  .replace(/[^A-Za-z0-9 _-]+/g, '').trim().replace(/\s+/g, '-').slice(0, 40) || 'x';
+const stamp = () => { const d = new Date(); const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`; };
+const fmtTime = (iso) => (iso ? new Date(iso).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' }) : '');
+function saveBlob(blob, name) {
+  const url = URL.createObjectURL(blob); const a = document.createElement('a');
+  a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+const ART_STATUS = { ok: 'Đã duyệt', pending: 'Chờ duyệt', hidden: 'Đã ẩn' };
+async function downloadArtZip(code, title, onProgress) {
+  const all = await adminArt(code);
+  const list = all.filter((a) => a.status !== 'hidden').reverse(); // cũ -> mới
+  if (!list.length) throw new Error('Lớp này chưa có tranh nào để tải.');
+  const { default: JSZip } = await import('jszip');
+  const zip = new JSZip();
+  const rows = [['STT', 'File', 'Tác giả', 'Đề', 'Tim', 'Trạng thái', 'Nộp lúc']];
+  let n = 0; let fail = 0;
+  for (const a of list) {
+    n += 1; onProgress?.(n, list.length);
+    const ext = (String(a.image_path).match(/\.(png|jpe?g|webp)$/i) || [, 'png'])[1].toLowerCase();
+    const file = `${String(n).padStart(2, '0')}_${safeName(a.author)}_${safeName(a.brand)}.${ext}`;
+    try {
+      const res = await fetch(publicUrl(a.image_path)); if (!res.ok) throw new Error(String(res.status));
+      zip.file(file, await res.blob());
+      rows.push([n, file, a.author, a.brand || '', a.hearts || 0, ART_STATUS[a.status] || a.status, fmtTime(a.created_at)]);
+    } catch { fail += 1; }
+  }
+  const csv = rows.map((r) => r.map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n');
+  zip.file('danh-sach-tranh.csv', `\ufeff${csv}`);
+  saveBlob(await zip.generateAsync({ type: 'blob' }), `Tranh_${code}_${safeName(title)}_${stamp()}.zip`);
+  return { count: list.length - fail, fail };
+}
+const ASK_STATUS = { new: 'Chưa trả lời', answered: 'Đã trả lời', hidden: 'Đã ẩn' };
+async function downloadAsksXlsx(code, title) {
+  const list = await adminAsksExport(code);
+  if (!list.length) throw new Error('Lớp này chưa có câu hỏi nào.');
+  const XLSX = await import('xlsx');
+  const rows = list.map((a, i) => ({
+    STT: i + 1, 'Họ tên': a.author_name || 'Ẩn danh', 'Câu hỏi': a.body, 'Bạn cũng muốn hỏi': a.votes || 0,
+    'Trạng thái': ASK_STATUS[a.status] || a.status, 'Gửi lúc': fmtTime(a.created_at),
+  }));
+  const ws = XLSX.utils.json_to_sheet(rows);
+  ws['!cols'] = [{ wch: 5 }, { wch: 26 }, { wch: 70 }, { wch: 12 }, { wch: 14 }, { wch: 18 }];
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Cau hoi');
+  XLSX.writeFile(wb, `CauHoi_${code}_${safeName(title)}_${stamp()}.xlsx`);
+  return list.length;
+}
+// nút tải dùng chung: hiện tiến độ + lỗi ngay trên nút
+function DlBtn({ run, label, icon = 'download', className = 'cc-btn ghost sm' }) {
+  const [st, setSt] = useState('');
+  const go = async () => {
+    if (st && !st.startsWith('!')) return;
+    setSt('Đang chuẩn bị…');
+    try { await run((i, n) => setSt(`Đang tải ${i}/${n}…`)); setSt('Đã tải ✓'); setTimeout(() => setSt(''), 2500); } catch (e) { setSt(`!${ccError(e)}`); setTimeout(() => setSt(''), 4000); }
+  };
+  return (
+    <button type="button" className={className} onClick={go} disabled={!!st && !st.startsWith('!')} title={st.startsWith('!') ? st.slice(1) : label}>
+      <span className="material-symbols-outlined" style={{ fontSize: 17 }}>{icon}</span>{st ? (st.startsWith('!') ? st.slice(1) : st) : label}
+    </button>
+  );
+}
 const TABS = [...CC_STATIONS.map((s) => ({ id: s.id, label: s.name, color: s.color, live: true })),
   { id: 'questions', label: 'Bộ câu hỏi', icon: 'quiz' }, { id: 'brands', label: 'Đề vẽ', icon: 'sell' }, { id: 'rooms', label: 'Phòng', icon: 'meeting_room' }];
 
@@ -57,6 +121,14 @@ function Host() {
   const [err, setErr] = useState('');
   const [offset, setOffset] = useState(0);
   const chRef = useRef(null);
+  // v79: đo chiều cao thanh trên cùng để cột QR bên phải dính ngay bên dưới khi cuộn
+  const topRef = useRef(null);
+  useEffect(() => {
+    const el = topRef.current; if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    const set = () => document.documentElement.style.setProperty('--cc-hosttop', `${Math.round(el.getBoundingClientRect().bottom) + 14}px`);
+    set(); const ro = new ResizeObserver(set); ro.observe(el); window.addEventListener('resize', set);
+    return () => { ro.disconnect(); window.removeEventListener('resize', set); };
+  }, []);
   const rawRoom = rooms.find((r) => r.code === code) || null;
   const room = useMemo(() => {
     if (!rawRoom) return null;
@@ -201,7 +273,7 @@ function Host() {
   );
   return (
     <main className="cc">
-      <header className="cc-host-top">
+      <header className="cc-host-top" ref={topRef}>
         <div className="cc-wide"><div className="row">
           <span className="cc-pill cc-brand"><span className="cc-logo" />Creative City</span>
           <span className="cc-label" style={{ marginLeft: 4 }}>Màn chiếu giáo viên</span>
@@ -257,9 +329,9 @@ function Host() {
               {tab === 'gate' && <HostGate room={room} players={players} scans={Math.max(scans.size, players.length)} patchRoom={patchRoom} joinUrl={joinUrl} onStart={() => goStation(zone || 'guess')} />}
               {tab === 'guess' && <HostGuess room={room} st={st} offset={offset} questions={questions.filter((x) => x.active).slice(0, room.quiz_count ?? CC_QUIZ_COUNT)} allCount={questions.filter((x) => x.active).length} quiz={quiz} reloadQuestions={loadQuestions} patchRoom={patchRoom} />}
               {tab === 'draw' && <HostDraw room={room} st={st} offset={offset} players={players} code={code} ping={ping} reload={loadRooms} goWall={() => goStation('wall')} />}
-              {tab === 'wall' && <HostWall code={code} />}
+              {tab === 'wall' && <HostWall code={code} title={room.title} />}
               {tab === 'plaza' && <HostPlaza st={st} code={code} refresh={refresh} ping={ping} />}
-              {tab === 'ask' && <HostAsk code={code} ping={ping} />}
+              {tab === 'ask' && <HostAsk code={code} title={room.title} ping={ping} />}
               {tab === 'questions' && <QuestionsEditor questions={questions} reload={loadQuestions} />}
               {tab === 'brands' && <BrandsEditor />}
               {tab === 'rooms' && <RoomsPanel rooms={rooms} current={room} onCreated={async (c) => { await loadRooms(); setCode(c); }} patchRoom={patchRoom} onDelete={deleteRoom}
@@ -619,6 +691,16 @@ function HostDraw({ room, st, offset, players, code, ping, reload, goWall }) {
     try { await adminSetDrawPrompt(code, pick.name); await reload(); ping(); } catch (e) { setErr(ccError(e)); }
   };
   const stepMin = (d) => setMins((m) => Math.min(60, Math.max(1, (Number(m) || 1) + d)));
+  // v79: thầy tự ghi đề mong muốn (ngoài danh sách đề) — dùng ngay cho cả lớp
+  const [own, setOwn] = useState('');
+  const useOwn = async (e) => {
+    e?.preventDefault();
+    const t = own.trim().replace(/\s+/g, ' ').slice(0, 120);
+    if (!t) { setErr('Ghi đề trước đã, VD: Vẽ chiếc ô tô của năm 2050.'); return; }
+    setErr('');
+    try { await adminSetDrawPrompt(code, t); setOwn(''); await reload(); ping(); } catch (ex) { setErr(ccError(ex)); }
+  };
+  const locked = !!rolling || (started && !over);
   return (
     <>
       <HH title="Xưởng Vẽ Sáng Tạo" sub="Trạm 2 · giáo viên bốc một đề chung, cả lớp vẽ cùng đề trên điện thoại xoay ngang" />
@@ -631,6 +713,13 @@ function HostDraw({ room, st, offset, players, code, ping, reload, goWall }) {
             <button type="button" className="cc-btn gold" onClick={roll} disabled={!!rolling || (started && !over)}>🎲 {prompt ? 'Bốc đề khác' : 'Bốc đề cho cả lớp'}</button>
             {prompt && !started && <button type="button" className="cc-btn ghost" onClick={async () => { await adminSetDrawPrompt(code, null); await reload(); ping(); }}>Bỏ đề</button>}
           </div>
+          <form className="cc-owndraw" onSubmit={useOwn}>
+            <span className="cc-label">…hoặc tự ghi đề thầy muốn</span>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <input className="cc-input" value={own} onChange={(e) => setOwn(e.target.value)} maxLength={120} disabled={locked} placeholder="VD: Vẽ chiếc ô tô của năm 2050" aria-label="Tự ghi đề vẽ" />
+              <button type="submit" className="cc-btn sm" disabled={locked || !own.trim()}>Dùng đề này</button>
+            </div>
+          </form>
         </div>
         <div className="cc-promptcard timer">
           <span className="cc-label">② Thời gian vẽ</span>
@@ -663,7 +752,10 @@ function HostDraw({ room, st, offset, players, code, ping, reload, goWall }) {
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <span className="cc-label">Hàng chờ duyệt ({pending.length})</span>
-        {pending.length > 1 && <button type="button" className="cc-btn mint sm" style={{ marginLeft: 'auto' }} onClick={() => set(pending.map((a) => a.id), 'ok')}>Duyệt tất cả</button>}
+        <span style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
+          {pending.length > 1 && <button type="button" className="cc-btn mint sm" onClick={() => set(pending.map((a) => a.id), 'ok')}>Duyệt tất cả</button>}
+          <DlBtn label={`Tải tất cả tranh lớp này (.zip)`} run={(p) => downloadArtZip(code, room.title, p)} />
+        </span>
       </div>
       {pending.length ? (
         <div className="cc-masonry wide">
@@ -683,7 +775,7 @@ function HostDraw({ room, st, offset, players, code, ping, reload, goWall }) {
 
 /* ------------------------------------------------------------------ Phòng Tranh */
 // v73: kiểu Pinterest + bảng vàng top 3 (nhiều tim nhất)
-function HostWall({ code }) {
+function HostWall({ code, title }) {
   const [art, setArt] = useState([]);
   const [sort, setSort] = useState('new');
   const [open, setOpen] = useState(null);
@@ -697,6 +789,7 @@ function HostWall({ code }) {
   return (
     <>
       <HH title="Phòng Tranh" sub={`Trạm 3 · ${list.length} tác phẩm · cả lớp thả tim bình chọn trên điện thoại`}>
+        <DlBtn label="Tải tranh (.zip)" run={(p) => downloadArtZip(code, title, p)} />
         <div className="cc-sortseg">
           <button type="button" className={sort === 'new' ? 'on' : ''} onClick={() => setSort('new')}>Mới nhất</button>
           <button type="button" className={sort === 'hot' ? 'on' : ''} onClick={() => setSort('hot')}>♥ Nhiều tim nhất</button>
@@ -721,7 +814,8 @@ function HostWall({ code }) {
         <div className="cc-lightbox" role="dialog" aria-modal="true" onClick={() => setOpen(null)}>
           <div className="cc-lightbox-in" style={{ width: 'min(900px,100%)' }}>
             <img src={publicUrl(open.image_path)} alt={open.title || 'Tranh'} style={{ maxHeight: '76vh' }} />
-            <div className="cc-lightbox-meta"><h3>{open.title || `Tranh của ${open.author}`}</h3><span className="cc-hint">{open.brand} · bởi {open.author} · ♥ {open.hearts}</span></div>
+            <div className="cc-lightbox-meta"><h3>{open.title || `Tranh của ${open.author}`}</h3><span className="cc-hint">{open.brand} · bởi {open.author} · ♥ {open.hearts}</span>
+              <span onClick={(e) => e.stopPropagation()}><DlBtn label="Tải tranh này" run={async () => { const r = await fetch(publicUrl(open.image_path)); saveBlob(await r.blob(), `${safeName(open.author)}_${safeName(open.brand)}.${(String(open.image_path).match(/\.(png|jpe?g|webp)$/i) || [, 'png'])[1]}`); }} /></span></div>
           </div>
         </div>
       )}
@@ -731,7 +825,7 @@ function HostWall({ code }) {
 
 /* ------------------------------------------------------------------ v73: Đảo Câu Hỏi */
 // Câu hỏi ẩn danh hiện lên màn chiếu như đang hỏi trực tiếp. Không ghim câu nào -> tự chiếu câu mới nhất.
-function HostAsk({ code, ping }) {
+function HostAsk({ code, title, ping }) {
   const [asks, setAsks] = useState(null);
   const [tab, setTab] = useState('hot');
   const [confirm, setConfirm] = useState(false);
@@ -752,7 +846,8 @@ function HostAsk({ code, ping }) {
   if (tab === 'hot') list = [...list].sort((a, b) => b.votes - a.votes || Date.parse(b.created_at) - Date.parse(a.created_at));
   return (
     <>
-      <HH title="Đảo Câu Hỏi" sub={`Trạm 5 · hỏi ẩn danh · ${open.length} câu chờ trả lời / ${all.filter((a) => a.status !== 'hidden').length} câu`}>
+      <HH title="Đảo Câu Hỏi" sub={`Trạm 5 · màn chiếu không hiện tên · ${open.length} câu chờ trả lời / ${all.filter((a) => a.status !== 'hidden').length} câu`}>
+        <DlBtn label="Tải câu hỏi + họ tên (.xlsx)" run={() => downloadAsksXlsx(code, title)} />
         {confirm
           ? <><span className="cc-hint">Xoá toàn bộ câu hỏi?</span><button type="button" className="cc-btn danger sm" onClick={() => { setConfirm(false); act(() => adminClearAsks(code)); }}>Xoá</button><button type="button" className="cc-btn ghost sm" onClick={() => setConfirm(false)}>Giữ lại</button></>
           : <button type="button" className="cc-btn ghost sm" onClick={() => setConfirm(true)}>Xoá tất cả câu hỏi</button>}
@@ -762,7 +857,7 @@ function HostAsk({ code, ping }) {
         <div className="cc-spot">
           {spot ? (
             <>
-              <div className="cc-spot-who"><span className="cc-anon"><span className="material-symbols-outlined">visibility_off</span></span>Một bạn ẩn danh hỏi{pinned ? '' : ' · vừa gửi'}</div>
+              <div className="cc-spot-who"><span className="cc-anon"><span className="material-symbols-outlined">visibility_off</span></span>Một bạn hỏi{pinned ? '' : ' · vừa gửi'}</div>
               <div key={spot.id} className={`cc-spot-bubble${spot.body.length > 140 ? ' long' : ''}`}>{spot.body}</div>
               <div className="cc-spot-meta">
                 <span><b>{spot.votes}</b> bạn cũng muốn hỏi</span>
@@ -1014,11 +1109,13 @@ function RoomsPanel({ rooms, current, onCreated, patchRoom, onReset, onDelete })
       </form>
       {rooms.length > 0 && (
         <table className="cc-table">
-          <thead><tr><th>Mã</th><th>Buổi học</th><th>Khu</th><th>Trạng thái</th><th /></tr></thead>
+          <thead><tr><th>Mã</th><th>Buổi học</th><th>Khu</th><th>Trạng thái</th><th style={{ textAlign: 'right' }}>Tải về · Xoá</th></tr></thead>
           <tbody>{rooms.map((r) => (
             <tr key={r.code}>
               <td><b>{r.code}</b></td><td>{r.title}</td><td>{zoneName(ccZone(r.zone))}</td><td>{r.is_open ? 'Đang mở' : 'Đã đóng'}</td>
               <td style={{ whiteSpace: 'nowrap', textAlign: 'right' }}>
+                {(!r.zone || ['draw', 'wall'].includes(r.zone)) && <><DlBtn label="Tranh" run={(p) => downloadArtZip(r.code, r.title, p)} />{' '}</>}
+                {(!r.zone || r.zone === 'ask') && <><DlBtn label="Câu hỏi" run={() => downloadAsksXlsx(r.code, r.title)} />{' '}</>}
                 {delCode === r.code
                   ? <><button type="button" className="cc-btn danger sm" onClick={() => { setDelCode(''); onDelete?.(r.code); }}>Xoá hẳn</button>{' '}<button type="button" className="cc-btn ghost sm" onClick={() => setDelCode('')}>Huỷ</button></>
                   : <button type="button" className="cc-btn ghost sm" onClick={() => setDelCode(r.code)} aria-label={`Xoá lớp ${r.code}`}><span className="material-symbols-outlined" style={{ fontSize: 16 }}>delete</span>Xoá</button>}
