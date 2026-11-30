@@ -9,8 +9,9 @@ import { useAuth } from '@/app/components/AuthProvider';
 import {
   CC_ADMIN_EMAIL, CC_COLORS, CC_STATIONS, ccError, ccJoin, ccState, ccAnswer, ccDrawBrand, ccWall, ccHeart, ccWord,
   ccSubmitArt, ccChannel, normRoom, savedToken, forgetToken, lastRoom, publicUrl, ccScan, ccAnnounce, visitorId,
-  ccZone, ccStation, savedZone, saveZone, CC_ZONE_VIEWS, CC_ANON, ccAsk, ccAsks, ccAskVote,
+  ccZone, ccStation, savedZone, saveZone, CC_ZONE_VIEWS, CC_ANON, ccAsk, ccAsks, ccAskVote, CC_CITY_VIEWS, CC_ANON_ZONES,
 } from '@/lib/creative';
+import { WordsIsland, LabRoom, SurveyIsland } from './islands';
 import { HALF_DRAWINGS, halfSvgUrl } from './halves';
 import { Av, Board, Cloud, Pin, QuizPhoto, Ring, Shape, Skyline } from './ui';
 import LiveScene from '@/app/components/scenes/LiveScene';
@@ -47,7 +48,7 @@ export default function CreativeCityPage() {
     const t = r ? savedToken(r) : null;
     // v73: Đảo Câu Hỏi — quét QR là vào luôn, ẩn danh, không cần biệt danh
     const zAsk = sp.get('r') ? ccZone(sp.get('s')) : savedZone(r);
-    if (!t && r && zAsk === 'ask') {
+    if (!t && r && CC_ANON_ZONES.includes(zAsk)) { // v80: Đảo Phỏng Vấn cũng vào luôn
       ccJoin(r, CC_ANON, CC_COLORS[Math.floor(Math.random() * CC_COLORS.length)])
         .then((d) => { setRoom(d.room); setToken(d.token); })
         .catch(() => {})
@@ -89,7 +90,7 @@ export default function CreativeCityPage() {
 
   // v68: lớp theo khu -> chỉ ở trong khu đó (không đi theo trạm khác).
   const zone = ccZone(st?.zone) || linkZone;
-  const views = zone ? CC_ZONE_VIEWS[zone] : CC_STATIONS.map((x) => x.id);
+  const views = zone ? CC_ZONE_VIEWS[zone] : CC_CITY_VIEWS;
   useEffect(() => { if (zone && !CC_ZONE_VIEWS[zone].includes(view)) setView(zone); }, [zone, view]);
 
   // Tự đi theo trạm giáo viên vừa mở (v73: cả lớp theo khu, nếu trạm đó thuộc khu — VD Xưởng Vẽ -> Phòng Tranh để bình chọn).
@@ -154,6 +155,9 @@ export default function CreativeCityPage() {
             {view === 'wall' && <Wall st={st} room={room} token={token} refresh={refresh} carry={carry} clearCarry={() => setCarry(null)} goDraw={() => setView('draw')} canDraw={views.includes('draw')} />}
             {view === 'plaza' && <Plaza st={st} room={room} token={token} refresh={refresh} />}
             {view === 'ask' && <Ask room={room} token={token} />}
+            {view === 'words' && <WordsIsland room={room} token={token} />}
+            {view === 'lab' && <LabRoom room={room} token={token} />}
+            {view === 'survey' && <SurveyIsland room={room} token={token} />}
           </>
         )}
       </div>
@@ -180,7 +184,7 @@ function GateJoin({ initRoom, zone, notice, onJoined }) {
   const [color, setColor] = useState(CC_COLORS[0]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  const anon = zone === 'ask' && !!initRoom;
+  const anon = CC_ANON_ZONES.includes(zone) && !!initRoom;
   const submit = async (e) => {
     e.preventDefault();
     if (!normRoom(code)) { setErr('Nhập mã PIN trên màn chiếu nhé.'); return; }
@@ -208,7 +212,7 @@ function GateJoin({ initRoom, zone, notice, onJoined }) {
           {notice && <div className="cc-result wait">{notice}</div>}
           {zone && initRoom && <div className="cc-zonebar" style={{ '--c': ccStation(zone).color }}><span className="material-symbols-outlined" aria-hidden="true">{ccStation(zone).icon}</span>Em đang vào {ccStation(zone).full}</div>}
           <div className="cc-field"><label htmlFor="cc-room">Mã PIN của lớp</label><input id="cc-room" className="cc-input" style={{ fontFamily: 'var(--display)', fontSize: 18, letterSpacing: '.08em' }} value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} autoComplete="off" autoCapitalize="characters" placeholder="VD: 482915" /></div>
-          {anon ? <p className="cc-hint" style={{ margin: 0 }}>Đảo Câu Hỏi không cần biệt danh. Màn chiếu không hiện tên; em tự chọn ghi họ tên hay gửi ẩn danh khi đặt câu hỏi.</p> : <>
+          {anon && zone === 'survey' ? <p className="cc-hint" style={{ margin: 0 }}>Không cần tên hay tài khoản. Bấm nút dưới để mở phiếu khảo sát.</p> : anon ? <p className="cc-hint" style={{ margin: 0 }}>Đảo Câu Hỏi không cần biệt danh. Màn chiếu không hiện tên; em tự chọn ghi họ tên hay gửi ẩn danh khi đặt câu hỏi.</p> : <>
           <div className="cc-field"><label htmlFor="cc-nick">Biệt danh</label><input id="cc-nick" className="cc-input" value={name} onChange={(e) => setName(e.target.value)} maxLength={24} autoComplete="off" placeholder="VD: Minh Anh 11A2" /></div>
           <div className="cc-field">
             <label>Màu cư dân</label>
@@ -220,7 +224,7 @@ function GateJoin({ initRoom, zone, notice, onJoined }) {
               ))}
             </div>
           </div></>}
-          <button className="cc-btn" type="submit" disabled={busy}>{busy ? 'Đang vào…' : anon ? 'Vào Đảo Câu Hỏi' : 'Vào thành phố'}</button>
+          <button className="cc-btn" type="submit" disabled={busy}>{busy ? 'Đang vào…' : anon ? (zone === 'survey' ? 'Mở phiếu khảo sát' : 'Vào Đảo Câu Hỏi') : zone === 'lab' ? 'Xuống Tầng Thí Nghiệm' : 'Vào thành phố'}</button>
           {err && <span className="cc-err">{err}</span>}
         </form>
         {isAdmin && (
@@ -255,7 +259,7 @@ function GateHome({ st }) {
         </div>
       )}
       <div style={{ display: 'grid', gap: 8, marginTop: 14 }}>
-        {CC_STATIONS.slice(1).map((s, i) => (
+        {CC_STATIONS.slice(1).filter((s) => !s.zoneOnly).map((s, i) => (
           <div key={s.id} className="cc-glass" style={{ padding: 12, display: 'flex', gap: 10, alignItems: 'center' }}>
             <span className="cc-dot" style={{ background: s.color }} /><b style={{ fontFamily: 'var(--display)' }}>{i + 1}. {s.full}</b>
           </div>

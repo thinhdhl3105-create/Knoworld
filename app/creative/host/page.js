@@ -16,6 +16,7 @@ import {
   adminAsks, adminAsksExport, adminSetAsk, adminPinAsk, adminClearAsks, adminSetDrawPrompt, CC_ZONE_VIEWS, CC_QUIZ_SECONDS, CC_QUIZ_COUNT,
 } from '@/lib/creative';
 import { Av, Board, Cloud, Pin, QuizPhoto, Ring, Shape, TILE_COLORS } from '../ui';
+import { HostWords, HostLab, HostSurvey, downloadWordsXlsx, downloadLabXlsx, downloadSurveyXlsx } from './islandsHost';
 import LiveScene from '@/app/components/scenes/LiveScene';
 import { CC_SCENE } from '@/app/components/scenes/sceneArt';
 
@@ -86,7 +87,7 @@ function DlBtn({ run, label, icon = 'download', className = 'cc-btn ghost sm' })
     </button>
   );
 }
-const TABS = [...CC_STATIONS.map((s) => ({ id: s.id, label: s.name, color: s.color, live: true })),
+const TABS = [...CC_STATIONS.map((s) => ({ id: s.id, label: s.name, color: s.color, live: true, zoneOnly: !!s.zoneOnly })),
   { id: 'questions', label: 'Bộ câu hỏi', icon: 'quiz' }, { id: 'brands', label: 'Đề vẽ', icon: 'sell' }, { id: 'rooms', label: 'Phòng', icon: 'meeting_room' }];
 
 export default function CreativeHostPage() {
@@ -139,7 +140,7 @@ function Host() {
   const zone = room?.zone || null;
   const tabs = useMemo(() => (zone
     ? TABS.filter((t) => !t.live || t.id === 'gate' || CC_ZONE_VIEWS[zone].includes(t.id) || (zone === 'draw' && t.id === 'wall'))
-    : TABS), [zone]);
+    : TABS.filter((t) => !t.zoneOnly)), [zone]);
 
   const loadRooms = useCallback(async () => {
     try {
@@ -223,7 +224,7 @@ function Host() {
           await adminCreateRoom(pin, title, z);
           try { if (z) localStorage.setItem(`cc_host_zone_${pin}`, z); } catch { /* ignore */ }
           if (!z || z === 'guess') { try { await adminShuffleQuestions(); await loadQuestions(); } catch { /* vẫn dùng thứ tự cũ */ } }
-          await loadRooms(); setCode(pin); setTab('gate'); return;
+          await loadRooms(); setCode(pin); setTab(z === 'survey' ? 'survey' : 'gate'); return; // v80: phiếu khảo sát mở thẳng trình soạn
         } catch (e) { if (e?.code !== '23505') throw e; }
       }
       throw new Error('Không tạo được mã PIN, thử lại nhé.');
@@ -332,6 +333,9 @@ function Host() {
               {tab === 'wall' && <HostWall code={code} title={room.title} />}
               {tab === 'plaza' && <HostPlaza st={st} code={code} refresh={refresh} ping={ping} />}
               {tab === 'ask' && <HostAsk code={code} title={room.title} ping={ping} />}
+              {tab === 'words' && <HostWords room={room} code={code} title={room.title} patchRoom={patchRoom} ping={ping} />}
+              {tab === 'lab' && <HostLab room={room} code={code} title={room.title} players={players} patchRoom={patchRoom} ping={ping} reloadRooms={loadRooms} />}
+              {tab === 'survey' && <HostSurvey key={code} room={room} code={code} title={room.title} patchRoom={patchRoom} ping={ping} />}
               {tab === 'questions' && <QuestionsEditor questions={questions} reload={loadQuestions} />}
               {tab === 'brands' && <BrandsEditor />}
               {tab === 'rooms' && <RoomsPanel rooms={rooms} current={room} onCreated={async (c) => { await loadRooms(); setCode(c); }} patchRoom={patchRoom} onDelete={deleteRoom}
@@ -1116,6 +1120,9 @@ function RoomsPanel({ rooms, current, onCreated, patchRoom, onReset, onDelete })
               <td style={{ whiteSpace: 'nowrap', textAlign: 'right' }}>
                 {(!r.zone || ['draw', 'wall'].includes(r.zone)) && <><DlBtn label="Tranh" run={(p) => downloadArtZip(r.code, r.title, p)} />{' '}</>}
                 {(!r.zone || r.zone === 'ask') && <><DlBtn label="Câu hỏi" run={() => downloadAsksXlsx(r.code, r.title)} />{' '}</>}
+                {(!r.zone || r.zone === 'words') && <><DlBtn label="Chơi chữ" run={() => downloadWordsXlsx(r.code, r.title)} />{' '}</>}
+                {r.zone === 'lab' && <><DlBtn label="Bài + điểm" run={() => downloadLabXlsx(r.code, r.title)} />{' '}</>}
+                {r.zone === 'survey' && <><DlBtn label="Khảo sát" run={() => downloadSurveyXlsx(r.code, r.title, r.form)} />{' '}</>}
                 {delCode === r.code
                   ? <><button type="button" className="cc-btn danger sm" onClick={() => { setDelCode(''); onDelete?.(r.code); }}>Xoá hẳn</button>{' '}<button type="button" className="cc-btn ghost sm" onClick={() => setDelCode('')}>Huỷ</button></>
                   : <button type="button" className="cc-btn ghost sm" onClick={() => setDelCode(r.code)} aria-label={`Xoá lớp ${r.code}`}><span className="material-symbols-outlined" style={{ fontSize: 16 }}>delete</span>Xoá</button>}

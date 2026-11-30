@@ -16,5 +16,12 @@ export const CC_DISTRICTS = [
   // v76: Sạp Báo Góc Nhìn — ốc đảo bay phía tây, nối bằng cầu neon. Mở thẳng tạp chí, không cần mã PIN.
   { id: 'mag', name: 'Sạp Báo Góc Nhìn', short: 'Sạp Báo', color: '#ff6fa3', icon: 'auto_stories', cx: -86, cz: 0, size: 24, island: true, route: '/creative/magazine',
     desc: 'Ốc đảo sạp báo mái sọc hồng–trắng. Mỗi số tạp chí Góc Nhìn là một bài học thầy biên soạn, dàn trang như tạp chí thật. Đọc không cần đăng nhập; cuối bài ghim một câu mang về lên tường chung.' },
+  // v80: 3 khu mới — 2 ốc đảo bay (đông, nam) + tầng hầm B3 treo dưới góc đông nam
+  { id: 'words', name: 'Đảo Chơi Chữ', short: 'Chơi Chữ', color: '#ffe066', icon: 'spellcheck', cx: 86, cz: 0, size: 24, station: 'words', island: true,
+    desc: 'Ốc đảo cuốn sách mở. Thầy ra vế đầu một câu ca dao, tục ngữ; cả lớp viết vế sau theo ý mình, đúng sai không quan trọng, rồi thả tim câu hay nhất. Thêm trò nối từ cả lớp: tiếng đầu trùng tiếng cuối, chuỗi đứt khi hết giờ. Ai muốn luyện riêng thì đấu với Lumi.' },
+  { id: 'lab', name: 'Tầng Thí Nghiệm', short: 'Thí Nghiệm', color: '#3cf2c2', icon: 'science', cx: 69, cz: 69, size: 22, station: 'lab', basement: true,
+    desc: 'Tầng hầm B3 dưới thành phố, đi thang máy kính xuống. Phòng phỏng vấn nhân sự creative: rút đề kiểu “Bạn là công tắc đèn, hãy thuyết phục người ta giữ bạn lại”, ứng viên trả lời trong thời gian giới hạn, người phỏng vấn chấm 4 tiêu chí: trôi chảy, linh hoạt, độc đáo, chi tiết.' },
+  { id: 'survey', name: 'Đảo Phỏng Vấn', short: 'Phỏng Vấn', color: '#7fd1ff', icon: 'assignment', cx: 0, cz: 86, size: 24, station: 'survey', island: true,
+    desc: 'Ốc đảo bảng kẹp hồ sơ. Thầy soạn phiếu khảo sát kiểu Google Form (trả lời ngắn, đoạn văn, trắc nghiệm, chọn nhiều, thang 1–5). Khách quét QR là điền ngay, không cần tài khoản; kết quả tự tổng hợp thành biểu đồ và tải Excel.' },
 ];
 export const ccDistrict = (id) => CC_DISTRICTS.find((d) => d.id === id) || CC_DISTRICTS[0];

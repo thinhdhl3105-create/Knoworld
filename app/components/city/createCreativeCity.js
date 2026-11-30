@@ -44,7 +44,7 @@ export function createCreativeCity(root, opts = {}) {
   const HOME_T = new THREE.Vector3(0, -2, 0);
   camera.position.copy(HOME_T).add(CAM_DIR);
   let vBase = 100, aspect = 1;
-  const homeZoom = () => Math.min(vBase * aspect / 185, vBase / 140) /* v73: chừa chỗ cho Đảo Câu Hỏi */ * (RW() < 500 ? 1.35 : 1);
+  const homeZoom = () => Math.min(vBase * aspect / 210, vBase / 172) /* v80: chừa chỗ cho 4 ốc đảo + tầng hầm B3 */ * (RW() < 500 ? 1.35 : 1);
   function fit() {
     aspect = RW() / RH();
     vBase = Math.max(100, 170 / aspect);
@@ -183,6 +183,7 @@ export function createCreativeCity(root, opts = {}) {
 
   // ================= khối đất lơ lửng =================
   const HALF = 58, Y0 = 0.35;
+  const LAB_Y = -18; // v80: sàn Tầng Thí Nghiệm (basement)
   box(0, -3.2, 0, HALF * 2, 3.2, HALF * 2, '#232540');
   box(0, -4.6, 0, HALF * 2 + 3, 1.6, HALF * 2 + 3, '#1a1b30');
   box(0, -7.2, 0, HALF * 2 - 10, 2.6, HALF * 2 - 10, '#15162a');
@@ -215,6 +216,7 @@ export function createCreativeCity(root, opts = {}) {
   const groups = {};
   for (const d of CC_DISTRICTS) {
     const g = new THREE.Group(); g.userData.key = d.id; scene.add(g); groups[d.id] = g;
+    if (d.basement) continue; // v80: tầng hầm vẽ riêng
     const hs = d.size / 2;
     box(d.cx, 0, d.cz, d.size, Y0, d.size, '#' + new THREE.Color('#2c2e4c').lerp(new THREE.Color(d.color), d.id === 'hub' ? 0.2 : 0.14).getHexString(), g);
     // viền neon màu khu
@@ -517,6 +519,169 @@ export function createCreativeCity(root, opts = {}) {
     for (const [lx, lz] of [[9.5, -3], [9.5, 3]]) lamp(x0 + lx, Y, z0 + lz, '#ffd9a0', g);
   }
 
+
+  // ---------- v80: Đảo Chơi Chữ (ốc đảo bay phía đông, cuốn sách mở + chữ cái bay) ----------
+  {
+    const d = D.words, g = groups.words, x0 = d.cx, z0 = d.cz, c = d.color, hs = d.size / 2;
+    const x1 = HALF + 1.5, x2 = x0 - hs - 0.5, xm = (x1 + x2) / 2, L = Math.abs(x2 - x1);
+    box(xm, -0.25, 0, L, 0.35, 4.2, '#2b2846', g);
+    for (const sz of [-1, 1]) {
+      nbox(xm, 0.95, sz * 2.05, L, 0.08, 0.08, c, g);
+      for (let t = 0; t <= L; t += 3) cyl(x1 + t, 0.1, sz * 2.05, 0.07, 0.9, '#6b6790', g, 6);
+    }
+    const arch = new THREE.Mesh(new THREE.TorusGeometry(2.6, 0.12, 6, 30, Math.PI), neon(c)); arch.rotation.y = Math.PI / 2; arch.position.set(x2 + 0.4, 0.1, 0); g.add(arch);
+    cyl(x0, Y, z0, 8, 0.22, '#3a3150', g, 36);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(8, 0.08, 6, 60), neon(c)); ring.rotation.x = -Math.PI / 2; ring.position.set(x0, Y + 0.24, z0); g.add(ring);
+    // cuốn sách mở khổng lồ
+    const page = canvasTex(256, 320, (x, w, h) => {
+      x.fillStyle = '#fbf6e6'; x.fillRect(0, 0, w, h);
+      x.fillStyle = '#2a2440'; x.font = '700 30px "Space Grotesk", sans-serif';
+      ['Công cha như', 'núi Thái Sơn…', '', 'Có công mài', 'sắt… ?'].forEach((t, i) => x.fillText(t, 22, 52 + i * 40));
+      x.strokeStyle = '#e0c25a'; x.lineWidth = 3; for (let k = 0; k < 6; k++) { x.beginPath(); x.moveTo(22, 252 + k * 10); x.lineTo(w - 22, 252 + k * 10); x.stroke(); }
+    });
+    const book = new THREE.Group(); book.position.set(x0 - 1, Y + 0.25, z0 - 1); g.add(book);
+    for (const s of [-1, 1]) {
+      const cover = new THREE.Mesh(boxG, mat('#c0392b')); cover.scale.set(5.4, 0.25, 7); cover.position.set(s * 2.75, 1.1, 0); cover.rotation.z = -s * 0.32; cover.castShadow = true; book.add(cover);
+      const pg = new THREE.Mesh(planeG, new THREE.MeshBasicMaterial({ map: page, side: THREE.DoubleSide })); pg.scale.set(5, 6.6, 1);
+      pg.rotation.x = -Math.PI / 2; pg.rotation.y = s * 0.32; pg.position.set(s * 2.62, 1.32, 0); book.add(pg);
+    }
+    cyl(0, 0, 0, 0.35, 1.4, '#8b2a20', book, 10);
+    glow(x0 - 1, Y + 3, z0 - 1, 11, c, g, 0.35);
+    // chữ cái bay lên từ trang sách
+    ['A', 'Ă', 'Â', 'Đ', 'Ơ', 'Ư', '?', '…'].forEach((t, i) => {
+      const a = i / 8 * Math.PI * 2; const sp = textSprite(t, i % 2 ? '#ffe066' : '#7ee8ff', 1.5, g);
+      const yy = Y + 4.5 + (i % 3) * 1.4; sp.position.set(x0 - 1 + Math.cos(a) * 3.2, yy, z0 - 1 + Math.sin(a) * 3.2);
+      bobbers.push({ o: sp, y: yy, amp: 0.55, ph: i * 0.9 });
+    });
+    // chuỗi nối từ lơ lửng quanh đảo
+    ['sáng tạo →', 'tạo hình →', 'hình ảnh →', 'ảnh hưởng'].forEach((t, i) => {
+      const a = -0.9 + i * 0.6; const sp = textSprite(t, '#ffe066', 0.9, g);
+      const yy = Y + 9 + i * 0.5; sp.position.set(x0 + Math.cos(a) * 7, yy, z0 + Math.sin(a) * 7);
+      bobbers.push({ o: sp, y: yy, amp: 0.3, ph: i * 1.4 });
+    });
+    // khối chữ xếp chồng + ghế
+    const TILE = ['#ffe066', '#ff8fb1', '#7ee8ff', '#5ee0a0', '#c6bfff'];
+    for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2 + 0.3; const r = 6.2; nbox(x0 + Math.cos(a) * r, Y + 0.22, z0 + Math.sin(a) * r, 0.9, 0.9, 0.9, TILE[i % 5], g).rotation.y = a; }
+    for (const [lx, lz] of [[-8.5, -8.5], [8.5, -8.5], [-8.5, 8.5], [8.5, 8.5]]) tree(x0 + lx, Y, z0 + lz, g, 1.2);
+    for (const [lx, lz] of [[-9.5, -3], [-9.5, 3]]) lamp(x0 + lx, Y, z0 + lz, '#fff2a8', g);
+    const sg = signPlane('ĐẢO CHƠI CHỮ', 6.4, 1.1, '#ffe066', '#15121c', g); sg.position.set(x0 + 4.6, Y + 1.6, z0 + 4.6); sg.rotation.y = Math.PI / 4;
+  }
+
+  // ---------- v80: Đảo Phỏng Vấn (ốc đảo bay phía nam, bảng kẹp hồ sơ + quầy phỏng vấn) ----------
+  {
+    const d = D.survey, g = groups.survey, x0 = d.cx, z0 = d.cz, c = d.color, hs = d.size / 2;
+    const z1 = HALF + 1.5, z2 = z0 - hs - 0.5, zm = (z1 + z2) / 2, L = Math.abs(z2 - z1);
+    box(0, -0.25, zm, 4.2, 0.35, L, '#2b2846', g);
+    for (const sx of [-1, 1]) {
+      nbox(sx * 2.05, 0.95, zm, 0.08, 0.08, L, c, g);
+      for (let t = 0; t <= L; t += 3) cyl(sx * 2.05, 0.1, z1 + t, 0.07, 0.9, '#6b6790', g, 6);
+    }
+    const arch = new THREE.Mesh(new THREE.TorusGeometry(2.6, 0.12, 6, 30, Math.PI), neon(c)); arch.position.set(0, 0.1, z2 + 0.4); g.add(arch);
+    cyl(x0, Y, z0, 8, 0.22, '#2f3a52', g, 36);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(8, 0.08, 6, 60), neon(c)); ring.rotation.x = -Math.PI / 2; ring.position.set(x0, Y + 0.24, z0); g.add(ring);
+    // bảng kẹp hồ sơ khổng lồ (toà nhà chính)
+    const form = canvasTex(256, 360, (x, w, h) => {
+      x.fillStyle = '#ffffff'; x.fillRect(0, 0, w, h);
+      x.fillStyle = '#0b3a52'; x.font = '700 28px "Space Grotesk", sans-serif'; x.fillText('KHẢO SÁT', 24, 56);
+      for (let k = 0; k < 5; k++) {
+        const yy = 96 + k * 52; x.strokeStyle = '#7fd1ff'; x.lineWidth = 4; x.strokeRect(24, yy, 26, 26);
+        if (k < 3) { x.strokeStyle = '#2fbf8f'; x.lineWidth = 6; x.beginPath(); x.moveTo(29, yy + 13); x.lineTo(36, yy + 21); x.lineTo(47, yy + 5); x.stroke(); }
+        x.fillStyle = '#c9d6e3'; x.fillRect(64, yy + 6, w - 92 - (k % 2) * 40, 12);
+      }
+    });
+    const bx = x0 - 2, bz = z0 - 2;
+    box(bx, Y + 0.22, bz, 7, 10, 1.2, '#3a4f6b', g);
+    const sheet = new THREE.Mesh(planeG, new THREE.MeshBasicMaterial({ map: form })); sheet.scale.set(6.2, 8.8, 1); sheet.position.set(bx, Y + 5.2, bz + 0.62); g.add(sheet);
+    box(bx, Y + 9.6, bz + 0.2, 3, 1.1, 1.4, '#c9c9d6', g);
+    nbox(bx, Y + 10.2, bz + 0.92, 2.2, 0.3, 0.04, c, g);
+    glow(bx, Y + 6, bz + 2, 12, c, g, 0.3);
+    // 3 quầy phỏng vấn nhỏ: bàn + 2 ghế + micro
+    for (const [kx, kz] of [[4.5, -3], [4.5, 3.5], [-4, 4.5]]) {
+      const qx = x0 + kx, qz = z0 + kz;
+      box(qx, Y + 0.22, qz, 1.8, 0.8, 1.1, '#e8e3d6', g);
+      for (const s of [-1, 1]) box(qx + s * 1.4, Y + 0.22, qz, 0.6, 0.5, 0.6, '#5a4e7a', g);
+      cyl(qx, Y + 1.02, qz, 0.05, 0.7, '#8b8aa6', g, 6); nbox(qx, Y + 1.72, qz, 0.22, 0.32, 0.22, c, g);
+    }
+    // bong bóng câu hỏi + dấu tick bay
+    [['Bạn thấy sao?', '#7fd1ff'], ['1 2 3 4 5', '#ffd27a'], ['✓', '#5ee0a0'], ['Vì sao?', '#ff8fb1'], ['✓', '#5ee0a0']].forEach(([t, col], i) => {
+      const a = i / 5 * Math.PI * 2 + 0.2; const sp = textSprite(t, col, t.length < 3 ? 1.6 : 0.95, g);
+      const yy = Y + 5 + (i % 3) * 1.5; sp.position.set(x0 + Math.cos(a) * 6.2, yy, z0 + Math.sin(a) * 6.2);
+      bobbers.push({ o: sp, y: yy, amp: 0.35, ph: i * 1.2 });
+    });
+    for (const [lx, lz] of [[-8.5, -8.5], [8.5, -8.5], [-8.5, 8.5], [8.5, 8.5]]) tree(x0 + lx, Y, z0 + lz, g, 1.2);
+    for (const [lx, lz] of [[-3, -9.5], [3, -9.5]]) lamp(x0 + lx, Y, z0 + lz, '#cfeeff', g);
+    const sg = signPlane('ĐẢO PHỎNG VẤN', 6.6, 1.1, '#7fd1ff', '#101a24', g); sg.position.set(x0 + 4, Y + 2.4, z0 + 6.3);
+  }
+
+  // ---------- v80: Tầng Thí Nghiệm B3 (basement treo dưới góc đông nam thành phố) ----------
+  {
+    const d = D.lab, g = groups.lab, x0 = d.cx, z0 = d.cz, c = d.color, hs = d.size / 2;
+    const FL = LAB_Y; // sàn tầng hầm
+    const SX = HALF + 3; // ống thang máy ngay góc ngoài thành phố
+    // lối xuống trên mặt phố: chòi thang máy + biển B3
+    const ex = HALF - 4, ez = HALF - 4;
+    box(ex, 0.35, ez, 3.2, 3.6, 3.2, '#1d2233', g);
+    nbox(ex + 1.62, 0.6, ez, 0.04, 2.6, 1.8, '#0e3b33', g); nbox(ex, 0.6, ez + 1.62, 1.8, 2.6, 0.04, '#0e3b33', g);
+    nbox(ex, 3.95, ez, 3.3, 0.14, 3.3, c, g);
+    const b3 = signPlane('▼ B3', 2.4, 0.9, c, '#071a16', g); b3.position.set(ex, 4.7, ez + 1.2); b3.rotation.y = Math.PI / 4;
+    // ống thang máy kính đi xuống
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.3, Math.abs(FL) + 4, 20, 1, true), neon(c, { transparent: true, opacity: 0.16, side: THREE.DoubleSide }));
+    shaft.position.set(SX, (FL + 4) / 2 - 0.5, SX); g.add(shaft);
+    for (let yy = FL + 1; yy < 3; yy += 2.2) { const t = new THREE.Mesh(new THREE.TorusGeometry(1.3, 0.05, 6, 28), neon(c)); t.rotation.x = Math.PI / 2; t.position.set(SX, yy, SX); g.add(t); }
+    const cab = box(SX, FL, SX, 1.6, 1.8, 1.6, neon('#bafff0', { transparent: true, opacity: 0.55 }), g, true);
+    { const lo = FL + 0.9, hi = 1.4; bobbers.push({ o: cab, y: (lo + hi) / 2, amp: (hi - lo) / 2, ph: 0 }); }
+    // khoang thí nghiệm: sàn, 2 vách sau, mặt trước kính
+    box(x0, FL - 1.2, z0, d.size, 1.2, d.size, '#141826', g);
+    box(x0, FL - 4, z0, d.size - 4, 2.8, d.size - 4, '#0f121d', g);
+    const tipc = new THREE.Mesh(new THREE.ConeGeometry(d.size * 0.4, 6, 4), mat('#0c0f18')); tipc.rotation.x = Math.PI; tipc.rotation.y = Math.PI / 4; tipc.position.set(x0, FL - 7, z0); g.add(tipc);
+    const grid = canvasTex(256, 256, (x, w, h) => { x.fillStyle = '#0d1420'; x.fillRect(0, 0, w, h); x.strokeStyle = '#1f6f5f'; x.lineWidth = 2; for (let k = 0; k <= 8; k++) { x.beginPath(); x.moveTo(k * 32, 0); x.lineTo(k * 32, h); x.stroke(); x.beginPath(); x.moveTo(0, k * 32); x.lineTo(w, k * 32); x.stroke(); } });
+    grid.wrapS = grid.wrapT = THREE.RepeatWrapping; grid.repeat.set(3, 3);
+    const fl = new THREE.Mesh(planeG, new THREE.MeshBasicMaterial({ map: grid })); fl.rotation.x = -Math.PI / 2; fl.scale.set(d.size - 0.4, d.size - 0.4, 1); fl.position.set(x0, FL + 0.01, z0); g.add(fl);
+    const WH = 8;
+    box(x0, FL, z0 - hs + 0.3, d.size, WH, 0.6, '#1a2030', g);
+    box(x0 - hs + 0.3, FL, z0, 0.6, WH, d.size, '#1a2030', g);
+    // mái kính (nhìn từ trên xuống thấy cả phòng thí nghiệm)
+    const roof = new THREE.Mesh(planeG, neon(c, { transparent: true, opacity: 0.06, side: THREE.DoubleSide, depthWrite: false })); roof.rotation.x = -Math.PI / 2; roof.scale.set(d.size, d.size, 1); roof.position.set(x0, FL + WH + 0.3, z0); g.add(roof);
+    nbox(x0, FL + WH + 0.2, z0 - hs + 0.05, d.size, 0.1, 0.1, c, g); nbox(x0 - hs + 0.05, FL + WH + 0.2, z0, 0.1, 0.1, d.size, c, g);
+    for (const s of [0, 1]) {
+      const gl = new THREE.Mesh(planeG, neon(c, { transparent: true, opacity: 0.07, side: THREE.DoubleSide }));
+      gl.scale.set(d.size, WH, 1);
+      if (s === 0) gl.position.set(x0, FL + WH / 2, z0 + hs); else { gl.position.set(x0 + hs, FL + WH / 2, z0); gl.rotation.y = Math.PI / 2; }
+      g.add(gl);
+    }
+    nbox(x0, FL + WH + 0.2, z0 + hs, d.size, 0.1, 0.1, c, g); nbox(x0 + hs, FL + WH + 0.2, z0, 0.1, 0.1, d.size, c, g);
+    nbox(x0, FL, z0 + hs, d.size, 0.1, 0.1, c, g); nbox(x0 + hs, FL, z0, 0.1, 0.1, d.size, c, g);
+    nbox(x0 + hs, FL, z0 + hs, 0.1, WH + 0.2, 0.1, c, g);
+    // đèn ống trên trần
+    for (let k = -1; k <= 1; k++) { nbox(x0 + k * 5, FL + WH - 0.25, z0, 0.3, 0.12, d.size - 4, '#d9fff6', g); }
+    // bàn thí nghiệm + bình neon
+    const FLASK = ['#3cf2c2', '#ff4fd8', '#ffe066', '#7ee8ff'];
+    for (const [tx, tz] of [[-4, -4], [3, -5]]) {
+      box(x0 + tx, FL, z0 + tz, 5, 1.1, 2, '#2a3142', g);
+      for (let i = 0; i < 4; i++) {
+        const fx = x0 + tx - 1.8 + i * 1.2, col = FLASK[(i + (tx > 0 ? 2 : 0)) % 4];
+        const fk = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.8, 12), neon(col, { transparent: true, opacity: 0.85 })); fk.position.set(fx, FL + 1.5, z0 + tz); g.add(fk);
+        cyl(fx, FL + 1.85, z0 + tz, 0.1, 0.4, '#cfe8ff', g, 8);
+        glow(fx, FL + 1.6, z0 + tz, 1.8, col, g, 0.5);
+      }
+    }
+    // bóng đèn ý tưởng lơ lửng giữa phòng + vòng quét
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(1.3, 20, 14), neon('#eafff9')); bulb.position.set(x0 + 1.5, FL + 4.6, z0 + 2); g.add(bulb);
+    bobbers.push({ o: bulb, y: FL + 4.6, amp: 0.35 });
+    const scan = new THREE.Mesh(new THREE.TorusGeometry(2.4, 0.06, 6, 40), neon('#ff4fd8')); scan.position.set(x0 + 1.5, FL + 4.6, z0 + 2); g.add(scan);
+    spinners.push({ o: scan, ax: 'x', v: 1.1 });
+    glow(x0 + 1.5, FL + 4.6, z0 + 2, 9, c, g, 0.55);
+    // ghế phỏng vấn đối diện nhau
+    box(x0 + 2, FL, z0 + 6, 2.6, 0.9, 1.2, '#2a3142', g);
+    for (const s of [-1, 1]) box(x0 + 2 + s * 2, FL, z0 + 6, 0.8, 0.7, 0.8, '#4b3f6b', g);
+    for (const [qx, qz, t, col] of [[x0 - 5, z0 + 4, '?', '#ff4fd8'], [x0 + 6, z0 - 1, '!', '#3cf2c2'], [x0 - 2, z0 + 1, '💡', '#ffe066']]) {
+      const sp = textSprite(t, col, 1.6, g); sp.position.set(qx, FL + 3.5, qz); bobbers.push({ o: sp, y: FL + 3.5, amp: 0.3 });
+    }
+    const s1 = signPlane('TẦNG THÍ NGHIỆM · B3', 8.5, 1.1, c, '#061512', g); s1.position.set(x0, FL + WH + 1.2, z0 + hs + 0.1);
+    const s2 = signPlane('CREATIVE LAB', 6, 1.0, '#ff4fd8', '#14061a', g); s2.position.set(x0 + hs + 0.1, FL + WH + 1.2, z0); s2.rotation.y = Math.PI / 2;
+    floorGlow(x0, FL - 9, z0, d.size * 1.8, d.size * 1.8, c, 0.22, g);
+  }
+
   // ================= khu phố nền giữa các khu =================
   const FILL = new THREE.Group(); scene.add(FILL);
   for (const [ax, s, side] of [['x', 1, 1], ['x', 1, -1], ['x', -1, 1], ['x', -1, -1], ['z', 1, 1], ['z', 1, -1], ['z', -1, 1], ['z', -1, -1]]) {
@@ -734,7 +899,7 @@ export function createCreativeCity(root, opts = {}) {
 
   // ================= nhãn khu, chọn, bay tới =================
   const labelsEl = $('labels'), tip = $('tip');
-  const LBL_Y = { hub: 19.5, guess: 11.5, draw: 22.5, wall: 17.5, plaza: 11, ask: 16, mag: 13 };
+  const LBL_Y = { hub: 19.5, guess: 11.5, draw: 22.5, wall: 17.5, plaza: 11, ask: 16, mag: 13, words: 13, survey: 13.5, lab: LAB_Y + 12.5 };
   const v3 = new THREE.Vector3();
   for (const d of CC_DISTRICTS) {
     const l = document.createElement('button'); l.type = 'button'; l.className = 'ccx-lbl' + (d.id === 'hub' ? ' hub' : '');
@@ -767,7 +932,7 @@ export function createCreativeCity(root, opts = {}) {
     const d = CC_DISTRICTS.find((x) => x.id === id);
     selected = d ? d.id : null;
     if (!d) flyTo(HOME_T.clone(), homeZoom());
-    else flyTo(new THREE.Vector3(d.cx, d.id === 'hub' ? 4 : 1, d.cz), Math.min(vBase * aspect / ((d.size + 10) * 1.5), vBase / ((d.size + 10) * 1.05)) * (d.id === 'hub' ? 0.7 : 1));
+    else flyTo(new THREE.Vector3(d.cx, d.id === 'hub' ? 4 : d.basement ? LAB_Y + 4 : 1, d.cz), Math.min(vBase * aspect / ((d.size + 10) * 1.5), vBase / ((d.size + 10) * 1.05)) * (d.id === 'hub' ? 0.7 : 1));
     if (notify !== false) opts.onSelect?.(selected);
   }
   const select = (id) => focus(id, true);

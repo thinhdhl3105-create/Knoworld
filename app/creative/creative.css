@@ -502,3 +502,161 @@ body:has(> main .cc), body:has(.cc){padding-bottom:0}
 .cc-fs-rot{position:absolute;z-index:3;left:50%;bottom:10px;transform:translateX(-50%);display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:999px;background:rgba(22,20,32,.85);color:var(--pink);font:600 12px var(--body);pointer-events:none}
 .cc-fs-msg{position:absolute;z-index:3;left:50%;top:60px;transform:translateX(-50%);margin:0;padding:6px 12px;border-radius:999px;background:rgba(22,20,32,.9);color:#ffc4c4;font-size:12.5px;white-space:nowrap}
 .cc-padfull.fs .cc-pad-over{z-index:2}
+
+/* =====================================================================
+   v80: 3 KHU MỚI — Đảo Chơi Chữ (vàng giấy), Tầng Thí Nghiệm (tầng hầm neon), Đảo Phỏng Vấn (phiếu trắng xanh)
+   ===================================================================== */
+.cc{--wp:#ffe066;--neon:#3cf2c2;--neon2:#ff4fd8;--sv:#7fd1ff}
+
+/* ---------- Đảo Chơi Chữ ---------- */
+.cc-wp-card{display:grid;gap:10px;padding:18px;border-radius:18px;color:#2a2108;background:linear-gradient(135deg,#ffe98a,#ffd04d 60%,#ffbf3c);box-shadow:0 18px 40px rgba(255,200,60,.18),inset 0 1px 0 rgba(255,255,255,.6)}
+.cc-wp-card.big{padding:26px 28px}
+.cc-wp-first{font:700 clamp(22px,5.4vw,30px)/1.25 var(--display);letter-spacing:-.01em;text-wrap:balance}
+.cc-wp-card.big .cc-wp-first{font-size:clamp(28px,3vw,46px)}
+.cc-wp-first .blank{display:inline-block;width:4.2em;height:.9em;margin-left:.3em;border-bottom:3px dashed rgba(42,33,8,.55);vertical-align:baseline}
+.cc-wp-orig{padding:10px 12px;border-radius:12px;background:rgba(42,33,8,.1);font-size:14.5px}
+.cc-wp-card .cc-input{background:rgba(255,255,255,.92);color:#1b1540;border-color:transparent}
+.cc-wp-card .cc-btn{background:#2a2108;border-color:#2a2108;color:#ffe98a}
+.cc-wp-card .cc-btn.ghost{background:transparent;color:#2a2108;border-color:rgba(42,33,8,.4)}
+.cc-wp-row{display:flex;gap:8px}
+.cc-wp-row .cc-input{flex:1}
+.cc-wp-wall{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.cc-wp-wall.big{grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px}
+.cc-wp-note{position:relative;display:grid;gap:8px;align-content:space-between;padding:12px 12px 10px;border-radius:6px 6px 16px 6px;color:#24201a;box-shadow:0 8px 18px rgba(0,0,0,.28);animation:ccWpIn .35s ease-out}
+.cc-wp-note.n0{background:#fff1a8;transform:rotate(-1.2deg)}
+.cc-wp-note.n1{background:#ffd3df;transform:rotate(.9deg)}
+.cc-wp-note.n2{background:#c9f5dd;transform:rotate(-.4deg)}
+.cc-wp-note.n3{background:#d5e2ff;transform:rotate(1.1deg)}
+.cc-wp-note.mine{outline:2px solid #fff;outline-offset:2px}
+.cc-wp-note.top{box-shadow:0 0 0 3px var(--wp),0 12px 26px rgba(0,0,0,.35)}
+.cc-wp-note p{margin:0;font-size:14px;line-height:1.4}
+.cc-wp-wall.big .cc-wp-note p{font-size:17px}
+.cc-wp-note p span{opacity:.6}
+.cc-wp-note p b{font-weight:700}
+.cc-wp-note-f{display:flex;align-items:center;gap:8px;font-size:11.5px;opacity:.85}
+.cc-wp-note-f>span:first-child{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cc-wp-heart{border:0;border-radius:999px;padding:3px 10px;background:rgba(0,0,0,.08);color:#24201a;font:700 12.5px var(--body)}
+.cc-wp-heart.on{background:#ff5a6e;color:#fff}
+.cc-wp-medal{position:absolute;top:-12px;right:-6px;font-size:22px}
+.cc-wp-x{border:0;background:rgba(0,0,0,.08);border-radius:8px;padding:2px 7px;color:#24201a;font-size:11.5px}
+.cc-wp-chainhead{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.cc-wp-chain{display:flex;flex-wrap:wrap;align-items:center;gap:6px;max-height:260px;overflow-y:auto;padding:12px;border-radius:14px;border:1px dashed rgba(255,224,102,.45);background:rgba(255,224,102,.04)}
+.cc-wp-chain.big{max-height:none;gap:10px;padding:18px}
+.cc-wp-link{display:inline-flex;align-items:center;gap:6px}
+.cc-wp-link .arr{color:var(--muted)}
+.cc-wp-w{display:inline-flex;align-items:baseline;gap:5px;padding:6px 11px;border-radius:999px;background:rgba(255,255,255,.08);border:1px solid var(--line2);font:600 14px var(--display)}
+.cc-wp-chain.big .cc-wp-w{font-size:20px;padding:8px 14px}
+.cc-wp-w small{font:500 10.5px var(--body);color:var(--muted)}
+.cc-wp-w.me{background:rgba(94,224,160,.16);border-color:var(--mint)}
+.cc-wp-w.bot{background:rgba(198,191,255,.14);border-color:var(--lav)}
+.cc-wp-w.odd{background:rgba(255,224,102,.16);border-color:var(--wp)}
+.cc-wp-w.last{background:var(--wp);color:#2a2108;border-color:var(--wp);animation:ccWpIn .4s ease-out}
+.cc-wp-w.last small{color:#5a4710}
+.cc-wp-chainstage{display:grid;gap:14px;padding:20px;border-radius:20px;background:radial-gradient(600px 260px at 15% 0%,rgba(255,224,102,.14),transparent 70%),linear-gradient(160deg,#211d33,#16131f);border:1px solid rgba(255,224,102,.3)}
+.cc-wp-next{font:600 22px var(--display);color:var(--soft)}
+.cc-wp-next b{color:var(--wp)}
+.cc-wp-host{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;align-items:start}
+@media (max-width:1100px){.cc-wp-host{grid-template-columns:1fr}}
+.cc-wp-bank{display:grid;gap:6px;max-height:520px;overflow-y:auto;padding-right:4px}
+.cc-wp-bank button{display:grid;gap:2px;text-align:left;padding:9px 11px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.03)}
+.cc-wp-bank button:hover,.cc-wp-bank button.on{border-color:var(--wp);background:rgba(255,224,102,.08)}
+.cc-wp-bank small{font:700 10px var(--body);letter-spacing:.1em;text-transform:uppercase;color:var(--wp)}
+.cc-wp-bank b{font:600 14px var(--display)}
+.cc-wp-bank span{font-size:12px;color:var(--muted)}
+@keyframes ccWpIn{from{opacity:0;transform:translateY(8px) scale(.96)}}
+
+/* ---------- Tầng Thí Nghiệm (basement) ---------- */
+.cc-lab{position:relative}
+.cc-lab-wait{border-color:rgba(60,242,194,.4);background:repeating-linear-gradient(0deg,rgba(60,242,194,.05) 0 1px,transparent 1px 28px),repeating-linear-gradient(90deg,rgba(60,242,194,.05) 0 1px,transparent 1px 28px)}
+.cc-lab-card{position:relative;display:grid;gap:12px;padding:18px;border-radius:18px;color:#e8fff9;background:repeating-linear-gradient(0deg,rgba(60,242,194,.07) 0 1px,transparent 1px 30px),repeating-linear-gradient(90deg,rgba(60,242,194,.07) 0 1px,transparent 1px 30px),linear-gradient(160deg,#0c1a1c,#0a0d18);border:1px solid rgba(60,242,194,.45);box-shadow:0 0 0 1px rgba(60,242,194,.08),0 18px 46px rgba(0,0,0,.4),inset 0 0 60px rgba(60,242,194,.06)}
+.cc-lab-card.big{padding:26px 28px}
+.cc-lab-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.cc-lab-cat{font:700 11px/1 ui-monospace,"JetBrains Mono",monospace;letter-spacing:.12em;text-transform:uppercase;color:var(--neon)}
+.cc-lab-clock{font:600 26px/1 ui-monospace,"JetBrains Mono",monospace;font-variant-numeric:tabular-nums;color:var(--neon);text-shadow:0 0 14px rgba(60,242,194,.55)}
+.cc-lab-clock.big{font-size:52px}
+.cc-lab-clock.hot{color:var(--neon2);text-shadow:0 0 14px rgba(255,79,216,.6);animation:ccBeat 1s infinite}
+.cc-lab-prompt{font:700 clamp(20px,5vw,26px)/1.3 var(--display);text-wrap:balance}
+.cc-lab-card.big .cc-lab-prompt{font-size:clamp(26px,2.6vw,40px)}
+.cc-lab-twist{font-size:14px;color:#b9e9de;padding:8px 12px;border-left:3px solid var(--neon2);background:rgba(255,79,216,.08);border-radius:0 10px 10px 0}
+.cc-lab-area{height:auto;padding:12px;line-height:1.5;border-color:rgba(60,242,194,.35);background:rgba(5,14,14,.6)}
+.cc-lab-area:focus{border-color:var(--neon)}
+.cc-btn.cc-lab-btn{background:var(--neon);border-color:var(--neon);color:#052019}
+.cc-labhost{display:grid;gap:16px}
+.cc-lab-cols{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}
+@media (max-width:1100px){.cc-lab-cols{grid-template-columns:1fr}}
+.cc-lab-chips{display:flex;flex-wrap:wrap;gap:6px}
+.cc-lab-chips button{height:28px;padding:0 10px;border-radius:999px;border:1px solid var(--line);background:none;color:var(--soft);font:600 11.5px var(--body)}
+.cc-lab-chips button.on{border-color:var(--neon);color:var(--neon)}
+.cc-lab-bank{display:grid;gap:6px;max-height:480px;overflow-y:auto;padding-right:4px}
+.cc-lab-bank button{display:grid;gap:3px;text-align:left;padding:9px 11px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.03);font-size:13px}
+.cc-lab-bank button:hover,.cc-lab-bank button.on{border-color:var(--neon);background:rgba(60,242,194,.07)}
+.cc-lab-bank small{font:700 10px ui-monospace,monospace;letter-spacing:.1em;text-transform:uppercase;color:var(--neon2)}
+.cc-lab-cand{display:grid;gap:10px;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.03)}
+.cc-lab-cand.has{border-color:rgba(60,242,194,.35)}
+.cc-lab-cand-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.cc-lab-cand-h b{font-family:var(--display)}
+.cc-lab-total{font:700 14px ui-monospace,monospace;color:var(--neon)}
+.cc-lab-ans{margin:0;white-space:pre-wrap;font-size:15px;line-height:1.5;padding:10px 12px;border-radius:10px;background:rgba(0,0,0,.22)}
+.cc-lab-rub{display:grid;gap:10px;padding-top:6px;border-top:1px solid var(--line)}
+.cc-lab-rubrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:space-between}
+.cc-lab-rubrow>span:first-child{display:grid;min-width:0}
+.cc-lab-rubrow small{color:var(--muted);font-size:11.5px}
+.cc-lab-dots{display:inline-flex;gap:4px}
+.cc-lab-dots button{width:34px;height:34px;border-radius:9px;border:1px solid var(--line2);background:none;font:700 14px var(--display)}
+.cc-lab-dots button.on{background:var(--neon);border-color:var(--neon);color:#052019}
+
+/* ---------- Đảo Phỏng Vấn ---------- */
+.cc-sv-paper{display:grid;gap:12px;padding:0 0 18px;border-radius:18px;overflow:hidden;background:#f4f8fc;color:#132433;box-shadow:0 20px 50px rgba(0,0,0,.35)}
+.cc-sv-cover{display:grid;gap:6px;padding:20px 18px 16px;background:linear-gradient(135deg,#bfe7ff,#7fd1ff);border-bottom:4px solid #2a9fd8}
+.cc-sv-cover h2{font-size:22px;color:#0b2a3c}
+.cc-sv-cover p{margin:0;color:#24465c;font-size:14px}
+.cc-sv-q{margin:0 14px;padding:14px;border:1px solid #d7e3ee;border-radius:14px;background:#fff;display:grid;gap:10px;min-width:0}
+.cc-sv-q legend{float:left;width:100%;display:flex;gap:8px;align-items:flex-start;font:600 15px/1.35 var(--display);padding:0;margin-bottom:4px}
+.cc-sv-q legend .n{flex:none;display:inline-grid;place-items:center;width:22px;height:22px;border-radius:7px;background:#2a9fd8;color:#fff;font-size:12px}
+.cc-sv-q .cc-input{background:#f4f8fc;border-color:#cfdbe6;color:#132433}
+.cc-sv-q .cc-input:focus{border-color:#2a9fd8}
+.cc-sv-q textarea.cc-input{height:auto;padding:10px 12px}
+.cc-sv-opts{display:grid;gap:6px}
+.cc-sv-opts label{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;border:1px solid #d7e3ee;background:#f8fbfe;cursor:pointer;font-size:14.5px}
+.cc-sv-opts label.on{border-color:#2a9fd8;background:#e3f3fc}
+.cc-sv-opts input{accent-color:#2a9fd8;width:18px;height:18px}
+.cc-sv-scale{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.cc-sv-scale label{position:relative;cursor:pointer}
+.cc-sv-scale input{position:absolute;opacity:0;pointer-events:none}
+.cc-sv-scale label span{display:grid;place-items:center;height:46px;border-radius:12px;border:1.5px solid #cfdbe6;background:#f8fbfe;font:700 17px var(--display)}
+.cc-sv-scale label.on span{background:#2a9fd8;border-color:#2a9fd8;color:#fff}
+.cc-sv-scale input:focus-visible+span{outline:2px solid #2a9fd8;outline-offset:2px}
+.cc-sv-scale small{grid-column:1/-1;display:flex;justify-content:space-between;color:#5b7385;font-size:11.5px}
+.cc-btn.cc-sv-send{margin:4px 14px 0;background:#2a9fd8;border-color:#2a9fd8;color:#fff;min-height:48px;font-size:15px}
+.cc-sv-thanks{display:grid;justify-items:center;gap:10px;text-align:center;padding:36px 20px;border-radius:18px;background:#f4f8fc;color:#132433}
+.cc-sv-thanks .material-symbols-outlined{font-size:56px;color:#2fbf8f}
+.cc-sv-thanks h2{font-size:26px}
+.cc-sv-thanks p{margin:0;color:#3b5568}
+.cc-sv-thanks .cc-hint{color:#5b7385;max-width:34ch}
+.cc-sv-thanks .cc-btn{background:#2a9fd8;border-color:#2a9fd8;color:#fff}
+.cc-sv-edit{display:grid;grid-template-columns:240px minmax(0,1fr);gap:16px;align-items:start}
+@media (max-width:1000px){.cc-sv-edit{grid-template-columns:1fr}}
+.cc-sv-tpls{display:grid;gap:8px}
+.cc-sv-tpls button{display:grid;gap:2px;text-align:left;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.03)}
+.cc-sv-tpls button:hover{border-color:var(--sv);background:rgba(127,209,255,.08)}
+.cc-sv-tpls b{font:600 14px var(--display)}
+.cc-sv-tpls small{color:var(--muted);font-size:12px}
+.cc-sv-qedit{border-left:3px solid var(--sv)}
+.cc-sv-n{display:inline-grid;place-items:center;width:30px;height:44px;font:700 16px var(--display);color:var(--sv)}
+.cc-sv-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}
+.cc-sv-kpis>div{display:grid;gap:2px;padding:14px 16px;border-radius:14px;border:1px solid rgba(127,209,255,.3);background:rgba(127,209,255,.06)}
+.cc-sv-kpis b{font:700 30px/1.1 var(--display);color:var(--sv);font-variant-numeric:tabular-nums}
+.cc-sv-kpis span{font-size:12px;color:var(--muted)}
+.cc-sv-sum{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.cc-sv-avg{display:flex;align-items:baseline;gap:6px}
+.cc-sv-avg b{font:700 34px var(--display);color:var(--sv)}
+.cc-sv-avg span{color:var(--muted);font-size:12.5px}
+.cc-sv-bar{display:grid;grid-template-columns:minmax(80px,140px) 1fr 44px;gap:8px;align-items:center;font-size:13px}
+.cc-sv-bar>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cc-sv-bar i{height:12px;border-radius:999px;background:rgba(255,255,255,.07);overflow:hidden}
+.cc-sv-bar em{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#2a9fd8,var(--sv));transition:width .5s}
+.cc-sv-bar b{text-align:right;font-variant-numeric:tabular-nums;font-size:12.5px}
+.cc-sv-quotes{display:grid;gap:6px;max-height:260px;overflow-y:auto}
+.cc-sv-quotes p{margin:0;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.05);font-size:13.5px}
+.cc-sv-table td{vertical-align:top;max-width:280px;word-break:break-word}
+.cc-sv-table th{white-space:nowrap}
