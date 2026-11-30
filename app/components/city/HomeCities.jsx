@@ -205,7 +205,7 @@ function CreativePane({ active, onBack }) {
           {isAdmin && !d.route && (
             <div className="kwh-admin">
               <Link href={`/creative/host?new=1${!isHub && d.station ? `&zone=${d.station}` : ''}`} className="cc-btn gold sm"><span className="material-symbols-outlined" style={{ fontSize: 17 }}>add</span>{isHub ? 'Tạo lớp mới' : `Tạo lớp ${d.short}`}</Link>
-              <Link href="/creative/host" className="cc-btn ghost sm"><span className="material-symbols-outlined" style={{ fontSize: 17 }}>cast</span>Mở màn chiếu</Link>
+              <Link href={`/creative/host?overview=${!isHub && d.station ? d.station : 'all'}`} className="cc-btn ghost sm"><span className="material-symbols-outlined" style={{ fontSize: 17 }}>cast</span>Mở màn chiếu</Link>
             </div>
           )}
           {!isHub && <button type="button" className="kwh-tohub" onClick={() => goTo('hub')}><span className="material-symbols-outlined" aria-hidden="true">arrow_back</span>Về Trung tâm Sáng tạo</button>}

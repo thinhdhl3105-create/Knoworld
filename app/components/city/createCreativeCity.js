@@ -183,7 +183,7 @@ export function createCreativeCity(root, opts = {}) {
 
   // ================= khối đất lơ lửng =================
   const HALF = 58, Y0 = 0.35;
-  const LAB_Y = -18; // v80: sàn Tầng Thí Nghiệm (basement)
+  const LAB_Y = -14; // v80: sàn Tầng Thí Nghiệm (basement); v81: nâng lên, trần là đáy thành phố
   box(0, -3.2, 0, HALF * 2, 3.2, HALF * 2, '#232540');
   box(0, -4.6, 0, HALF * 2 + 3, 1.6, HALF * 2 + 3, '#1a1b30');
   box(0, -7.2, 0, HALF * 2 - 10, 2.6, HALF * 2 - 10, '#15162a');
@@ -613,47 +613,52 @@ export function createCreativeCity(root, opts = {}) {
     const sg = signPlane('ĐẢO PHỎNG VẤN', 6.6, 1.1, '#7fd1ff', '#101a24', g); sg.position.set(x0 + 4, Y + 2.4, z0 + 6.3);
   }
 
-  // ---------- v80: Tầng Thí Nghiệm B3 (basement treo dưới góc đông nam thành phố) ----------
+  // ---------- v80: Tầng Thí Nghiệm B3 (v81: khoét trong khối đất dưới góc đông nam, vách kính nhìn vào) ----------
   {
     const d = D.lab, g = groups.lab, x0 = d.cx, z0 = d.cz, c = d.color, hs = d.size / 2;
     const FL = LAB_Y; // sàn tầng hầm
-    const SX = HALF + 3; // ống thang máy ngay góc ngoài thành phố
-    // lối xuống trên mặt phố: chòi thang máy + biển B3
-    const ex = HALF - 4, ez = HALF - 4;
+    // v81: tầng hầm nằm TRONG khối đất dưới góc đông nam; hai mặt ngoài (đông, nam) là vách kính nhìn vào,
+    // ống thang máy chạy bên trong (không còn ống kính treo lơ lửng giữa trời).
+    const TOP = -4.6, CEIL = -7.2; // đáy khối đất thành phố = trần tầng hầm
+    const WH = TOP - FL, EDGE = x0 + hs, BACK = x0 - hs - 1.5;
+    const ex = 56, ez = z0 - hs + 3; // chòi thang máy trên mặt phố, ngay trên ống thang (góc trong phía bắc)
     box(ex, 0.35, ez, 3.2, 3.6, 3.2, '#1d2233', g);
     nbox(ex + 1.62, 0.6, ez, 0.04, 2.6, 1.8, '#0e3b33', g); nbox(ex, 0.6, ez + 1.62, 1.8, 2.6, 0.04, '#0e3b33', g);
     nbox(ex, 3.95, ez, 3.3, 0.14, 3.3, c, g);
     const b3 = signPlane('▼ B3', 2.4, 0.9, c, '#071a16', g); b3.position.set(ex, 4.7, ez + 1.2); b3.rotation.y = Math.PI / 4;
-    // ống thang máy kính đi xuống
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.3, Math.abs(FL) + 4, 20, 1, true), neon(c, { transparent: true, opacity: 0.16, side: THREE.DoubleSide }));
-    shaft.position.set(SX, (FL + 4) / 2 - 0.5, SX); g.add(shaft);
-    for (let yy = FL + 1; yy < 3; yy += 2.2) { const t = new THREE.Mesh(new THREE.TorusGeometry(1.3, 0.05, 6, 28), neon(c)); t.rotation.x = Math.PI / 2; t.position.set(SX, yy, SX); g.add(t); }
-    const cab = box(SX, FL, SX, 1.6, 1.8, 1.6, neon('#bafff0', { transparent: true, opacity: 0.55 }), g, true);
-    { const lo = FL + 0.9, hi = 1.4; bobbers.push({ o: cab, y: (lo + hi) / 2, amp: (hi - lo) / 2, ph: 0 }); }
+    // vỏ đất bao quanh: lưng phía tây, lưng phía bắc, đáy (trần chính là đáy thành phố)
+    const ROCK = '#1c1d34', ROCK2 = '#15162a';
+    const top = TOP, bot = FL - 3;
+    box((BACK + x0 - hs) / 2, bot, (BACK + EDGE) / 2, x0 - hs - BACK, top - bot, EDGE - BACK, ROCK, g);
+    box((x0 - hs + EDGE) / 2, bot, (BACK + z0 - hs) / 2, EDGE - (x0 - hs), top - bot, z0 - hs - BACK, ROCK, g);
+    box((BACK + EDGE) / 2, bot, (BACK + EDGE) / 2, EDGE - BACK, 3, EDGE - BACK, ROCK2, g);
+    // viền neon khung cửa kính
+    for (const s of [0, 1]) {
+      const yy = s ? FL + WH - 0.12 : FL - 0.05;
+      nbox(x0, yy, EDGE + 0.05, d.size, 0.12, 0.12, c, g); nbox(EDGE + 0.05, yy, z0, 0.12, 0.12, d.size, c, g);
+    }
+    // ống thang máy kính bên trong phòng
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.3, WH, 20, 1, true), neon(c, { transparent: true, opacity: 0.16, side: THREE.DoubleSide }));
+    shaft.position.set(ex, FL + WH / 2, ez); g.add(shaft);
+    for (let yy = FL + 1; yy < FL + WH; yy += 2.2) { const t = new THREE.Mesh(new THREE.TorusGeometry(1.3, 0.05, 6, 28), neon(c)); t.rotation.x = Math.PI / 2; t.position.set(ex, yy, ez); g.add(t); }
+    const cab = box(ex, FL, ez, 1.6, 1.8, 1.6, neon('#bafff0', { transparent: true, opacity: 0.55 }), g, true);
+    { const lo = FL + 0.9, hi = FL + WH - 1.1; bobbers.push({ o: cab, y: (lo + hi) / 2, amp: (hi - lo) / 2, ph: 0 }); }
     // khoang thí nghiệm: sàn, 2 vách sau, mặt trước kính
-    box(x0, FL - 1.2, z0, d.size, 1.2, d.size, '#141826', g);
-    box(x0, FL - 4, z0, d.size - 4, 2.8, d.size - 4, '#0f121d', g);
-    const tipc = new THREE.Mesh(new THREE.ConeGeometry(d.size * 0.4, 6, 4), mat('#0c0f18')); tipc.rotation.x = Math.PI; tipc.rotation.y = Math.PI / 4; tipc.position.set(x0, FL - 7, z0); g.add(tipc);
+    const tipc = new THREE.Mesh(new THREE.ConeGeometry((EDGE - BACK) * 0.62, 9, 4), mat('#121326')); tipc.rotation.x = Math.PI; tipc.rotation.y = Math.PI / 4; tipc.position.set((BACK + EDGE) / 2, bot - 4.5, (BACK + EDGE) / 2); g.add(tipc);
     const grid = canvasTex(256, 256, (x, w, h) => { x.fillStyle = '#0d1420'; x.fillRect(0, 0, w, h); x.strokeStyle = '#1f6f5f'; x.lineWidth = 2; for (let k = 0; k <= 8; k++) { x.beginPath(); x.moveTo(k * 32, 0); x.lineTo(k * 32, h); x.stroke(); x.beginPath(); x.moveTo(0, k * 32); x.lineTo(w, k * 32); x.stroke(); } });
     grid.wrapS = grid.wrapT = THREE.RepeatWrapping; grid.repeat.set(3, 3);
     const fl = new THREE.Mesh(planeG, new THREE.MeshBasicMaterial({ map: grid })); fl.rotation.x = -Math.PI / 2; fl.scale.set(d.size - 0.4, d.size - 0.4, 1); fl.position.set(x0, FL + 0.01, z0); g.add(fl);
-    const WH = 8;
     box(x0, FL, z0 - hs + 0.3, d.size, WH, 0.6, '#1a2030', g);
     box(x0 - hs + 0.3, FL, z0, 0.6, WH, d.size, '#1a2030', g);
-    // mái kính (nhìn từ trên xuống thấy cả phòng thí nghiệm)
-    const roof = new THREE.Mesh(planeG, neon(c, { transparent: true, opacity: 0.06, side: THREE.DoubleSide, depthWrite: false })); roof.rotation.x = -Math.PI / 2; roof.scale.set(d.size, d.size, 1); roof.position.set(x0, FL + WH + 0.3, z0); g.add(roof);
-    nbox(x0, FL + WH + 0.2, z0 - hs + 0.05, d.size, 0.1, 0.1, c, g); nbox(x0 - hs + 0.05, FL + WH + 0.2, z0, 0.1, 0.1, d.size, c, g);
     for (const s of [0, 1]) {
       const gl = new THREE.Mesh(planeG, neon(c, { transparent: true, opacity: 0.07, side: THREE.DoubleSide }));
       gl.scale.set(d.size, WH, 1);
       if (s === 0) gl.position.set(x0, FL + WH / 2, z0 + hs); else { gl.position.set(x0 + hs, FL + WH / 2, z0); gl.rotation.y = Math.PI / 2; }
       g.add(gl);
     }
-    nbox(x0, FL + WH + 0.2, z0 + hs, d.size, 0.1, 0.1, c, g); nbox(x0 + hs, FL + WH + 0.2, z0, 0.1, 0.1, d.size, c, g);
-    nbox(x0, FL, z0 + hs, d.size, 0.1, 0.1, c, g); nbox(x0 + hs, FL, z0, 0.1, 0.1, d.size, c, g);
     nbox(x0 + hs, FL, z0 + hs, 0.1, WH + 0.2, 0.1, c, g);
     // đèn ống trên trần
-    for (let k = -1; k <= 1; k++) { nbox(x0 + k * 5, FL + WH - 0.25, z0, 0.3, 0.12, d.size - 4, '#d9fff6', g); }
+    for (let k = -1; k <= 1; k++) { nbox(x0 + k * 5, CEIL - 0.3, z0, 0.3, 0.12, d.size - 4, '#d9fff6', g); }
     // bàn thí nghiệm + bình neon
     const FLASK = ['#3cf2c2', '#ff4fd8', '#ffe066', '#7ee8ff'];
     for (const [tx, tz] of [[-4, -4], [3, -5]]) {
@@ -677,9 +682,9 @@ export function createCreativeCity(root, opts = {}) {
     for (const [qx, qz, t, col] of [[x0 - 5, z0 + 4, '?', '#ff4fd8'], [x0 + 6, z0 - 1, '!', '#3cf2c2'], [x0 - 2, z0 + 1, '💡', '#ffe066']]) {
       const sp = textSprite(t, col, 1.6, g); sp.position.set(qx, FL + 3.5, qz); bobbers.push({ o: sp, y: FL + 3.5, amp: 0.3 });
     }
-    const s1 = signPlane('TẦNG THÍ NGHIỆM · B3', 8.5, 1.1, c, '#061512', g); s1.position.set(x0, FL + WH + 1.2, z0 + hs + 0.1);
-    const s2 = signPlane('CREATIVE LAB', 6, 1.0, '#ff4fd8', '#14061a', g); s2.position.set(x0 + hs + 0.1, FL + WH + 1.2, z0); s2.rotation.y = Math.PI / 2;
-    floorGlow(x0, FL - 9, z0, d.size * 1.8, d.size * 1.8, c, 0.22, g);
+    const s1 = signPlane('TẦNG THÍ NGHIỆM · B3', 8.5, 1.1, c, '#061512', g); s1.position.set(x0 - 2, CEIL - 1.1, EDGE + 0.12);
+    const s2 = signPlane('CREATIVE LAB', 6, 1.0, '#ff4fd8', '#14061a', g); s2.position.set(EDGE + 0.12, CEIL - 1.1, z0 + 2); s2.rotation.y = Math.PI / 2;
+    floorGlow(x0, bot - 10, z0, d.size * 1.8, d.size * 1.8, c, 0.18, g);
   }
 
   // ================= khu phố nền giữa các khu =================

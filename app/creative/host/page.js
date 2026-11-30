@@ -13,11 +13,12 @@ import {
   adminDeleteQuestion, adminUploadQuizImage, adminArt, adminSetArt, adminBrands, adminSaveBrand, adminDeleteBrand,
   adminClearWords, adminQuiz, adminDraw, adminShuffleQuestions, adminScans, withZoom, parseQuizImage,
   adminDeleteRoom, ccZone, ccStation, joinLink, CC_ZONES, randomPin, publicUrl, CC_ANON,
-  adminAsks, adminAsksExport, adminSetAsk, adminPinAsk, adminClearAsks, adminSetDrawPrompt, CC_ZONE_VIEWS, CC_QUIZ_SECONDS, CC_QUIZ_COUNT,
+  adminRoomCounts, adminAsks, adminAsksExport, adminSetAsk, adminPinAsk, adminClearAsks, adminSetDrawPrompt, CC_ZONE_VIEWS, CC_QUIZ_SECONDS, CC_QUIZ_COUNT,
 } from '@/lib/creative';
 import { Av, Board, Cloud, Pin, QuizPhoto, Ring, Shape, TILE_COLORS } from '../ui';
 import { HostWords, HostLab, HostSurvey, downloadWordsXlsx, downloadLabXlsx, downloadSurveyXlsx } from './islandsHost';
 import LiveScene from '@/app/components/scenes/LiveScene';
+import { CC_DISTRICTS } from '@/app/components/city/ccDistricts';
 import { CC_SCENE } from '@/app/components/scenes/sceneArt';
 
 const ms = (iso) => (iso ? Date.parse(iso) : 0);
@@ -116,6 +117,8 @@ function Host() {
   const [rooms, setRooms] = useState([]);
   const [code, setCode] = useState('');
   const [tab, setTab] = useState('gate');
+  // v81: tổng quan của một khu (bấm "Mở màn chiếu" ở khu nào thì mở tổng quan khu đó trước, chưa vào lớp nào)
+  const [overview, setOverview] = useState(null); // null | 'all' | mã khu
   const [st, setSt] = useState(null);
   const [players, setPlayers] = useState([]);
   const [questions, setQuestions] = useState([]);
@@ -224,7 +227,7 @@ function Host() {
           await adminCreateRoom(pin, title, z);
           try { if (z) localStorage.setItem(`cc_host_zone_${pin}`, z); } catch { /* ignore */ }
           if (!z || z === 'guess') { try { await adminShuffleQuestions(); await loadQuestions(); } catch { /* vẫn dùng thứ tự cũ */ } }
-          await loadRooms(); setCode(pin); setTab(z === 'survey' ? 'survey' : 'gate'); return; // v80: phiếu khảo sát mở thẳng trình soạn
+          await loadRooms(); setOverview(null); setCode(pin); setTab(z === 'survey' ? 'survey' : 'gate'); return; // v80: phiếu khảo sát mở thẳng trình soạn
         } catch (e) { if (e?.code !== '23505') throw e; }
       }
       throw new Error('Không tạo được mã PIN, thử lại nhé.');
@@ -238,8 +241,18 @@ function Host() {
       autoNew.current = true;
       try { window.history.replaceState(null, '', '/creative/host'); } catch { /* ignore */ }
       newClass(sp.get('zone'));
+    } else if (sp.get('overview')) {
+      autoNew.current = true;
+      const o = sp.get('overview');
+      setOverview(o === 'all' ? 'all' : (ccZone(o) || 'all'));
+      try { window.history.replaceState(null, '', '/creative/host'); } catch { /* ignore */ }
     }
   }, [newClass]);
+  const openRoom = (c) => {
+    const r = rooms.find((x) => x.code === c);
+    const z = ccZone(r?.zone);
+    setOverview(null); setCode(c); setTab(z === 'survey' ? 'survey' : 'gate');
+  };
 
   const joinUrl = typeof window !== 'undefined' && code ? joinLink(window.location.origin, code, zone) : '';
   const deleteRoom = async (c) => {
@@ -247,7 +260,8 @@ function Host() {
     try {
       await adminDeleteRoom(c);
       try { localStorage.removeItem(`cc_host_zone_${c}`); if (localStorage.getItem('cc_host_room') === c) localStorage.removeItem('cc_host_room'); } catch { /* ignore */ }
-      if (c === code) { setCode(''); setTab('gate'); }
+      // v81: xoá xong vẫn ở lại tab Phòng (hoặc trang tổng quan khu), không nhảy về Cổng
+      if (c === code) setCode('');
       await loadRooms();
     } catch (e) { setErr(ccError(e)); }
   };
@@ -283,6 +297,9 @@ function Host() {
             {rooms.map((r) => <option key={r.code} value={r.code}>{r.code} · {r.title}</option>)}
           </select>
           {newMenu}
+          <button type="button" className={`cc-btn sm ${overview ? '' : 'ghost'}`} onClick={() => setOverview(overview ? null : (zone || 'all'))} aria-pressed={!!overview}>
+            <span className="material-symbols-outlined" style={{ fontSize: 17 }}>dashboard</span>{overview ? 'Về lớp đang mở' : 'Tổng quan khu'}
+          </button>
           <button type="button" className="cc-btn ghost sm" onClick={() => document.documentElement.requestFullscreen?.().catch(() => {})}>Toàn màn hình</button>
           <Link className="cc-btn ghost sm" href="/?city=creative"><span className="material-symbols-outlined" style={{ fontSize: 17 }}>flight</span>Creative City</Link>
           <Link className="cc-btn ghost sm" href="/"><span className="material-symbols-outlined" style={{ fontSize: 17 }}>home</span>Knoworld City</Link>
@@ -290,7 +307,10 @@ function Host() {
       </header>
       <div className="cc-wide">
         {err && <p className="cc-err" style={{ marginTop: 10 }}>{err}</p>}
-        {!room ? (
+        {overview ? (
+          <ZoneOverview which={overview} rooms={rooms} creating={creating} current={code}
+            onPick={setOverview} onOpen={openRoom} onCreate={(z) => newClass(z)} onDelete={deleteRoom} />
+        ) : !room ? (
           <div style={{ display: 'grid', gap: 16, paddingTop: 24 }}>
             <div className="cc-glass cc-card" style={{ justifyItems: 'start' }}>
               <span className="cc-label">Bắt đầu buổi học</span>
@@ -1054,6 +1074,97 @@ function BrandRow({ b, onSave, onDelete }) {
 }
 
 /* ------------------------------------------------------------------ Phòng */
+/* ------------------------------------------------------------------ v81: Tổng quan khu */
+// Bấm "Mở màn chiếu" ở một khu trong Creative City -> trang này: giới thiệu khu, số liệu, danh sách lớp của khu,
+// nút tạo lớp mới cho đúng khu. Chọn một lớp mới vào điều khiển lớp đó.
+function RoomDl({ r }) {
+  return (<>
+    {['draw', 'wall', null].includes(ccZone(r.zone)) && <DlBtn label="Tranh" run={(p) => downloadArtZip(r.code, r.title, p)} />}
+    {[null, 'ask'].includes(ccZone(r.zone)) && <DlBtn label="Câu hỏi" run={() => downloadAsksXlsx(r.code, r.title)} />}
+    {[null, 'words'].includes(ccZone(r.zone)) && <DlBtn label="Chơi chữ" run={() => downloadWordsXlsx(r.code, r.title)} />}
+    {r.zone === 'lab' && <DlBtn label="Bài + điểm" run={() => downloadLabXlsx(r.code, r.title)} />}
+    {r.zone === 'survey' && <DlBtn label="Khảo sát" run={() => downloadSurveyXlsx(r.code, r.title, r.form)} />}
+  </>);
+}
+function ZoneOverview({ which, rooms, creating, current, onPick, onOpen, onCreate, onDelete }) {
+  const z = which === 'all' ? null : ccZone(which);
+  const st = z ? ccStation(z) : null;
+  const dist = z ? CC_DISTRICTS.find((d) => d.station === z) : CC_DISTRICTS.find((d) => d.id === 'hub');
+  const list = useMemo(() => rooms.filter((r) => (z ? ccZone(r.zone) === z : true)), [rooms, z]);
+  const [counts, setCounts] = useState({});
+  const [delCode, setDelCode] = useState('');
+  const key = list.map((r) => r.code).join(',');
+  useEffect(() => {
+    let live = true;
+    const codes = key ? key.split(',') : [];
+    adminRoomCounts(codes).then((c) => { if (live) setCounts(c); }).catch(() => {});
+    return () => { live = false; };
+  }, [key]);
+  const total = list.reduce((n, r) => n + (counts[r.code] || 0), 0);
+  const openN = list.filter((r) => r.is_open).length;
+  const color = st?.color || '#ffd27a';
+  const byZone = (id) => rooms.filter((r) => ccZone(r.zone) === id);
+  return (
+    <div style={{ display: 'grid', gap: 16, paddingTop: 24 }}>
+      <div className="cc-zonepick" role="tablist" aria-label="Chọn khu" style={{ gridTemplateColumns: 'repeat(auto-fill,minmax(120px,1fr))' }}>
+        <button type="button" role="tab" aria-selected={!z} onClick={() => onPick('all')} style={{ '--c': '#ffd27a', outline: !z ? '2px solid #ffd27a' : 'none' }}>
+          <span className="material-symbols-outlined">location_city</span><b>Toàn thành phố</b><small style={{ color: 'var(--soft)' }}>{rooms.length} lớp</small>
+        </button>
+        {CC_ZONES.map((id) => (
+          <button key={id} type="button" role="tab" aria-selected={z === id} onClick={() => onPick(id)} style={{ '--c': ccStation(id).color, outline: z === id ? `2px solid ${ccStation(id).color}` : 'none' }}>
+            <span className="material-symbols-outlined">{ccStation(id).icon}</span><b>{ccStation(id).name}</b><small style={{ color: 'var(--soft)' }}>{byZone(id).length} lớp</small>
+          </button>
+        ))}
+      </div>
+
+      <div className="cc-glass cc-card" style={{ justifyItems: 'start', borderColor: `color-mix(in srgb, ${color} 45%, transparent)` }}>
+        <span className="cc-zonetag" style={{ '--c': color, justifySelf: 'start' }}>
+          <span className="material-symbols-outlined" style={{ fontSize: 15 }}>{st?.icon || 'location_city'}</span>{z ? 'Tổng quan khu' : 'Tổng quan Creative City'}
+        </span>
+        <h2 style={{ fontSize: 30, margin: 0 }}>{st?.full || 'Toàn bộ Creative City'}</h2>
+        {dist?.desc && <p style={{ margin: 0, color: 'var(--soft)', maxWidth: 820 }}>{dist.desc}</p>}
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', width: '100%' }}>
+          <div className="cc-stat" style={{ minWidth: 150, gap: 14, padding: '10px 14px', border: '1px solid var(--line)', borderRadius: 12 }}><span>Số lớp</span><b>{list.length}</b></div>
+          <div className="cc-stat" style={{ minWidth: 150, gap: 14, padding: '10px 14px', border: '1px solid var(--line)', borderRadius: 12 }}><span>Đang mở</span><b>{openN}</b></div>
+          <div className="cc-stat" style={{ minWidth: 150, gap: 14, padding: '10px 14px', border: '1px solid var(--line)', borderRadius: 12 }}><span>Lượt vào lớp</span><b>{total}</b></div>
+        </div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button type="button" className="cc-btn gold" disabled={creating} onClick={() => onCreate(z)}>
+            <span className="material-symbols-outlined" style={{ fontSize: 18 }}>add</span>{creating ? 'Đang tạo…' : z ? `Tạo lớp ${st.name}` : 'Tạo lớp Cả thành phố'}
+          </button>
+        </div>
+        <span className="cc-hint">{z ? `Lớp mới có mã PIN và QR riêng, quét là vào thẳng ${st.full}.` : 'Lớp "Cả thành phố" đi qua tất cả các trạm. Muốn QR vào đúng một khu thì chọn khu ở trên.'}</span>
+      </div>
+
+      <div className="cc-glass cc-card">
+        <HH title={z ? `Các lớp của ${st.name}` : 'Tất cả các lớp'} sub="Chọn một lớp để mở màn chiếu điều khiển" />
+        {!list.length ? (
+          <p className="cc-hint" style={{ margin: 0 }}>Khu này chưa có lớp nào. Bấm “{z ? `Tạo lớp ${st.name}` : 'Tạo lớp'}” ở trên để bắt đầu.</p>
+        ) : (
+          <div style={{ overflowX: 'auto' }}>
+            <table className="cc-table">
+              <thead><tr><th>Mã</th><th>Buổi học</th>{!z && <th>Khu</th>}<th>Đã vào</th><th>Trạng thái</th><th>Tạo lúc</th><th style={{ textAlign: 'right' }}>Mở · Tải về · Xoá</th></tr></thead>
+              <tbody>{list.map((r) => (
+                <tr key={r.code} style={r.code === current ? { background: 'rgba(255,255,255,.05)' } : undefined}>
+                  <td><b>{r.code}</b></td><td>{r.title}</td>{!z && <td>{zoneName(ccZone(r.zone))}</td>}
+                  <td>{counts[r.code] || 0}</td><td>{r.is_open ? 'Đang mở' : 'Đã đóng'}</td><td>{fmtTime(r.created_at)}</td>
+                  <td style={{ whiteSpace: 'nowrap', textAlign: 'right' }}>
+                    <button type="button" className="cc-btn sm" onClick={() => onOpen(r.code)}><span className="material-symbols-outlined" style={{ fontSize: 16 }}>cast</span>Mở lớp</button>{' '}
+                    <RoomDl r={r} />{' '}
+                    {delCode === r.code
+                      ? <><button type="button" className="cc-btn danger sm" onClick={() => { setDelCode(''); onDelete(r.code); }}>Xoá hẳn</button>{' '}<button type="button" className="cc-btn ghost sm" onClick={() => setDelCode('')}>Huỷ</button></>
+                      : <button type="button" className="cc-btn ghost sm" onClick={() => setDelCode(r.code)} aria-label={`Xoá lớp ${r.code}`}><span className="material-symbols-outlined" style={{ fontSize: 16 }}>delete</span>Xoá</button>}
+                  </td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function RoomsPanel({ rooms, current, onCreated, patchRoom, onReset, onDelete }) {
   const [delCode, setDelCode] = useState('');
   // v73: mã phòng tự có sẵn (6 số ngẫu nhiên, không trùng lớp đang có); vẫn sửa được
