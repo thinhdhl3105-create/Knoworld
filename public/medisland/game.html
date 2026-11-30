@@ -46,6 +46,14 @@ button{font-family:inherit}
 /* ---------- stage ---------- */
 #stage{position:relative;flex:1;min-height:0;margin:0 16px 16px;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:#2f78ad}
 #cv{display:block;width:100%;height:100%;image-rendering:pixelated;touch-action:none}
+/* v82: hiển thị 3D isometric */
+body.iso #stage{background:linear-gradient(180deg,#cfe9f7,#eef6ea)}
+body.iso #cv{position:absolute;inset:0;z-index:1;image-rendering:auto}
+body.iso #mini,body.iso #quest,body.iso .hint,body.iso #banner,body.iso #dlg,body.iso #modal,body.iso #toast,body.iso #pad{z-index:3}
+.zoom3{position:absolute;right:12px;bottom:12px;z-index:3;display:none;flex-direction:column;gap:6px}
+body.iso .zoom3{display:flex}
+.zoom3 button{width:34px;height:34px;border-radius:10px;border:1px solid rgba(35,38,46,.12);background:rgba(255,255,255,.88);color:#23262e;font:700 18px/1 system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 14px rgba(20,24,40,.15)}
+body.touch .zoom3{bottom:auto;top:60px}
 .hint{position:absolute;left:12px;bottom:10px;font-size:12px;color:#fff;background:rgba(19,18,27,.65);padding:5px 10px;border-radius:8px;pointer-events:none}
 #quest{position:absolute;left:12px;top:10px;max-width:min(360px,calc(100% - 24px));background:rgba(19,18,27,.86);border:1px solid rgba(255,210,122,.45);border-radius:10px;padding:8px 12px 9px;font-size:13px;line-height:1.4;z-index:2;cursor:pointer}
 #quest .qh{font-family:'VT323',monospace;font-size:18px;color:var(--gold);letter-spacing:1px;line-height:1}
@@ -303,6 +311,7 @@ body.touch #dlg{bottom:160px}
 
 <div id="stage">
   <canvas id="cv"></canvas>
+  <div class="zoom3"><button type="button" id="z3in" aria-label="Phóng to">+</button><button type="button" id="z3out" aria-label="Thu nhỏ">−</button></div>
   <div id="quest" title="Bấm để thu gọn"><div class="qh">NHIỆM VỤ</div><div class="qt" id="qT">—</div><div class="qsub" id="qS"></div></div>
   <canvas id="mini" title="Bấm để đóng"></canvas>
   <div class="hint">Di chuyển: ← ↑ ↓ → / WASD · Shift: chạy · Space: nói chuyện / tương tác · M: bản đồ</div>
@@ -315,6 +324,9 @@ body.touch #dlg{bottom:160px}
     <div class="ab"><button class="a" id="tA">A</button><button class="b" id="tB">B</button></div>
   </div>
 </div>
+<script src="/iso3d/three.min.js?v=82"></script>
+<script src="/iso3d/engine.js?v=82"></script>
+<script src="/medisland/medis3d.js?v=82"></script>
 <script>
 /* =====================================================================
    MEDISLAND — MÔ HÌNH MÔ PHỎNG (không phụ thuộc giao diện)
@@ -1913,8 +1925,9 @@ function fmtK(k, v) { return k.fmt === 'people' ? nf(v) + ' người' : k.fmt ==
 const held = [];
 let shift = false, turnT = 0;
 const KEYMAP = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', w: 'up', s: 'down', a: 'left', d: 'right', W: 'up', S: 'down', A: 'left', D: 'right' };
-function press(d) { if (!held.includes(d)) { held.push(d); if (!player.moving && player.dir !== d && !ui.busy()) { player.dir = d; turnT = .08; } } }
-function release(d) { const i = held.indexOf(d); if (i >= 0) held.splice(i, 1); }
+const SCR3 = { up: 'left', right: 'up', down: 'right', left: 'down' }; // v82: phím theo hướng màn hình 3D
+function press(d) { if (M3) { d = SCR3[d]; route3 = null; } if (!held.includes(d)) { held.push(d); if (!player.moving && player.dir !== d && !ui.busy()) { player.dir = d; turnT = .08; } } }
+function release(d) { if (M3) d = SCR3[d]; const i = held.indexOf(d); if (i >= 0) held.splice(i, 1); }
 addEventListener('keydown', (e) => {
   ac();
   const tg = e.target && e.target.tagName;
@@ -3236,6 +3249,7 @@ function nightAlpha() {
 }
 function roundRect(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
 function draw() {
+  if (M3) { draw3d(); return; }
   if (INOFF) { drawOffice(); drawFade(); return; }
   const vw = cv.width / s, vh = cv.height / s, MW = W * T, MH = H * T;
   camX = player.x + 8 - vw / 2; camY = player.y + 8 - vh / 2;
@@ -3390,6 +3404,7 @@ function update(dt) {
   if (!player.moving && !ui.busy()) {
     const d = held[held.length - 1];
     if (d) { if (turnT > 0) turnT -= dt; else if (startMove(player, d, shift ? .11 : .19)) sendMove(); else if (player.dir !== d) player.dir = d; }
+    else if (route3) followRoute3(dt);
   }
   if (!INOFF) { for (const e of NPCS) wander(e, dt); updateCars(dt); }
   // social: tim bay lên từ người dân thuộc nhóm được nhắm
@@ -3406,6 +3421,149 @@ function update(dt) {
 }
 function loop(now) { const dt = Math.max(0, Math.min(.05, (now - lastT) / 1000)); lastT = now; update(dt); draw(); requestAnimationFrame(loop); }
 
+
+/* =====================================================================
+   v82: HIỂN THỊ 3D (public/iso3d/engine.js + medisland/medis3d.js) — logic game giữ nguyên
+   ===================================================================== */
+let M3 = null, route3 = null, first3 = true, wasOff3 = false, lastD3 = performance.now(), tap3 = null;
+function init3d() {
+  try {
+    if (!window.THREE || !window.createMedis3D) return;
+    M3 = createMedis3D(THREE, $('stage'), { T, W, H, MAP, BLD, hash, ROWS_H, COLS_V, HOUSE_COLS, OW: OW_, OH: OH_, OFF,
+      K: { G, FL, TR, SAND, STONE, WATER, PLANK, ROAD, SOLID, PLAZA, HEDGE, PALM }, OK: { OF, OWL, OGL, OCP, OX, OSD } });
+    if (!M3) return;
+    document.body.classList.add('iso');
+    document.querySelector('.hint').textContent = 'Di chuyển: ← ↑ ↓ → / WASD hoặc nhấp để đi tới · Shift: chạy · Space: nói chuyện / tương tác · M: bản đồ · Cuộn: zoom';
+    $('z3in').onclick = () => { (INOFF ? M3.office : M3.world).zoomBy(1.2); };
+    $('z3out').onclick = () => { (INOFF ? M3.office : M3.world).zoomBy(1 / 1.2); };
+    $('stage').addEventListener('wheel', (e) => { e.preventDefault(); (INOFF ? M3.office : M3.world).zoomBy(e.deltaY > 0 ? 0.9 : 1.1); }, { passive: false });
+    let dn = null;
+    cv.addEventListener('pointerdown', (e) => { dn = { x: e.clientX, y: e.clientY }; });
+    cv.addEventListener('pointerup', (e) => { if (!dn) return; const mv = Math.hypot(e.clientX - dn.x, e.clientY - dn.y); dn = null; if (mv > 10 || ui.busy()) return; ac(); tapTo3(e.clientX, e.clientY); });
+    fetch('https://api.open-meteo.com/v1/forecast?latitude=10.8231&longitude=106.6297&current=precipitation,weather_code&timezone=Asia%2FBangkok')
+      .then((r) => r.json()).then((j) => { const c = j && j.current; if (!c) return; const code = +c.weather_code, mm = +c.precipitation || 0; const rain = code >= 95 ? 1 : (code >= 61 && code <= 82) ? 0.75 : (code >= 51 && code <= 57) ? 0.4 : mm >= 0.2 ? 0.5 : 0; M3.world.setRain(rain); }).catch(() => {});
+  } catch (err) { console.warn('Medisland 3D off:', err); M3 = null; document.body.classList.remove('iso'); }
+}
+function pal3(kind) {
+  const o = PAL[kind] || PAL.player;
+  return { skin: o.skin, hair: o.hair, shirt: o.shirt, shirt2: o.shirt2 || o.shirt, pants: o.pants, shoe: o.shoe, style: o.long ? 'long' : (kind.charCodeAt(kind.length - 1) % 3 === 0 ? 'side' : 'short'), cap: o.cap, glasses: o.glasses, tie: o.tie, phone: o.phone, bag: o.bag, hat: o.hat };
+}
+const MOOD_IC = { heart: '❤️', q: '❓', anger: '💢', think: '💭', meh: '😐' };
+function draw3d() {
+  const now = performance.now(), dt = Math.min(.05, Math.max(.001, (now - lastD3) / 1000)); lastD3 = now;
+  if (INOFF !== wasOff3) { M3.setOffice(INOFF); wasOff3 = INOFF; first3 = true; route3 = null; }
+  const iso = INOFF ? M3.office : M3.world, Wd = INOFF ? OW_ : W, Hd = INOFF ? OH_ : H;
+  const pl = onAirPlan(); let hr; if (pl) hr = gameClock().hour; else { const t = new Date(vnow() + VN); hr = t.getUTCHours() + t.getUTCMinutes() / 60; }
+  M3.world.setHour(hr); M3.office.setHour(Math.min(17, Math.max(8, hr)));
+  const wp = (e) => ({ x: e.x / T + .5 - Wd / 2, z: e.y / T + .5 - Hd / 2 });
+  const pp = wp(player);
+  iso.follow(pp.x, pp.z, dt, first3); first3 = false;
+  const list = [player, ...NPC_NOW].map((e) => { const w = wp(e); return { id: e.id || e.kind, key: e.kind, make: () => iso.person(pal3(e.kind)), x: w.x, z: w.z, y: 0.01, dir: e.dir, moving: e.moving, speed: e.moving ? .2 / Math.max(.08, e.dur || .2) : 1 }; });
+  iso.sync(list, dt);
+  if (!INOFF) {
+    let brand = null; try { brand = B(); } catch (e) { /* chưa có phiên */ }
+    M3.update(dt, time, {
+      boardImg: (i) => { const b = MAP.boards[i]; const on = pl && pl.spend.ooh > 0 && (pl.districts || []).includes(b.dist); try { return on ? brandAd(pl.msg, pl.style) : otherAd(i + Math.floor(time / 9)); } catch (e) { return otherAd(i); } },
+      ledImg: () => { const on = pl && pl.spend.ooh > 0 && (pl.districts || []).includes('downtown'); try { return on ? brandAd(pl.msg, pl.style, 76, 26) : otherAd(3 + Math.floor(time / 6)); } catch (e) { return otherAd(3); } },
+      brand: () => brand, booth: boothRect, tvOn: !!(pl && pl.spend.tv > 0), cars,
+    });
+  }
+  iso.render(dt);
+  // ---------- lớp chữ 2D ----------
+  const K = window.KwIso, sz = iso.size(), k = cv.width / Math.max(1, sz.w);
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height); ctx.setTransform(k, 0, 0, k, 0, 0); ctx.imageSmoothingEnabled = true;
+  const off = (p) => p.x < -60 || p.y < -40 || p.x > sz.w + 60 || p.y > sz.h + 40;
+  const PT = (tx, ty, h) => iso.projectTile(tx, ty, h);
+  if (tap3) { tap3.t += dt; const c = PT(tap3.x + .5, tap3.y + .5, .05), a = Math.max(0, 1 - tap3.t * 1.4); ctx.save(); ctx.globalAlpha = a; ctx.strokeStyle = '#6b5cf0'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(c.x, c.y, 16 + tap3.t * 8, 8 + tap3.t * 4, 0, 0, 7); ctx.stroke(); ctx.restore(); if (a <= 0) tap3 = null; }
+  const COLS = { gold: ['#fff7e0', '#7a5200', '#e0a32e'], pink: ['#ffeef4', '#9d174d', '#ff8fb1'], cyan: ['#ecfbff', '#0e5a6e', '#22b8d8'] };
+  if (!INOFF) {
+    const L = [['Agency Hub · Văn phòng các nhóm', MAP.blds.agency, 4.9, 'gold'], ['Tháp Thương Hiệu · Brief', MAP.blds.brandhq, 6.4, 'pink'], ['Đài Dữ Liệu · Báo cáo', MAP.blds.datalab, 4.1, 'cyan'], ['Bến phà · về Knoworld City', MAP.blds.ferry, 3.2, 'gold']];
+    for (const [t, b, h, c] of L) { if (!b) continue; const p = PT(b.x + b.w / 2, b.y + b.h / 2, h); if (!off(p)) K.pill(ctx, t, p.x, p.y, { size: 11.5, bg: COLS[c][0], fg: COLS[c][1], dot: COLS[c][2] }); }
+  } else for (const l of OFF.labels) { const p = PT(l.x / T, l.y / T + 1, 1.8); K.pill(ctx, l.t, p.x, p.y, { size: 11.5, dot: l.col === 'gold' ? '#e0a32e' : '#22b8d8' }); }
+  // tên bạn cùng nhóm
+  for (const e of NPC_NOW) if (e.peer || e.mate !== undefined) { const w = wp(e), p = iso.project(w.x, 1.45, w.z); if (!off(p)) K.pill(ctx, e.name || 'Bạn cùng nhóm', p.x, p.y, { size: 10.5, dot: '#22c55e', bg: 'rgba(240,255,246,.95)', fg: '#14532d' }); }
+  { const p = iso.project(pp.x, 1.45, pp.z); K.pill(ctx, 'Bạn', p.x, p.y, { size: 10.5, bg: '#6b5cf0', fg: '#ffffff' }); }
+  if (!INOFF) {
+    // cư dân phản ứng: biểu tượng + lời nói của 3 người gần nhất
+    const near = [];
+    for (const e of NPC_NOW) {
+      if (!segOf(e)) continue; const w = wp(e);
+      if (e.mood) { const ph = (time + hash(e.idx, 1, 1) * 6) % 6; if (ph < 3.6) { const ic = e.annoyed ? 'anger' : e.mood === 'buyer' ? (e.feel === 'sad' ? 'meh' : 'heart') : e.mood === 'consider' ? 'think' : e.mood === 'unaware' ? 'q' : (e.feel === 'sad' ? 'meh' : null); if (ic) { const p = iso.project(w.x, 1.5 + Math.sin(time * 5 + e.idx) * .05, w.z); if (!off(p)) K.pill(ctx, MOOD_IC[ic] + (e.mood === 'buyer' ? ' 🛍️' : ''), p.x, p.y, { size: 12 }); } } }
+      const d = Math.hypot(e.tx - player.tx, e.ty - player.ty); if (d < 8) near.push([d, e]);
+    }
+    near.sort((a, b) => a[0] - b[0]); let shown = 0;
+    for (const [, e] of near) { if (shown >= 3) break; const ph = (time + hash(e.idx, 2, 2) * 8) % 8; if (ph > 3.5) continue; shown++; const t = moodLine(e); if (!t) continue; const w = wp(e), p = iso.project(w.x, 1.95, w.z); K.bubble(ctx, t, p.x, p.y); }
+    for (const p0 of parts) { const p = PT(p0.x / T, p0.y / T + 1, 1.6 + p0.t * 1.2); K.floatText(ctx, '❤', p.x, p.y, { alpha: Math.max(0, 1 - p0.t / 1.6), col: p0.c, size: 15 }); }
+    for (const e of NPC_NOW) { const key = (e.id === 'brandmgr' && QTARGET === 'brandhq') || (e.id === 'planner' && QTARGET === 'agency') || (e.id === 'analyst' && QTARGET === 'datalab'); if (!key) continue; const w = wp(e), p = iso.project(w.x, 2.0, w.z); K.hint(ctx, p.x, p.y, time); }
+    // la bàn nhiệm vụ
+    const tp = !ui.busy() && targetPos();
+    if (tp) {
+      const q = PT(tp.x / T, tp.y / T, 1.6), m = 44, on = q.x > m && q.x < sz.w - m && q.y > m && q.y < sz.h - m;
+      ctx.fillStyle = '#ffd27a'; ctx.strokeStyle = '#241a26'; ctx.lineWidth = 2;
+      if (on) { const by = q.y - 10 - Math.sin(time * 6) * 5; ctx.beginPath(); ctx.moveTo(q.x, by + 12); ctx.lineTo(q.x - 10, by - 4); ctx.lineTo(q.x + 10, by - 4); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+      else {
+        const cx = sz.w / 2, cy = sz.h / 2, ang = Math.atan2(q.y - cy, q.x - cx), rx = sz.w / 2 - m, ry = sz.h / 2 - m, kk = Math.min(rx / Math.abs(Math.cos(ang) || 1e-6), ry / Math.abs(Math.sin(ang) || 1e-6));
+        const ax = cx + Math.cos(ang) * kk, ay = cy + Math.sin(ang) * kk, pul = 1 + Math.sin(time * 6) * .12;
+        ctx.save(); ctx.translate(ax, ay); ctx.rotate(ang); ctx.scale(pul, pul); ctx.beginPath(); ctx.moveTo(16, 0); ctx.lineTo(-9, -12); ctx.lineTo(-4, 0); ctx.lineTo(-9, 12); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+        const dist = Math.round(Math.hypot(tp.x / T - player.tx, tp.y / T - player.ty));
+        K.pill(ctx, dist + ' bước', ax - Math.cos(ang) * 34, ay - Math.sin(ang) * 34, { size: 11, bg: 'rgba(35,38,46,.88)', fg: '#ffe9b8' });
+      }
+    }
+  } else {
+    if (QTARGET === 'agency' && !ui.busy()) { const p = PT(4, 6, 1.4); K.hint(ctx, p.x, p.y, time); }
+    if (QTARGET === 'datalab' && !ui.busy()) { const p = PT(12, 3.6, 2.2); K.hint(ctx, p.x, p.y, time); }
+  }
+  if (!ui.busy() && !player.moving) { const [fx, fy] = facing(), t = targetAt(fx, fy); if (t) { const p = iso.project(pp.x, 1.95, pp.z); K.hint(ctx, p.x, p.y, time); } }
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  drawMini(); drawFade();
+}
+// chạm / nhấp để đi tới (tự tìm đường); bấm vào người hoặc công trình là đi tới rồi tương tác
+function tapTo3(cx, cy) {
+  const iso = INOFF ? M3.office : M3.world, Wd = INOFF ? OW_ : W, Hd = INOFF ? OH_ : H;
+  const p = iso.pick(cx, cy, true); if (!p) return;
+  const gx = Math.floor(p.tx), gy = Math.floor(p.ty); if (gx < 0 || gy < 0 || gx >= Wd || gy >= Hd) return;
+  tap3 = { x: gx, y: gy, t: 0 };
+  const who = NPC_NOW.find((e) => !e.peer && e.tx === gx && e.ty === gy);
+  const cells = [];
+  let goals = [];
+  if (!who && !solidAt(gx, gy)) goals = [[gx, gy, null]];
+  else {
+    const id = !who && (INOFF ? OFF.obj[gy][gx] : MAP.obj[gy][gx]);
+    if (id && id !== 'lamp') { for (let y = 0; y < Hd; y++) for (let x = 0; x < Wd; x++) if ((INOFF ? OFF.obj[y][x] : MAP.obj[y][x]) === id) cells.push([x, y]); }
+    else cells.push([gx, gy]);
+    for (const [x0, y0] of cells) for (const [dx, dy] of [[0, 1], [1, 0], [-1, 0], [0, -1]]) { const x = x0 + dx, y = y0 + dy; if (x >= 0 && y >= 0 && x < Wd && y < Hd && !solidAt(x, y)) goals.push([x, y, [x0, y0]]); }
+    if (id === 'agency') goals = [[47, 24, [47, 23]]].concat(goals);
+  }
+  const keyOf = (x, y) => y * Wd + x, prev = new Int32Array(Wd * Hd).fill(-1), start = keyOf(player.tx, player.ty), gmap = new Map();
+  goals.forEach((g) => { if (!gmap.has(keyOf(g[0], g[1]))) gmap.set(keyOf(g[0], g[1]), g); });
+  const qq = [start]; prev[start] = start; let hit = null;
+  for (let qi = 0; qi < qq.length && qi < 6000; qi++) {
+    const cur = qq[qi]; if (gmap.has(cur)) { hit = cur; break; }
+    const x = cur % Wd, y = (cur - x) / Wd;
+    for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) { const nx = x + dx, ny = y + dy, kk = keyOf(nx, ny); if (nx < 0 || ny < 0 || nx >= Wd || ny >= Hd || prev[kk] !== -1 || solidAt(nx, ny)) continue; prev[kk] = cur; qq.push(kk); }
+  }
+  if (hit == null) return;
+  const path = []; for (let kk = hit; kk !== start; kk = prev[kk]) path.push([kk % Wd, Math.floor(kk / Wd)]); path.reverse();
+  const g = gmap.get(hit);
+  route3 = { path, face: g[2], act: !!g[2], agency: !INOFF && g[2] && MAP.obj[g[2][1]] && MAP.obj[g[2][1]][g[2][0]] === 'agency', block: 0 };
+}
+function followRoute3(dt) {
+  const r = route3;
+  if (r.path.length) {
+    const [nx, ny] = r.path[0], d = nx > player.tx ? 'right' : nx < player.tx ? 'left' : ny > player.ty ? 'down' : 'up';
+    if (startMove(player, d, shift ? .11 : .17)) { r.path.shift(); r.block = 0; sendMove(); }
+    else { player.dir = d; r.block += dt; if (r.block > .8) route3 = null; }
+    return;
+  }
+  route3 = null;
+  if (r.face) {
+    const dx = r.face[0] - player.tx, dy = r.face[1] - player.ty;
+    player.dir = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+    if (r.agency && player.ty === 24 && player.tx >= 46 && player.tx <= 48) { enterOffice(); return; }
+    if (r.act) setTimeout(() => interact(), 60);
+  }
+}
+
 /* ---------- start ---------- */
 buildMap();
 spawnCars();
@@ -3416,6 +3574,7 @@ resize();
 const fontReady = Promise.race([document.fonts ? document.fonts.load('16px VT323') : Promise.resolve(), new Promise((r) => setTimeout(r, 1500))]);
 fontReady.then(() => {
   buildStatic(); buildOfficeStatic();
+  init3d();
   requestAnimationFrame(loop);
   let tries = 0;
   const boot = () => { if (!API() && tries++ < 40) return setTimeout(boot, 150); if (SESSION) applySession(); else openLogin(true); };

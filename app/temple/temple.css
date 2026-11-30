@@ -166,3 +166,12 @@
 .kwtp .tp-on i{width:8px;height:8px;border-radius:50%;background:#6ee7a0;box-shadow:0 0 0 3px rgba(110,231,160,.2);animation:tpPulse 2s ease-in-out infinite}
 .kwtp .tp-on b{color:#6ee7a0}
 @keyframes tpPulse{50%{box-shadow:0 0 0 6px rgba(110,231,160,0)}}
+
+/* v82: hiển thị 3D isometric */
+.kwtp.iso .tp-stage{background:linear-gradient(180deg,#cfe9f7,#eef6ea);border-color:rgba(255,255,255,.18)}
+.kwtp.iso canvas[data-id="cv"]{position:absolute;inset:0;image-rendering:auto;z-index:1}
+.kwtp.iso .tp-hint{background:rgba(255,255,255,.82);color:#23262e;z-index:2;font-weight:500}
+.kwtp .tp-zoom{position:absolute;right:12px;top:10px;z-index:4;display:flex;gap:6px}
+.kwtp .tp-zoom button{width:34px;height:34px;border-radius:10px;border:1px solid rgba(35,38,46,.12);background:rgba(255,255,255,.88);color:#23262e;font:700 18px/1 system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 14px rgba(20,24,40,.15)}
+.kwtp .tp-zoom button:focus-visible{outline:2px solid var(--tp-gold);outline-offset:2px}
+@media (max-width:640px){.kwtp.iso .tp-hint{display:none}}
