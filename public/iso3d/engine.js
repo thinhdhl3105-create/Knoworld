@@ -23,12 +23,13 @@
     var renderer;
     try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' }); } catch (e) { return null; }
     renderer.setClearColor(0x000000, 0);
-    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, small ? 1.75 : 2));
+    // v83: màn hình thường (DPR 1) vẽ dư 1.5× rồi thu nhỏ -> cạnh khối nét, không răng cưa
+    renderer.setPixelRatio(small ? Math.min(devicePixelRatio || 1, 2) : Math.min(2, Math.max(1.5, devicePixelRatio || 1)));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     var gl = renderer.domElement;
     gl.className = 'kw-iso-gl';
-    gl.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none';
+    gl.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none;filter:saturate(1.06) contrast(1.06)';
     host.insertBefore(gl, host.firstChild);
 
     var scene = new THREE.Scene();
@@ -48,18 +49,28 @@
     if (ro) ro.observe(host); else addEventListener('resize', resize);
 
     /* ---------------- lights ---------------- */
-    var hemi = new THREE.HemisphereLight('#eef6ff', '#8f8a7c', 0.55); scene.add(hemi);
-    var sun = new THREE.DirectionalLight('#fff3dd', 0.78);
+    var hemi = new THREE.HemisphereLight('#e4f1ff', '#7d6f62', 0.4); scene.add(hemi);
+    // v83: nắng chính mạnh hơn + đèn hắt lạnh phía đối diện -> 3 mặt khối sáng/tối rõ, nhìn "ra hình" hơn
+    var fill = new THREE.DirectionalLight('#b9cdf5', 0.22); scene.add(fill, fill.target);
+    var sun = new THREE.DirectionalLight('#fff0d6', 0.76);
     sun.castShadow = true;
     sun.shadow.mapSize.set(small ? 1024 : 2048, small ? 1024 : 2048);
     Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: 1, far: 120 });
-    sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.02;
+    sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.02; sun.shadow.radius = 2;
     scene.add(sun, sun.target);
 
     /* ---------------- materials / geometry cache ---------------- */
     var mats = {}, geos = {}, owned = [];
-    function mat(c) { return mats[c] || (mats[c] = new THREE.MeshStandardMaterial({ color: c, roughness: 0.86, metalness: 0 })); }
-    function matF(c) { var k = 'F' + c; return mats[k] || (mats[k] = new THREE.MeshStandardMaterial({ color: c, roughness: 0.8, metalness: 0, flatShading: true })); }
+    // v83: màu "đậm đà" hơn — tăng độ bão hoà, hạ nhẹ độ sáng của các màu pastel để khối không bị bạc màu
+    var hsl = {}, vc = new THREE.Color();
+    function vivid(c) {
+      vc.set(c); vc.getHSL(hsl);
+      if (hsl.s < 0.04) return vc.setHSL(hsl.h, hsl.s, hsl.l > 0.9 ? hsl.l * 0.985 : hsl.l);
+      var s = Math.min(0.92, hsl.s * 1.12 + 0.03), l = hsl.l > 0.7 ? 0.7 + (hsl.l - 0.7) * 0.75 : hsl.l * 0.97;
+      return vc.setHSL(hsl.h, s, l);
+    }
+    function mat(c) { return mats[c] || (mats[c] = new THREE.MeshStandardMaterial({ color: vivid(c).clone(), roughness: 0.68, metalness: 0.02 })); }
+    function matF(c) { var k = 'F' + c; return mats[k] || (mats[k] = new THREE.MeshStandardMaterial({ color: vivid(c).clone(), roughness: 0.66, metalness: 0.02, flatShading: true })); }
     function matT(c, op) { var k = 'T' + c + op; return mats[k] || (mats[k] = new THREE.MeshStandardMaterial({ color: c, roughness: 0.3, metalness: 0, transparent: true, opacity: op, depthWrite: false })); }
     function rgeo(w, h, d, r) {
       r = Math.max(0, Math.min(r, w / 2 - 0.004, h / 2 - 0.004, d / 2 - 0.004));
@@ -166,13 +177,13 @@
         dummy.rotation.set(it.rx || 0, it.ry || 0, it.rz || 0);
         dummy.scale.set(it.sx == null ? (it.s || 1) : it.sx, it.sy == null ? (it.s || 1) : it.sy, it.sz == null ? (it.s || 1) : it.sz);
         dummy.updateMatrix(); im.setMatrixAt(i, dummy.matrix);
-        if (it.c) im.setColorAt(i, tmpC.set(it.c));
+        if (it.c) im.setColorAt(i, tmpC.copy(vivid(it.c)));
       }
       im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
       im.castShadow = op.cast !== false; im.receiveShadow = true; im.frustumCulled = false;
       (op.p || scene).add(im); return im;
     }
-    var WHITE = function (rough) { return new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: rough || 0.88, metalness: 0 }); };
+    var WHITE = function (rough) { return new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: Math.min(0.85, (rough || 0.88) - 0.12), metalness: 0 }); };
     var UNIT = new THREE.BoxGeometry(1, 1, 1);
     // Mặt đất theo ô: fn(tx,ty) -> { top, c, depth? } | null. Gộp hết thành 1 InstancedMesh.
     function groundTiles(fn) {
@@ -248,9 +259,9 @@
     function islandBase(op) {
       op = op || {};
       var w = TW + (op.pad || 0) * 2, d = TH + (op.pad || 0) * 2;
-      box(0, -2.2, 0, w + 0.5, 1.6, d + 0.5, op.dirt || '#d9b98d', { r: 0.35, cast: false });
-      box(0, -0.62, 0, w + 0.2, 0.3, d + 0.2, op.edge || '#c9a77c', { r: 0.12, cast: false });
-      var wm = new THREE.MeshStandardMaterial({ color: op.water || '#8fd2e6', roughness: 0.35, metalness: 0 });
+      box(0, -2.2, 0, w + 0.5, 1.6, d + 0.5, op.dirt || '#c08a5a', { r: 0.35, cast: false });
+      box(0, -0.62, 0, w + 0.2, 0.3, d + 0.2, op.edge || '#a8764c', { r: 0.12, cast: false });
+      var wm = new THREE.MeshStandardMaterial({ color: op.water || '#3fb6e0', roughness: 0.5, metalness: 0 });
       water = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), wm); water.rotation.x = -Math.PI / 2; water.position.y = -1.0; water.receiveShadow = true; scene.add(water);
     }
 
@@ -379,9 +390,9 @@
     /* ---------------- ánh sáng theo giờ + mưa ---------------- */
     var mood = { night: -1, rain: 0 };
     var C = function (c) { return new THREE.Color(c); };
-    var DAY = { hs: C('#eef6ff'), hg: C('#8f8a7c'), hi: 0.55, sc: C('#fff3dd'), si: 0.78, bg: ['#cfe9f7', '#eef6ea'], water: C('#8fd2e6') };
-    var DUSK = { hs: C('#ffd8b8'), hg: C('#7a6a70'), hi: 0.5, sc: C('#ffb27a'), si: 0.62, bg: ['#f6c49a', '#f3e0c8'], water: C('#7fb6d0') };
-    var NIGHT = { hs: C('#6a7bb8'), hg: C('#34304a'), hi: 0.55, sc: C('#a9b8ff'), si: 0.26, bg: ['#1c2346', '#2e3157'], water: C('#2c4a6e') };
+    var DAY = { hs: C('#e4f1ff'), hg: C('#7d6f62'), hi: 0.4, sc: C('#fff0d6'), si: 0.76, bg: ['#7cc8f2', '#d9f1ff'], water: C('#3fb6e0') };
+    var DUSK = { hs: C('#ffcfae'), hg: C('#6e5266'), hi: 0.4, sc: C('#ff9f5e'), si: 0.78, bg: ['#f08a6a', '#ffd3a0'], water: C('#4f8fc0') };
+    var NIGHT = { hs: C('#7a6fd0'), hg: C('#2a2246'), hi: 0.5, sc: C('#9fb0ff'), si: 0.3, bg: ['#120f2e', '#2d2358'], water: C('#1d2c58') };
     function vnHour() { var d = new Date(Date.now() + 7 * 3600e3); return d.getUTCHours() + d.getUTCMinutes() / 60; }
     function nightLevel(h) { if (h >= 6.5 && h < 16.5) return 0; if (h >= 16.5 && h < 18) return 0.35 * (h - 16.5) / 1.5; if (h >= 18 && h < 19) return 0.35 + 0.65 * (h - 18); if (h >= 5.5 && h < 6.5) return 1 - (h - 5.5); return 1; }
     var bgCss = '';
@@ -392,10 +403,10 @@
       var a = DAY, tmp = {};
       ['hs', 'hg', 'sc', 'water'].forEach(function (k) { tmp[k] = a[k].clone().lerp(DUSK[k], dusk * (1 - n)).lerp(NIGHT[k], n); });
       var r = mood.rain;
-      hemi.color.copy(tmp.hs); hemi.groundColor.copy(tmp.hg); hemi.intensity = ease(ease(DAY.hi, NIGHT.hi, n), 0.5, r * 0.4);
+      hemi.color.copy(tmp.hs); hemi.groundColor.copy(tmp.hg); hemi.intensity = ease(ease(DAY.hi, NIGHT.hi, n), 0.5, r * 0.4); fill.intensity = ease(0.22, 0.12, n);
       sun.color.copy(tmp.sc); sun.intensity = ease(DAY.si, NIGHT.si, n) * (1 - r * 0.55);
       if (water) water.material.color.copy(tmp.water).lerp(C('#6f8f9e'), r * 0.4);
-      glows.forEach(function (g) { g.material.opacity = Math.max(0, n * 1.1 - 0.1) * (g.userData.pool ? 0.75 : 1); });
+      glows.forEach(function (g) { g.material.opacity = Math.min(1, Math.max(0, n * 1.25 - 0.1)) * (g.userData.pool ? 0.85 : 1); });
       neon.forEach(function (x) { x.m.color.copy(x.day).lerp(x.night, n); });
       var top = n > 0.5 ? NIGHT.bg[0] : dusk > 0.3 ? DUSK.bg[0] : DAY.bg[0], bot = n > 0.5 ? NIGHT.bg[1] : dusk > 0.3 ? DUSK.bg[1] : DAY.bg[1];
       if (r > 0.3 && n < 0.5) { top = '#b6c3cf'; bot = '#dfe5e8'; }
@@ -462,7 +473,8 @@
       stepRain(dt);
       if (water) { wt += dt; water.position.y = -1.0 + Math.sin(wt * 0.8) * 0.03; }
       camera.position.copy(camT).addScaledVector(CAM, 150); camera.lookAt(camT);
-      sun.position.set(camT.x + 16, 30, camT.z + 7); sun.target.position.copy(camT);
+      sun.position.set(camT.x + 16, 21, camT.z + 6); sun.target.position.copy(camT);
+      fill.position.set(camT.x - 4, 9, camT.z + 20); fill.target.position.copy(camT);
       var ext = Math.min(30, viewH * 0.95 + 4); var sc = sun.shadow.camera;
       if (Math.abs(sc.right - ext) > 0.5) { sc.left = -ext; sc.right = ext; sc.top = ext; sc.bottom = -ext; sc.updateProjectionMatrix(); }
       renderer.render(scene, camera);
@@ -480,11 +492,12 @@
     resize(); applyMood(true);
     return {
       THREE: THREE, scene: scene, camera: camera, renderer: renderer, root: root, dyn: dyn, small: small, W: TW, H: TH,
-      mat: mat, matF: matF, matT: matT, rgeo: rgeo, cgeo: cgeo, SPH: SPH, box: box, cyl: cyl, ball: ball, hipRoof: hipRoof, gable: gable,
+      mat: mat, matF: matF, matT: matT, vivid: function (c) { return vivid(c).clone(); }, rgeo: rgeo, cgeo: cgeo, SPH: SPH, box: box, cyl: cyl, ball: ball, hipRoof: hipRoof, gable: gable,
       canvasTex: canvasTex, plaque: plaque, picture: picture, inst: inst, groundTiles: groundTiles, forest: forest, islandBase: islandBase,
       glow: glow, pool: pool, lit: lit, person: person, pose: pose, cat: cat, duck: duck, sync: sync, at: at,
       project: project, projectTile: projectTile, pick: pick, follow: follow, render: render, resize: resize, freeze: freeze,
-      setRain: setRain, applyMood: function () { applyMood(true); }, isNight: function () { return mood.night > 0.5; },
+      setRain: setRain, useWater: function (m) { water = m; moodDirty = true; }, // v83: nước riêng của cảnh cũng đổi màu theo giờ
+       applyMood: function () { applyMood(true); }, isNight: function () { return mood.night > 0.5; },
       zoomBy: function (f) { setZoom(zoom * f); },
       setHour: function (h) { if (h == null ? o.hour != null : Math.abs((o.hour == null ? -9 : o.hour) - h) > 0.05) { o.hour = h; moodDirty = true; } },
       setVisible: function (v) { gl.style.display = v ? 'block' : 'none'; }, getZoom: function () { return zoom; }, size: function () { return { w: cw, h: ch }; },
