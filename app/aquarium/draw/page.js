@@ -5,7 +5,7 @@
 // v85: màn Bình chọn — thả tim cho những con đẹp nhất (mỗi bạn 3 tim/bể, bấm lại để rút).
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import Studio from '../Studio';
+import Studio, { studioGoLandscape, studioLeaveLandscape } from '../Studio';
 import { AQ_W, AQ_H, AQ_MOVES, AQ_SPECIES, AQ_SPECIES_ORDER, drawGuide, makeSprite, speciesLabel } from '@/lib/aquariumArt';
 import { aqError, aqRoom, aqRelease, aqChannel, aqNormRoom, aqPublicUrl, aqList, aqHeart, aqMyHearts, AQ_HEARTS } from '@/lib/aquarium';
 
@@ -63,9 +63,9 @@ export default function AquariumDraw() {
   }, [room]);
   useEffect(() => { if (cur && !mine.some((m) => m.id === cur.id)) { setCur(mine[mine.length - 1] || null); if (!mine.length) setScreen('pick'); } }, [mine, cur]);
 
-  const startDraw = (sp) => { setSpecies(sp); studioRef.current?.reset(sp); setErr(''); setScreen('details'); setStudio(true); };
+  const startDraw = (sp) => { studioGoLandscape(); setSpecies(sp); studioRef.current?.reset(sp); setErr(''); setScreen('details'); setStudio(true); };
   const closeStudio = useCallback(() => {
-    setStudio(false);
+    setStudio(false); studioLeaveLandscape();
     const pv = preview.current?.getContext('2d'); const s = studioRef.current;
     if (pv && s) { pv.clearRect(0, 0, AQ_W, AQ_H); pv.drawImage(s.guide, 0, 0); pv.drawImage(s.art, 0, 0); }
   }, []);
@@ -155,7 +155,7 @@ export default function AquariumDraw() {
             <span className="aq-cls">{species === 'free' ? 'Vẽ tự do' : AQ_SPECIES[species].label}</span>
           </div>
           <div className="aq-pad"><canvas ref={preview} width={AQ_W} height={AQ_H} /></div>
-          <button type="button" className="aq-light" onClick={() => setStudio(true)}>Mở lại khung vẽ</button>
+          <button type="button" className="aq-light" onClick={() => { studioGoLandscape(); setStudio(true); }}>Mở lại khung vẽ</button>
           {species === 'free' && (
             <div className="aq-field"><span>Con vật của bạn di chuyển thế nào?</span>
               <div className="aq-moves">{Object.entries(AQ_MOVES).map(([k, v]) => <button key={k} type="button" aria-pressed={move === k} onClick={() => setMove(k)}>{v}</button>)}</div>
@@ -211,7 +211,7 @@ export default function AquariumDraw() {
           </div>
         )}
       </div>
-      <Studio ref={studioRef} open={studio} species={species} onDone={closeStudio} onBack={() => { setStudio(false); setScreen('pick'); }} />
+      <Studio ref={studioRef} open={studio} species={species} onDone={closeStudio} onBack={() => { setStudio(false); studioLeaveLandscape(); setScreen('pick'); }} />
     </div>
   );
 }

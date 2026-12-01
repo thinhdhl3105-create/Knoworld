@@ -4,7 +4,8 @@
 //   /aquarium          -> trang đảo: bể trưng bày, nhập mã lớp, (admin) quản lý bể các lớp
 //   /aquarium?r=MÃ     -> bể của lớp (màn chiếu). Ai cũng xem và thả tim được; admin có thêm nút điều khiển.
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import QRCode from 'qrcode';
 import { useAuth } from '@/app/components/AuthProvider';
 import Tank from './Tank';
@@ -16,14 +17,13 @@ import {
 
 const CREATIVE = '/?city=creative';
 
+// v86: đọc ?r= bằng useSearchParams -> bấm "‹ Aquarium Island" (cùng trang /aquarium, chỉ khác ?r=) là về trang đảo ngay
 export default function AquariumPage() {
-  const [code, setCode] = useState(null);
-  useEffect(() => {
-    const read = () => setCode(aqNormRoom(new URLSearchParams(window.location.search).get('r') || ''));
-    read(); window.addEventListener('popstate', read); return () => window.removeEventListener('popstate', read);
-  }, []);
-  if (code === null) return <div className="aq" />;
-  return code ? <ClassTank code={code} /> : <IslandHome />;
+  return <Suspense fallback={<div className="aq" />}><AquariumRouter /></Suspense>;
+}
+function AquariumRouter() {
+  const code = aqNormRoom(useSearchParams()?.get('r') || '');
+  return code ? <ClassTank key={code} code={code} /> : <IslandHome />;
 }
 
 // bấm ra ngoài bể (hoặc Esc) thì bỏ chọn con vật
@@ -290,7 +290,7 @@ function ClassTank({ code }) {
       <div className="aq-wrap">
         {!full && (
           <div className="aq-top">
-            <Link href="/aquarium" className="aq-back">‹ Aquarium Island</Link>
+            <a href="/aquarium" className="aq-back">‹ Aquarium Island</a>
             <Link href={CREATIVE} className="aq-back">Creative City</Link>
             <span className="grow" />
             <span className="aq-pill">{room?.title || 'Bể của lớp'} · mã {code}</span>
