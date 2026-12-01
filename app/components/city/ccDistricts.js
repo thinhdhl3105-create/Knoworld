@@ -23,5 +23,8 @@ export const CC_DISTRICTS = [
     desc: 'Tầng hầm B3 dưới thành phố, đi thang máy kính xuống. Phòng phỏng vấn nhân sự creative: rút đề kiểu “Bạn là công tắc đèn, hãy thuyết phục người ta giữ bạn lại”, ứng viên trả lời trong thời gian giới hạn, người phỏng vấn chấm 4 tiêu chí: trôi chảy, linh hoạt, độc đáo, chi tiết.' },
   { id: 'survey', name: 'Đảo Phỏng Vấn', short: 'Phỏng Vấn', color: '#7fd1ff', icon: 'assignment', cx: 0, cz: 86, size: 24, station: 'survey', island: true,
     desc: 'Ốc đảo bảng kẹp hồ sơ. Thầy soạn phiếu khảo sát kiểu Google Form (trả lời ngắn, đoạn văn, trắc nghiệm, chọn nhiều, thang 1–5). Khách quét QR là điền ngay, không cần tài khoản; kết quả tự tổng hợp thành biểu đồ và tải Excel.' },
+  // v85: Aquarium Island — ốc đảo thủy cung tách riêng ở góc tây bắc, nối bằng cầu neon chéo. Mở thẳng /aquarium.
+  { id: 'aqua', name: 'Aquarium Island', short: 'Aquarium', color: '#4fd1ff', icon: 'set_meal', cx: -76, cz: -76, size: 24, island: true, route: '/aquarium',
+    desc: 'Ốc đảo thủy cung mái vòm kính. Quét QR của bể lớp, vẽ một con cá, sứa, rùa biển, cua, bạch tuộc hoặc bất cứ sinh vật nào em tưởng tượng, rồi thả xuống bể: nó bơi trên màn chiếu, ăn mồi và lớn dần. Cả lớp thả tim bình chọn con đẹp nhất.' },
 ];
 export const ccDistrict = (id) => CC_DISTRICTS.find((d) => d.id === id) || CC_DISTRICTS[0];

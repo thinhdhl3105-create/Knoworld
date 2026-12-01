@@ -14,7 +14,6 @@ export function cityTemplate(hasAdmin) {
   <button type="button" data-city="temple"><span class="dot" style="background:#ffb347"></span>Temple Isle</button>
   <button type="button" data-city="museum"><span class="dot" style="background:#e9a8ff"></span>Home Isle</button>
   <button type="button" data-city="medisland"><span class="dot" style="background:#ff8f6b"></span>Medisland</button>
-  <button type="button" data-city="aquarium"><span class="dot" style="background:#4fd1ff"></span>Aquarium Island</button>
   ${hasAdmin ? '<button type="button" data-city="island"><span class="dot" style="background:#ffd27a"></span>Thinh\'s Island 🔒</button>' : ''}
   <button type="button" data-city="home">Overview</button>
 </div>

@@ -200,7 +200,9 @@ function CreativePane({ active, onBack }) {
           </form>
           </>)}
           {isAdmin && d.route && (
-            <div className="kwh-admin"><Link href="/magazine/toa-soan" className="cc-btn gold sm"><span className="material-symbols-outlined" style={{ fontSize: 17 }}>edit_note</span>Tòa soạn</Link></div>
+            <div className="kwh-admin">{d.id === 'aqua'
+              ? <Link href="/aquarium#be-cua-lop" className="cc-btn gold sm"><span className="material-symbols-outlined" style={{ fontSize: 17 }}>cast</span>Bể của các lớp</Link>
+              : <Link href="/magazine/toa-soan" className="cc-btn gold sm"><span className="material-symbols-outlined" style={{ fontSize: 17 }}>edit_note</span>Tòa soạn</Link>}</div>
           )}
           {isAdmin && !d.route && (
             <div className="kwh-admin">

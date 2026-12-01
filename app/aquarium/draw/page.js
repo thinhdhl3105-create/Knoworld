@@ -2,11 +2,12 @@
 
 // v84: AQUARIUM ISLAND — điện thoại của học sinh (không cần tài khoản).
 // /aquarium/draw?r=MÃ : chọn loài -> vẽ toàn màn hình -> đặt tên -> thả xuống bể -> cho ăn, gọi bé lại.
+// v85: màn Bình chọn — thả tim cho những con đẹp nhất (mỗi bạn 3 tim/bể, bấm lại để rút).
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Studio from '../Studio';
 import { AQ_W, AQ_H, AQ_MOVES, AQ_SPECIES, AQ_SPECIES_ORDER, drawGuide, makeSprite, speciesLabel } from '@/lib/aquariumArt';
-import { aqError, aqRoom, aqRelease, aqChannel, aqNormRoom, aqPublicUrl } from '@/lib/aquarium';
+import { aqError, aqRoom, aqRelease, aqChannel, aqNormRoom, aqPublicUrl, aqList, aqHeart, aqMyHearts, AQ_HEARTS } from '@/lib/aquarium';
 
 const mineKey = (r) => `aq_mine_${r}`;
 const readMine = (r) => { try { return JSON.parse(localStorage.getItem(mineKey(r)) || '[]'); } catch { return []; } };
@@ -24,7 +25,7 @@ export default function AquariumDraw() {
   const [room, setRoom] = useState(null);
   const [err, setErr] = useState('');
   const [boot, setBoot] = useState(true);
-  const [screen, setScreen] = useState('pick'); // pick | details | swim
+  const [screen, setScreen] = useState('pick'); // pick | details | swim | vote
   const [species, setSpecies] = useState('fish');
   const [studio, setStudio] = useState(false);
   const [move, setMove] = useState('fish');
@@ -35,6 +36,9 @@ export default function AquariumDraw() {
   const [cur, setCur] = useState(null);
   const [stats, setStats] = useState({});
   const [note, setNote] = useState('');
+  const [all, setAll] = useState(null);
+  const [voted, setVoted] = useState(() => new Set());
+  const [voteMsg, setVoteMsg] = useState('');
   const studioRef = useRef(null), preview = useRef(null), ch = useRef(null), feedCd = useRef(0);
 
   useEffect(() => {
@@ -52,6 +56,7 @@ export default function AquariumDraw() {
     if (!room) return undefined;
     ch.current = aqChannel(room.code, (type, d) => {
       if (type === 'stat') setStats((s) => ({ ...s, [d.id]: d }));
+      if (type === 'heart') setAll((a) => (a ? a.map((x) => (x.id === d.id ? { ...x, hearts: d.hearts } : x)) : a));
       if (type === 'gone') setMine((m) => { const n = m.filter((x) => x.id !== d.id); writeMine(room.code, n); return n; });
     });
     return () => ch.current?.close();
@@ -82,6 +87,24 @@ export default function AquariumDraw() {
       setName(''); setScreen('swim'); setNote(`"${row.name}" đã xuống bể! Nhìn lên màn chiếu nhé.`);
     } catch (e) { setErr(aqError(e)); } finally { setSending(false); }
   };
+  const loadAll = useCallback(async () => {
+    if (!room) return;
+    try { const rows = await aqList(room.code); setAll(rows); } catch (e) { setVoteMsg(aqError(e)); setAll([]); }
+  }, [room]);
+  useEffect(() => {
+    if (screen !== 'vote' || !room) return undefined;
+    loadAll(); aqMyHearts(room.code).then((ids) => setVoted(new Set(ids)));
+    const iv = setInterval(loadAll, 10000); return () => clearInterval(iv);
+  }, [screen, room, loadAll]);
+  const vote = async (row) => {
+    try {
+      const r = await aqHeart(row.id);
+      setAll((a) => a.map((x) => (x.id === r.id ? { ...x, hearts: r.hearts } : x)));
+      setVoted((s) => { const n = new Set(s); if (r.on) n.add(r.id); else n.delete(r.id); return n; });
+      ch.current?.send('heart', { id: r.id, hearts: r.hearts });
+      setVoteMsg(r.on ? `Đã thả tim cho ${row.name}. Bạn còn ${r.left} tim.` : `Đã rút tim. Bạn còn ${r.left} tim.`);
+    } catch (e) { setVoteMsg(aqError(e)); }
+  };
   const feed = () => { if (!cur || Date.now() < feedCd.current) return; feedCd.current = Date.now() + 1500; ch.current?.send('feed', { id: cur.id }); setNote('Mồi đang rơi xuống chỗ bé…'); };
   const call = () => { if (!cur) return; ch.current?.send('call', { id: cur.id }); setNote(`${cur.name} đang bơi lên giữa bể, nhìn màn chiếu nhé!`); };
 
@@ -108,7 +131,11 @@ export default function AquariumDraw() {
   return (
     <div className="aq">
       <div className="aq-phone">
-        <div className="aq-top"><span className="aq-cls" style={{ color: 'var(--kelp)' }}>Aquarium Island · {room.title}</span><span className="grow" /><a className="aq-back" href={`/aquarium?r=${room.code}`}>Xem bể ›</a></div>
+        <div className="aq-top"><Link href="/aquarium" className="aq-back">‹ Aquarium Island</Link><span className="grow" /><a className="aq-back" href={`/aquarium?r=${room.code}`}>Xem bể ›</a></div>
+        <div className="aq-tabs" role="tablist" aria-label={room.title}>
+          <button type="button" role="tab" aria-selected={screen !== 'vote'} onClick={() => setScreen(mine.length && cur ? 'swim' : 'pick')}>{mine.length ? 'Con của bạn' : 'Vẽ'}</button>
+          <button type="button" role="tab" aria-selected={screen === 'vote'} onClick={() => { setVoteMsg(''); setScreen('vote'); }}>Bình chọn ♥</button>
+        </div>
 
         {screen === 'pick' && (
           <div className="aq-sheet">
@@ -139,6 +166,31 @@ export default function AquariumDraw() {
           {err && <div className="aq-err" role="alert">{err}</div>}
           <button type="button" className="aq-primary aq-go" disabled={sending || !room.open} onClick={release}>{sending ? 'Đang thả…' : 'Thả xuống biển'}</button>
         </div>
+
+        {screen === 'vote' && (
+          <div className="aq-sheet">
+            <div className="aq-cls">{room.title} · bình chọn</div>
+            <h2>Con nào đẹp nhất?</h2>
+            <p>Mỗi bạn có {AQ_HEARTS} tim cho bể này. Bấm lại vào tim để rút và thả cho con khác. Còn {Math.max(0, AQ_HEARTS - voted.size)} tim.</p>
+            {voteMsg && <p role="status" style={{ color: '#2a8c6a', fontWeight: 600 }}>{voteMsg}</p>}
+            {all === null && <p>Đang tải các con trong bể…</p>}
+            {all?.length === 0 && <p>Bể chưa có con nào. Vẽ con đầu tiên nhé!</p>}
+            <div className="aq-votes">
+              {(all || []).slice().sort((a, b) => (b.hearts || 0) - (a.hearts || 0)).map((r) => {
+                const on = voted.has(r.id); const own = mine.some((m) => m.id === r.id);
+                return (
+                  <div key={r.id} className="aq-vote">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={aqPublicUrl(r.image_path)} alt={r.name} loading="lazy" />
+                    <b>{r.name}</b>
+                    <span>{own ? 'Con của bạn' : (r.owner || 'Ẩn danh')}</span>
+                    <button type="button" className={on ? 'on' : ''} aria-pressed={on} onClick={() => vote(r)}>{on ? '♥' : '♡'} {r.hearts || 0}</button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {screen === 'swim' && cur && (
           <div className="aq-sheet">

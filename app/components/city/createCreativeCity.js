@@ -44,7 +44,7 @@ export function createCreativeCity(root, opts = {}) {
   const HOME_T = new THREE.Vector3(0, -2, 0);
   camera.position.copy(HOME_T).add(CAM_DIR);
   let vBase = 100, aspect = 1;
-  const homeZoom = () => Math.min(vBase * aspect / 210, vBase / 172) /* v80: chừa chỗ cho 4 ốc đảo + tầng hầm B3 */ * (RW() < 500 ? 1.35 : 1);
+  const homeZoom = () => Math.min(vBase * aspect / 236, vBase / 188) /* v80: chừa chỗ cho 4 ốc đảo + tầng hầm B3; v85: + Aquarium Island góc tây bắc */ * (RW() < 500 ? 1.35 : 1);
   function fit() {
     aspect = RW() / RH();
     vBase = Math.max(100, 170 / aspect);
@@ -520,6 +520,52 @@ export function createCreativeCity(root, opts = {}) {
   }
 
 
+  // ---------- v85: Aquarium Island (ốc đảo bay góc tây bắc, cầu neon chéo, thủy cung mái vòm kính) ----------
+  {
+    const d = D.aqua, g = groups.aqua, x0 = d.cx, z0 = d.cz, c = d.color, hs = d.size / 2;
+    // cầu chéo từ góc thành phố ra đảo
+    const a0 = -HALF + 0.5, a1 = x0 + hs - 0.5, am = (a0 + a1) / 2, L = Math.abs(a1 - a0) * Math.SQRT2;
+    const deck = box(am, -0.25, am, 4.2, 0.35, L, '#2b2846', g); deck.rotation.y = Math.PI / 4;
+    for (const s of [-1, 1]) {
+      const rail = nbox(am + s * 1.45, 0.95, am - s * 1.45, 0.08, 0.08, L, c, g); rail.rotation.y = Math.PI / 4;
+    }
+    // sân cát + bể kính
+    cyl(x0, Y, z0, 9, 0.22, '#c9b27a', g, 36);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(9, 0.08, 6, 60), neon(c)); ring.rotation.x = -Math.PI / 2; ring.position.set(x0, Y + 0.24, z0); g.add(ring);
+    cyl(x0, Y + 0.22, z0, 5.4, 1.1, '#24506b', g, 32);
+    const water = new THREE.Mesh(new THREE.CylinderGeometry(5.1, 5.1, 3.2, 32), new THREE.MeshPhongMaterial({ color: '#1e88c8', transparent: true, opacity: 0.55, depthWrite: false }));
+    water.position.set(x0, Y + 2.9, z0); g.add(water);
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(5.3, 28, 16, 0, Math.PI * 2, 0, Math.PI / 2),
+      new THREE.MeshPhongMaterial({ color: '#9fe8ff', transparent: true, opacity: 0.3, shininess: 90, specular: '#ffffff', depthWrite: false }));
+    dome.position.set(x0, Y + 1.32, z0); g.add(dome);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(5.3, 0.1, 6, 48), neon(c)); rim.rotation.x = Math.PI / 2; rim.position.set(x0, Y + 1.34, z0); g.add(rim);
+    const school = new THREE.Group(); school.position.set(x0, Y + 3, z0); g.add(school);
+    ['#ff8a3d', '#ffd24d', '#ff6fb5', '#5ee0a0', '#ffffff', '#8e6cff', '#4fd1ff', '#ff5a4a'].forEach((col, i) => {
+      const a = (i / 8) * Math.PI * 2, r = 2 + (i % 2) * 1.4;
+      const f = new THREE.Group(); f.position.set(Math.cos(a) * r, (i % 3) * 0.6 - 0.6, Math.sin(a) * r); f.rotation.y = -a;
+      box(0, -0.2, 0, 0.22, 0.42, 0.8, col, f, true); const tl = box(0, -0.15, 0.5, 0.08, 0.32, 0.3, col, f, true); tl.rotation.x = 0.4;
+      school.add(f);
+    });
+    spinners.push({ o: school, ax: 'y', v: 0.5 });
+    const top = new THREE.Mesh(new THREE.SphereGeometry(0.35, 12, 10), neon(c)); top.position.set(x0, Y + 6.8, z0); g.add(top);
+    glow(x0, Y + 4, z0, 14, c, g, 0.35);
+    const sg = signPlane('AQUARIUM', 5.2, 1, '#06324a', '#7fe0ff', g); sg.position.set(x0 + 3.9, Y + 2.2, z0 + 3.9); sg.rotation.y = Math.PI / 4;
+    // bong bóng nổi
+    for (let i = 0; i < 7; i++) {
+      const b = new THREE.Mesh(new THREE.SphereGeometry(0.18 + (i % 3) * 0.08, 10, 8), neon('#d8f6ff', { transparent: true, opacity: 0.7 }));
+      const yy = Y + 7 + (i % 4) * 0.8; b.position.set(x0 + Math.cos(i * 1.7) * 2, yy, z0 + Math.sin(i * 1.7) * 2); g.add(b); bobbers.push({ o: b, y: yy, amp: 0.5, ph: i * 0.9 });
+    }
+    // đuôi cá voi, san hô, cọ
+    const tail = new THREE.Group(); tail.position.set(x0 - 6.5, Y, z0 + 5); g.add(tail);
+    box(0, 0, 0, 0.7, 2.2, 0.7, '#3a6f9a', tail); for (const s of [-1, 1]) { const fl = box(s * 0.8, 2, 0, 1.7, 0.4, 0.7, '#3a6f9a', tail); fl.rotation.z = s * 0.45; }
+    bobbers.push({ o: tail, y: Y - 0.2, amp: 0.25 });
+    for (const [lx, lz, col] of [[6.5, -4, '#ff6f91'], [4, -7, '#ffb347'], [-7, -3, '#ff8fb1'], [7, 3, '#c6bfff']]) {
+      for (let k = 0; k < 3; k++) { const br = cyl(x0 + lx + (k - 1) * 0.35, Y + 0.22, z0 + lz, 0.12, 1 + k * 0.35, col, g, 6); br.rotation.z = (k - 1) * 0.35; }
+    }
+    for (const [lx, lz] of [[-9, -9], [9, -9], [-9, 9], [9, 9]]) tree(x0 + lx, Y, z0 + lz, g, 1.2);
+    for (const [lx, lz] of [[8, 8], [5, 9.5]]) lamp(x0 + lx, Y, z0 + lz, '#bfefff', g);
+  }
+
   // ---------- v80: Đảo Chơi Chữ (ốc đảo bay phía đông, cuốn sách mở + chữ cái bay) ----------
   {
     const d = D.words, g = groups.words, x0 = d.cx, z0 = d.cz, c = d.color, hs = d.size / 2;
@@ -904,7 +950,7 @@ export function createCreativeCity(root, opts = {}) {
 
   // ================= nhãn khu, chọn, bay tới =================
   const labelsEl = $('labels'), tip = $('tip');
-  const LBL_Y = { hub: 19.5, guess: 11.5, draw: 22.5, wall: 17.5, plaza: 11, ask: 16, mag: 13, words: 13, survey: 13.5, lab: LAB_Y + 12.5 };
+  const LBL_Y = { aqua: 12.5, hub: 19.5, guess: 11.5, draw: 22.5, wall: 17.5, plaza: 11, ask: 16, mag: 13, words: 13, survey: 13.5, lab: LAB_Y + 12.5 };
   const v3 = new THREE.Vector3();
   for (const d of CC_DISTRICTS) {
     const l = document.createElement('button'); l.type = 'button'; l.className = 'ccx-lbl' + (d.id === 'hub' ? ' hub' : '');
