@@ -1,0 +1,165 @@
+'use client';
+
+// v84: AQUARIUM ISLAND — điện thoại của học sinh (không cần tài khoản).
+// /aquarium/draw?r=MÃ : chọn loài -> vẽ toàn màn hình -> đặt tên -> thả xuống bể -> cho ăn, gọi bé lại.
+import Link from 'next/link';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import Studio from '../Studio';
+import { AQ_W, AQ_H, AQ_MOVES, AQ_SPECIES, AQ_SPECIES_ORDER, drawGuide, makeSprite, speciesLabel } from '@/lib/aquariumArt';
+import { aqError, aqRoom, aqRelease, aqChannel, aqNormRoom, aqPublicUrl } from '@/lib/aquarium';
+
+const mineKey = (r) => `aq_mine_${r}`;
+const readMine = (r) => { try { return JSON.parse(localStorage.getItem(mineKey(r)) || '[]'); } catch { return []; } };
+const writeMine = (r, list) => { try { localStorage.setItem(mineKey(r), JSON.stringify(list.slice(-12))); } catch { /* ignore */ } };
+
+function Thumb({ sp }) {
+  const ref = useRef(null);
+  useEffect(() => { const c = ref.current.getContext('2d'); c.clearRect(0, 0, 300, 200); drawGuide(c, sp, 0.5); }, [sp]);
+  return <canvas ref={ref} width={300} height={200} aria-hidden="true" />;
+}
+
+export default function AquariumDraw() {
+  const [code, setCode] = useState('');
+  const [pin, setPin] = useState('');
+  const [room, setRoom] = useState(null);
+  const [err, setErr] = useState('');
+  const [boot, setBoot] = useState(true);
+  const [screen, setScreen] = useState('pick'); // pick | details | swim
+  const [species, setSpecies] = useState('fish');
+  const [studio, setStudio] = useState(false);
+  const [move, setMove] = useState('fish');
+  const [name, setName] = useState('');
+  const [owner, setOwner] = useState('');
+  const [sending, setSending] = useState(false);
+  const [mine, setMine] = useState([]);
+  const [cur, setCur] = useState(null);
+  const [stats, setStats] = useState({});
+  const [note, setNote] = useState('');
+  const studioRef = useRef(null), preview = useRef(null), ch = useRef(null), feedCd = useRef(0);
+
+  useEffect(() => {
+    const r = aqNormRoom(new URLSearchParams(window.location.search).get('r') || '');
+    try { setOwner(localStorage.getItem('aq_owner') || ''); } catch { /* ignore */ }
+    if (!r) { setBoot(false); return; }
+    setCode(r);
+    aqRoom(r).then((d) => {
+      setRoom(d); const m = readMine(r); setMine(m);
+      if (m.length) { setCur(m[m.length - 1]); setScreen('swim'); }
+    }).catch((e) => setErr(aqError(e))).finally(() => setBoot(false));
+  }, []);
+
+  useEffect(() => {
+    if (!room) return undefined;
+    ch.current = aqChannel(room.code, (type, d) => {
+      if (type === 'stat') setStats((s) => ({ ...s, [d.id]: d }));
+      if (type === 'gone') setMine((m) => { const n = m.filter((x) => x.id !== d.id); writeMine(room.code, n); return n; });
+    });
+    return () => ch.current?.close();
+  }, [room]);
+  useEffect(() => { if (cur && !mine.some((m) => m.id === cur.id)) { setCur(mine[mine.length - 1] || null); if (!mine.length) setScreen('pick'); } }, [mine, cur]);
+
+  const startDraw = (sp) => { setSpecies(sp); studioRef.current?.reset(sp); setErr(''); setScreen('details'); setStudio(true); };
+  const closeStudio = useCallback(() => {
+    setStudio(false);
+    const pv = preview.current?.getContext('2d'); const s = studioRef.current;
+    if (pv && s) { pv.clearRect(0, 0, AQ_W, AQ_H); pv.drawImage(s.guide, 0, 0); pv.drawImage(s.art, 0, 0); }
+  }, []);
+
+  const release = async () => {
+    const s = studioRef.current; const n = name.trim();
+    if (!s?.dirty()) { setErr('Bạn chưa tô màu gì cả. Mở khung vẽ và vẽ thêm một chút nhé.'); return; }
+    if (!n) { setErr('Đặt tên cho con vật trước khi thả nhé.'); return; }
+    const sprite = makeSprite(species, s.art);
+    if (!sprite) { setErr('Hình còn nhỏ quá, vẽ thêm một chút nhé.'); return; }
+    setSending(true); setErr('');
+    try {
+      const mv = species === 'free' ? move : species;
+      const row = await aqRelease(room.code, sprite, { species, move: mv, name: n, owner: owner.trim() });
+      try { localStorage.setItem('aq_owner', owner.trim()); } catch { /* ignore */ }
+      ch.current?.send('new', row);
+      const item = { id: row.id, name: row.name, species: row.species, move: row.move, path: row.image_path };
+      const list = [...mine, item]; setMine(list); writeMine(room.code, list); setCur(item);
+      setName(''); setScreen('swim'); setNote(`"${row.name}" đã xuống bể! Nhìn lên màn chiếu nhé.`);
+    } catch (e) { setErr(aqError(e)); } finally { setSending(false); }
+  };
+  const feed = () => { if (!cur || Date.now() < feedCd.current) return; feedCd.current = Date.now() + 1500; ch.current?.send('feed', { id: cur.id }); setNote('Mồi đang rơi xuống chỗ bé…'); };
+  const call = () => { if (!cur) return; ch.current?.send('call', { id: cur.id }); setNote(`${cur.name} đang bơi lên giữa bể, nhìn màn chiếu nhé!`); };
+
+  if (boot) return <div className="aq"><div className="aq-phone"><p className="aq-sub">Đang mở bể…</p></div></div>;
+
+  if (!room) {
+    return (
+      <div className="aq">
+        <div className="aq-phone">
+          <div className="aq-top"><Link href="/aquarium" className="aq-back">‹ Aquarium Island</Link></div>
+          <div className="aq-card">
+            <h2>Vào bể của lớp</h2>
+            <p>Nhập mã 6 số trên màn chiếu.</p>
+            <div className="aq-row"><input id="aq-pin2" inputMode="numeric" autoComplete="off" placeholder="Ví dụ: 482193" value={pin} onChange={(e) => setPin(e.target.value)} aria-label="Mã bể" /></div>
+            <button type="button" className="aq-primary" onClick={() => { const p = aqNormRoom(pin); if (p) window.location.href = `/aquarium/draw?r=${p}`; }}>Vào bể</button>
+            {err && <div className="aq-err" role="alert">{err}{code ? ` (mã ${code})` : ''}</div>}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const st = cur ? stats[cur.id] : null;
+  return (
+    <div className="aq">
+      <div className="aq-phone">
+        <div className="aq-top"><span className="aq-cls" style={{ color: 'var(--kelp)' }}>Aquarium Island · {room.title}</span><span className="grow" /><a className="aq-back" href={`/aquarium?r=${room.code}`}>Xem bể ›</a></div>
+
+        {screen === 'pick' && (
+          <div className="aq-sheet">
+            <h2>Bạn muốn vẽ con gì?</h2>
+            <p>Mỗi loài bơi một kiểu khác nhau trong bể. Chọn Tự do để vẽ theo trí tưởng tượng.</p>
+            {!room.open && <div className="aq-err">Bể đang đóng, thầy mở lại thì mới thả được.</div>}
+            <div className="aq-species">
+              {AQ_SPECIES_ORDER.map((sp) => <button key={sp} type="button" className="aq-sp" onClick={() => startDraw(sp)}><Thumb sp={sp} />{AQ_SPECIES[sp].label}</button>)}
+            </div>
+            {mine.length > 0 && <button type="button" className="aq-link" onClick={() => setScreen('swim')}>‹ Quay lại con của bạn</button>}
+          </div>
+        )}
+
+        <div className="aq-sheet" hidden={screen !== 'details'}>
+          <div className="aq-row" style={{ justifyContent: 'space-between' }}>
+            <button type="button" className="aq-link" onClick={() => setScreen('pick')}>‹ Đổi loài</button>
+            <span className="aq-cls">{species === 'free' ? 'Vẽ tự do' : AQ_SPECIES[species].label}</span>
+          </div>
+          <div className="aq-pad"><canvas ref={preview} width={AQ_W} height={AQ_H} /></div>
+          <button type="button" className="aq-light" onClick={() => setStudio(true)}>Mở lại khung vẽ</button>
+          {species === 'free' && (
+            <div className="aq-field"><span>Con vật của bạn di chuyển thế nào?</span>
+              <div className="aq-moves">{Object.entries(AQ_MOVES).map(([k, v]) => <button key={k} type="button" aria-pressed={move === k} onClick={() => setMove(k)}>{v}</button>)}</div>
+            </div>
+          )}
+          <label className="aq-field">Tên con vật<input id="aq-name" maxLength={16} placeholder="Ví dụ: Bé Bọt Biển" value={name} onChange={(e) => setName(e.target.value)} /></label>
+          <label className="aq-field">Tên bạn (không bắt buộc)<input id="aq-owner" maxLength={24} placeholder="Ví dụ: Minh Anh" value={owner} onChange={(e) => setOwner(e.target.value)} /></label>
+          {err && <div className="aq-err" role="alert">{err}</div>}
+          <button type="button" className="aq-primary aq-go" disabled={sending || !room.open} onClick={release}>{sending ? 'Đang thả…' : 'Thả xuống biển'}</button>
+        </div>
+
+        {screen === 'swim' && cur && (
+          <div className="aq-sheet">
+            <div className="aq-cls">Đang bơi trong bể</div>
+            {mine.length > 1 && <div className="aq-mine">{mine.map((m) => <button key={m.id} type="button" aria-pressed={m.id === cur.id} onClick={() => setCur(m)}>{m.name}</button>)}</div>}
+            <div className="aq-me">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={aqPublicUrl(cur.path)} alt={cur.name} />
+              <h2>{cur.name}</h2>
+              <div className="aq-stat">{speciesLabel(cur.species, cur.move)}{st ? ` · đã ăn ${st.eat} lần · cỡ ${Math.round(st.size * 100)}%` : ''}</div>
+            </div>
+            <div className="aq-big">
+              <button type="button" className="aq-primary" onClick={feed}>Rắc mồi</button>
+              <button type="button" onClick={call}>Gọi bé lại</button>
+            </div>
+            <p role="status">{note || 'Nhìn lên màn chiếu: con của bạn sẽ phát sáng khi bạn gọi.'}</p>
+            <button type="button" className="aq-link" onClick={() => { setNote(''); setScreen('pick'); }}>+ Vẽ thêm một con khác</button>
+          </div>
+        )}
+      </div>
+      <Studio ref={studioRef} open={studio} species={species} onDone={closeStudio} onBack={() => { setStudio(false); setScreen('pick'); }} />
+    </div>
+  );
+}

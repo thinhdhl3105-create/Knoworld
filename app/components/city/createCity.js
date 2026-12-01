@@ -198,6 +198,9 @@ export function createCity(root, opts = {}) {
     // v44: Medisland — đảo mô phỏng chiến dịch truyền thông (Media Strategy & Tactics), đảo riêng ở phía tây nam.
     { id: 'medisland', name: 'Medisland', cx: -24, cz: 50, n: 1, walk: '#4a5566', color: '#ff8f6b', size: 24,
       desc: 'The media island for Media Strategy & Tactics: each student agency gets its own island, a brand and four weeks to run TV, OOH, social, KOL, search and activation campaigns.' },
+    // v84: Aquarium Island — đảo thủy cung đứng riêng ở góc tây nam, không nối cầu với khu nào.
+    { id: 'aquarium', name: 'Aquarium Island', cx: -22, cz: 69, n: 1, walk: '#3f6b78', color: '#4fd1ff', size: 24,
+      desc: 'A lone island far out in the south-west sea. Students scan a QR, draw a sea creature on their phone and release it into the class aquarium, where it swims, eats and grows.' },
   ];
   const ISL = ISL_ALL.filter((I) => !I.lock || HAS_ADMIN);
   for (const I of ISL) {
@@ -577,6 +580,8 @@ export function createCity(root, opts = {}) {
       desc: "Thinh's home: photos and achievements in every room. Knock if the door is locked, and find the 10 ducks hiding around the house." },
     { key: 'medisland', city: 'medisland', name: 'Medisland', route: '/medisland', dot: '#ff8f6b', cx: -24, cz: 50,
       desc: 'Your agency office, the brand client and four districts of customers. Plan, vote and lock a weekly media plan, then watch how the city reacts.' },
+    { key: 'aquarium', city: 'aquarium', name: 'Aquarium Island', route: '/aquarium', dot: '#4fd1ff', cx: -22, cz: 69,
+      desc: 'The glass-dome aquarium. Scan the class QR, draw your own fish, jellyfish, turtle, crab, octopus or any creature you can imagine, and watch it swim on the big screen.' },
   ];
   const LOCKED = new Set(ISL_ALL.filter((I) => I.lock).map((I) => I.id));
   const MAIN = MAIN_ALL.filter((b) => !LOCKED.has(b.city) || HAS_ADMIN);
@@ -851,6 +856,40 @@ export function createCity(root, opts = {}) {
       tree(cx - 4.7, cz + 3.4, g); tree(cx + 4.6, cz - 4.2, g); tree(cx - 4.6, cz - 4.4, g);
       b.top = Y0 + 6;
     },
+    aquarium(b, g, cx, cz) {
+      // v84: thủy cung mái vòm kính — bể tròn, cá màu bơi vòng trong vòm, đuôi cá voi trên bãi cát, cầu tàu
+      cyl(cx, Y0, cz, 6.6, 0.14, '#e8d29a', g, 24); // bãi cát
+      cyl(cx - 0.6, Y0 + 0.14, cz - 0.6, 3.9, 0.9, '#2d5f7a', g, 24); // bệ
+      neonBox(cx - 0.6, Y0 + 0.55, cz + 3.32, 2.2, 0.36, 0.06, '#4fd1ff', g, '#2d5f7a');
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(3.6, 24, 14, 0, Math.PI * 2, 0, Math.PI / 2),
+        new THREE.MeshPhongMaterial({ color: '#8fe3ff', transparent: true, opacity: 0.32, shininess: 90, specular: '#ffffff', depthWrite: false }));
+      dome.position.set(cx - 0.6, Y0 + 1.04, cz - 0.6); g.add(dome);
+      const water = new THREE.Mesh(new THREE.CylinderGeometry(3.45, 3.45, 2.2, 24), new THREE.MeshPhongMaterial({ color: '#1e88c8', transparent: true, opacity: 0.55, depthWrite: false }));
+      water.position.set(cx - 0.6, Y0 + 2.15, cz - 0.6); g.add(water);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(3.6, 0.1, 6, 40), neonMat('#4fd1ff', '#d8f4ff')); ring.rotation.x = Math.PI / 2; ring.position.set(cx - 0.6, Y0 + 1.06, cz - 0.6); g.add(ring);
+      const school = new THREE.Group(); school.position.set(cx - 0.6, Y0 + 2.2, cz - 0.6); g.add(school);
+      ['#ff8a3d', '#ffd24d', '#ff6fb5', '#5ee0a0', '#ffffff', '#8e6cff'].forEach((c, i) => {
+        const a = (i / 6) * Math.PI * 2, r = 1.4 + (i % 2) * 0.9;
+        const f = new THREE.Group(); f.position.set(Math.cos(a) * r, (i % 3) * 0.45 - 0.4, Math.sin(a) * r); f.rotation.y = -a;
+        box(0, -0.16, 0, 0.16, 0.32, 0.62, c, f); const tl = box(0, -0.12, 0.38, 0.06, 0.24, 0.22, c, f); tl.rotation.x = 0.4;
+        school.add(f);
+      });
+      spinners.push({ o: school, ax: 'y', v: 0.5 });
+      const top = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), neonMat('#4fd1ff', '#bfe9ff')); top.position.set(cx - 0.6, Y0 + 4.75, cz - 0.6); g.add(top); blinkers.push(top);
+      sign('AQUARIUM', cx - 0.6, Y0 + 1.6, cz + 3.45, 2.6, 0.5, 'z', g, { fg: '#06324a', bg: '#7fe0ff', day: '#d8f4ff' });
+      // đuôi cá voi nhô lên khỏi cát
+      const tail = new THREE.Group(); tail.position.set(cx + 4.2, Y0, cz + 3.4); g.add(tail);
+      box(0, 0, 0, 0.5, 1.6, 0.5, '#3a6f9a', tail);
+      for (const s of [-1, 1]) { const fl = box(s * 0.55, 1.5, 0, 1.2, 0.3, 0.5, '#3a6f9a', tail); fl.rotation.z = s * 0.45; }
+      bobbers.push({ o: tail, y: Y0 - 0.15 });
+      // cầu tàu + san hô + cọ
+      box(cx - 4.6, -0.6, cz + 4.6, 1.2, 0.6, 3.2, '#6b5b4a', g);
+      for (const [x, z, c] of [[cx + 4.6, cz - 1.2, '#ff6f91'], [cx + 3.6, cz - 3.8, '#ffb347'], [cx - 4.4, cz - 3.4, '#ff8fb1']]) {
+        for (let k = 0; k < 3; k++) { const br = cyl(x + (k - 1) * 0.25, Y0, z, 0.09, 0.8 + k * 0.25, c, g, 6); br.rotation.z = (k - 1) * 0.35; }
+      }
+      tree(cx + 4.8, cz + 0.8, g); tree(cx - 4.8, cz + 0.6, g); tree(cx + 1.6, cz + 5.0, g);
+      b.top = Y0 + 5.2;
+    },
     medisland(b, g, cx, cz) {
       // v44: thành phố truyền thông thu nhỏ — Agency Hub tím, 2 tháp có biển quảng cáo, đài truyền hình, cọ
       box(cx - 1.6, Y0, cz - 1.4, 5.0, 3.2, 3.6, '#5b4a8e', g);
@@ -1042,7 +1081,7 @@ export function createCity(root, opts = {}) {
     bb.min.y = Math.max(bb.min.y, Y0); if (b.top) bb.max.y = Math.min(bb.max.y, b.top + 0.2);
     if (bb.isEmpty()) bb.set(new THREE.Vector3(b.cx - 2, Y0, b.cz - 2), new THREE.Vector3(b.cx + 2, (b.top || Y0 + 4), b.cz + 2));
     const helper = new THREE.Box3Helper(bb, new THREE.Color('#c6bfff')); helper.visible = false; scene.add(helper); b.helper = helper;
-    if (b.key === 'island' || b.key === 'games' || b.key === 'temple' || b.key === 'museum' || b.key === 'medisland') continue; // đảo: chỉ có các công trình của đảo
+    if (b.key === 'island' || b.key === 'games' || b.key === 'temple' || b.key === 'museum' || b.key === 'medisland' || b.key === 'aquarium') continue; // đảo: chỉ có các công trình của đảo
     filler(b.cx - 4.2, b.cz - 4.2, b.key === 'hub' ? 11 : 9);
     filler(b.cx + 4.2, b.cz - 4.2, 7);
     filler(b.cx - 4.2, b.cz + 4.2, 6);

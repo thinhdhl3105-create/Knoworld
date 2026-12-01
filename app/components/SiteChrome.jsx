@@ -4,7 +4,7 @@
 // bảng đánh giá… của Knoworld City. Bọc các lớp chung trong layout bằng <SiteChrome>.
 import { usePathname } from 'next/navigation';
 
-const STANDALONE = ['/creative'];
+const STANDALONE = ['/creative', '/aquarium']; // v84: Aquarium Island cũng là đảo đứng riêng
 export const isStandalonePath = (p) => STANDALONE.some((s) => p === s || (p || '').startsWith(`${s}/`));
 
 export default function SiteChrome({ children }) {

@@ -45,6 +45,7 @@ const links = [
   { href: '/temple', label: 'Temple', dot: '#ffb347' },
   { href: '/home', label: 'My Home', dot: '#e9a8ff' },
   { href: '/medisland', label: 'Medisland', dot: '#ff8f6b' },
+  { href: '/aquarium', label: 'Aquarium Island', dot: '#4fd1ff' }, // v84
   { href: '/?city=creative', label: 'Creative City', dot: '#ffb876', match: '/creative', tour: 'creative' },
   { group: 'admin', label: 'Admin', admin: true, dot: '#7ee8ff', lock: true, children: ADMIN_LINKS },
 ];
