@@ -200,6 +200,22 @@ function ClassTank({ code }) {
     } catch { /* ảnh lỗi: bỏ qua */ } finally { loading.current.delete(row.id); }
   }, [say]);
 
+  // v87: học sinh chỉnh lại con vật -> tải hình mới, giữ vị trí trong bể
+  const editRow = useCallback(async (row, announce) => {
+    const t = api.current; if (!t || !row?.id) return;
+    if (!t.has(row.id)) { addRow(row, false); return; }
+    if (loading.current.has(row.id)) return;
+    loading.current.add(row.id);
+    try {
+      const changed = paths.current.get(row.id) !== row.image_path;
+      const sprite = changed ? await loadSprite(row.image_path) : null;
+      paths.current.set(row.id, row.image_path);
+      t.update(row.id, { sprite, name: row.name, owner: row.owner, move: row.move });
+      if (announce) say(`"${row.name}" vừa được chỉnh lại!`);
+      refreshBoard();
+    } catch { /* ảnh lỗi: bỏ qua */ } finally { loading.current.delete(row.id); }
+  }, [addRow, say, refreshBoard]);
+
   const sync = useCallback(async (first) => {
     try {
       const rows = await aqList(code);
@@ -207,14 +223,18 @@ function ClassTank({ code }) {
       const t = api.current;
       if (t) {
         for (const c of t.list()) if (!ids.has(c.id)) t.remove(c.id);
-        for (const r of rows) t.setHearts(r.id, r.hearts || 0);
+        for (const r of rows) {
+          t.setHearts(r.id, r.hearts || 0);
+          const c = t.get(r.id);
+          if (c && (paths.current.get(r.id) !== r.image_path || c.name !== r.name || c.move !== r.move)) editRow(r, false);
+        }
       }
       await Promise.all(rows.map((r) => addRow(r, false)));
       if (t) setCount(t.count());
       refreshBoard();
       if (first) setErr('');
     } catch (e) { if (first) setErr(aqError(e)); }
-  }, [code, addRow, refreshBoard]);
+  }, [code, addRow, editRow, refreshBoard]);
 
   useEffect(() => {
     let stop = false;
@@ -222,6 +242,7 @@ function ClassTank({ code }) {
     ch.current = aqChannel(code, (type, d) => {
       const t = api.current; if (!t) return;
       if (type === 'new') addRow(d, true);
+      else if (type === 'edit') editRow(d, true);
       else if (type === 'feed') t.feedCreature(d.id);
       else if (type === 'call') { t.call(d.id); const c = t.get(d.id); if (c) say(`${c.name} đang bơi lại gần!`); }
       else if (type === 'gone') { t.remove(d.id); setCount(t.count()); refreshBoard(); }
@@ -230,7 +251,7 @@ function ClassTank({ code }) {
     });
     const iv = setInterval(() => sync(false), 8000);
     return () => { stop = true; clearInterval(iv); ch.current?.close(); };
-  }, [code, addRow, sync, say, refreshBoard]);
+  }, [code, addRow, editRow, sync, say, refreshBoard]);
 
   // lưu số lần ăn / kích thước (chỉ màn chiếu của admin), gom lại mỗi 10 giây
   useEffect(() => {

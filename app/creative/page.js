@@ -354,7 +354,8 @@ function Guess({ st, room, token, offset, refresh }) {
 
 /* ------------------------------------------------------------------ Xưởng Vẽ */
 // v73: GIÁO VIÊN BỐC ĐỀ CHUNG — cả lớp cùng một đề. Giáo viên bấm giờ -> khung vẽ tự mở toàn màn hình, xoay ngang;
-// có đồng hồ + nút Nộp bài; hết giờ tranh tự nộp sang Phòng Tranh (chờ duyệt) rồi cả lớp vào bình chọn.
+// có đồng hồ + nút Nộp bài; hết giờ tranh tự nộp sang Phòng Tranh rồi cả lớp vào bình chọn.
+// v87: nộp là lên Phòng Tranh ngay (không chờ duyệt, thầy vẫn ẩn được). Xưởng Vẽ có kệ "Tranh của lớp" để xem lại.
 function Draw({ st, room, token, offset, refresh, onCarry, onSubmitted }) {
   const [mode, setMode] = useState('main');
   return (
@@ -367,6 +368,7 @@ function Draw({ st, room, token, offset, refresh, onCarry, onSubmitted }) {
       {mode === 'half'
         ? <HalfDraw onDone={onCarry} />
         : <SharedDraw st={st} room={room} token={token} offset={offset} refresh={refresh} onSubmitted={onSubmitted} />}
+      <DrawShelf room={room} token={token} onWall={onSubmitted} />
     </section>
   );
 }
@@ -422,7 +424,7 @@ function SharedDraw({ st, room, token, offset, refresh, onSubmitted }) {
     return (
       <div style={{ display: 'grid', gap: 12 }}>
         {brief}
-        <div className="cc-result ok"><span>Đã nộp tranh! Giáo viên duyệt xong là tranh lên Phòng Tranh để cả lớp bình chọn.</span></div>
+        <div className="cc-result ok"><span>Đã nộp tranh! Tranh của em đã lên Phòng Tranh, cả lớp xem và thả tim được ngay.</span></div>
         <button type="button" className="cc-btn" onClick={() => onSubmitted && onSubmitted()}>Tới Phòng Tranh</button>
       </div>
     );
@@ -445,6 +447,31 @@ function SharedDraw({ st, room, token, offset, refresh, onSubmitted }) {
         blockMsg={over ? 'Hết giờ rồi!' : ''}
         doneLabel={busy ? 'Đang nộp…' : 'Nộp bài'} onDone={(img) => submit(img, false)} onTimeUp={(img) => submit(img, true)}
         head={<><span className="cc-label" style={{ color: 'var(--pink)' }}>Đề</span><b>{d.item}</b><span className={`cc-clock${!over && leftS <= 15 ? ' hot' : ''}`}>{over ? 'Hết giờ' : fmtClock(leftS)}</span></>} />
+    </div>
+  );
+}
+
+// v87: KỆ TRANH TRONG XƯỞNG VẼ — tranh đã nộp vẫn xem được ngay trong Xưởng Vẽ (tranh của em đứng đầu).
+function DrawShelf({ room, token, onWall }) {
+  const [list, setList] = useState(null);
+  const [open, setOpen] = useState(null);
+  const load = useCallback(async () => { try { setList(await ccWall(room, token)); } catch { /* giữ danh sách cũ */ } }, [room, token]);
+  useEffect(() => { load(); const id = setInterval(load, 6000); return () => clearInterval(id); }, [load]);
+  const heart = async (a) => {
+    setList((xs) => xs.map((x) => (x.id === a.id ? { ...x, liked: !x.liked, hearts: x.hearts + (x.liked ? -1 : 1) } : x)));
+    try { const r = await ccHeart(room, token, a.id); setList((xs) => xs.map((x) => (x.id === a.id ? { ...x, liked: r.liked, hearts: r.hearts } : x))); } catch { load(); }
+  };
+  if (!list || !list.length) return null;
+  const mine = list.filter((a) => a.mine), rest = list.filter((a) => !a.mine);
+  const shown = [...mine, ...rest].slice(0, 12);
+  return (
+    <div style={{ display: 'grid', gap: 10, marginTop: 18 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <span className="cc-label">Tranh của lớp · {list.length}{mine.length ? ` · em đã nộp ${mine.length}` : ''}</span>
+        {onWall && <button type="button" className="cc-btn ghost sm" style={{ marginLeft: 'auto' }} onClick={onWall}>Mở Phòng Tranh ›</button>}
+      </div>
+      <div className="cc-masonry">{shown.map((a) => <Pin key={a.id} a={a} onOpen={setOpen} onHeart={heart} />)}</div>
+      {open && <Zoom a={list.find((x) => x.id === open.id) || open} onClose={() => setOpen(null)} onHeart={open.pending ? null : heart} />}
     </div>
   );
 }
@@ -801,7 +828,7 @@ function Wall({ st, room, token, refresh, carry, clearCarry }) {
     try {
       await ccSubmitArt(room, token, src, { title, caption, brand: artBrand });
       setFile(null); setPreview(''); clearCarry(); setTitle(''); setCaption(''); setShowUp(false);
-      setMsg({ t: 'Đã gửi! Tranh sẽ hiện cho cả lớp sau khi giáo viên duyệt.', ok: true });
+      setMsg({ t: 'Đã đăng! Tranh đã lên Phòng Tranh cho cả lớp xem.', ok: true });
       load(); refresh();
     } catch (ex) { setMsg({ t: ccError(ex), ok: false }); } finally { setBusy(false); }
   };

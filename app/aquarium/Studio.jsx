@@ -23,7 +23,7 @@ export function studioLeaveLandscape() {
   try { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); } catch { /* ignore */ }
 }
 
-const Studio = forwardRef(function Studio({ open, species, onDone, onBack }, ref) {
+const Studio = forwardRef(function Studio({ open, species, onDone, onBack, backLabel = '‹ Đổi loài' }, ref) {
   const root = useRef(null), vp = useRef(null), board = useRef(null), guide = useRef(null), art = useRef(null), topRef = useRef(null), dockRef = useRef(null);
   const st = useRef({ color: COLORS[1], size: SIZES[1], erasing: false, undo: [], dirty: false, Z: 1, PX: 0, PY: 0, fitZ: 1 });
   const [color, setColor] = useState(COLORS[1]);
@@ -40,6 +40,11 @@ const Studio = forwardRef(function Studio({ open, species, onDone, onBack }, ref
     reset(sp) {
       const g = guide.current.getContext('2d'); g.clearRect(0, 0, W, H); drawGuide(g, sp, 1);
       art.current.getContext('2d').clearRect(0, 0, W, H); st.current.undo = []; st.current.dirty = false;
+    },
+    // v87: mở lại hình đã vẽ để chỉnh (ảnh gốc của khung vẽ)
+    load(img) {
+      const ac = art.current.getContext('2d'); ac.clearRect(0, 0, W, H); ac.drawImage(img, 0, 0, W, H);
+      st.current.undo = []; st.current.dirty = true;
     },
   }), []);
 
@@ -139,7 +144,7 @@ const Studio = forwardRef(function Studio({ open, species, onDone, onBack }, ref
         </div>
       </div>
       <div className="aq-float top" ref={topRef}>
-        <button type="button" className="aq-fpill" onClick={onBack}>‹ Đổi loài</button>
+        <button type="button" className="aq-fpill" onClick={onBack}>{backLabel}</button>
         <span className="aq-fpill" style={{ fontWeight: 600 }}>{species === 'free' ? 'Vẽ tự do' : `Vẽ ${(AQ_SPECIES[species]?.label || '').toLowerCase()}`}</span>
         <span className="grow" />
         <button type="button" className="aq-fpill" title="Thu nhỏ" aria-label="Thu nhỏ" onClick={() => zoomAt(1 / 1.3, ...mid())}>−</button>

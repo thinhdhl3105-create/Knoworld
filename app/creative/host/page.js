@@ -35,7 +35,7 @@ function saveBlob(blob, name) {
   a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
-const ART_STATUS = { ok: 'Đã duyệt', pending: 'Chờ duyệt', hidden: 'Đã ẩn' };
+const ART_STATUS = { ok: 'Đang hiện', pending: 'Chờ duyệt', hidden: 'Đã ẩn' };
 async function downloadArtZip(code, title, onProgress) {
   const all = await adminArt(code);
   const list = all.filter((a) => a.status !== 'hidden').reverse(); // cũ -> mới
@@ -690,6 +690,7 @@ function HostDraw({ room, st, offset, players, code, ping, reload, goWall }) {
   const over = leftS != null && leftS <= 0;
   const pending = art.filter((a) => a.status === 'pending');
   const roundArt = started ? art.filter((a) => ms(a.created_at) >= started - 5000) : [];
+  const recent = started ? roundArt : art.slice(0, 30); // v87: tranh nộp là lên Phòng Tranh ngay; ở đây chỉ để thầy ẩn bức không phù hợp
   const set = async (ids, status) => { try { await Promise.all(ids.map((id) => adminSetArt(id, status))); loadArt(); ping(); } catch (e) { setErr(ccError(e)); } };
   const timer = async (m) => { setErr(''); try { await adminDraw(code, m); await reload(); ping(); } catch (e) { setErr(ccError(e)); } };
   const endNow = async () => {
@@ -763,36 +764,37 @@ function HostDraw({ room, st, offset, players, code, ping, reload, goWall }) {
               <button type="button" className="cc-btn ghost" onClick={endNow}>⏹ Kết thúc ngay (tự nộp bài)</button>
             </div>
           )}
-          <span className="cc-hint">{!prompt ? 'Bốc đề trước, rồi bấm Bắt đầu vẽ.' : !started ? 'Bấm Bắt đầu: điện thoại cả lớp tự mở khung vẽ toàn màn hình, xoay ngang.' : over ? 'Tranh đã tự nộp. Duyệt bên dưới rồi mở Phòng Tranh để cả lớp bình chọn.' : 'Hết giờ tranh tự nộp vào hàng chờ duyệt.'}</span>
+          <span className="cc-hint">{!prompt ? 'Bốc đề trước, rồi bấm Bắt đầu vẽ.' : !started ? 'Bấm Bắt đầu: điện thoại cả lớp tự mở khung vẽ toàn màn hình, xoay ngang.' : over ? 'Tranh đã tự nộp và lên Phòng Tranh. Mở Phòng Tranh để cả lớp bình chọn.' : 'Hết giờ tranh tự nộp, lên Phòng Tranh ngay.'}</span>
         </div>
         <div className="cc-promptcard">
           <span className="cc-label">③ Đã nộp lượt này</span>
           <div className="cc-bigclock" style={{ color: 'var(--mint)' }}>{roundArt.length}<small style={{ fontSize: '.4em', color: 'var(--muted)' }}> / {st?.players ?? players.length}</small></div>
           <div className="cc-progress"><i style={{ width: `${players.length ? Math.min(100, (roundArt.length / players.length) * 100) : 0}%` }} /></div>
           <button type="button" className="cc-btn mint" onClick={async () => { if (pending.length) await set(pending.map((a) => a.id), 'ok'); goWall(); }}>
-            <span className="material-symbols-outlined" style={{ fontSize: 18 }}>how_to_vote</span>{pending.length ? `Duyệt ${pending.length} tranh & mở Phòng Tranh bình chọn` : 'Mở Phòng Tranh để bình chọn'}
+            <span className="material-symbols-outlined" style={{ fontSize: 18 }}>how_to_vote</span>{'Mở Phòng Tranh để bình chọn'}
           </button>
         </div>
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <span className="cc-label">Hàng chờ duyệt ({pending.length})</span>
+        <span className="cc-label">{started ? 'Tranh lượt này' : 'Tranh vừa nộp'} ({recent.length}) · đã lên Phòng Tranh, ẩn bức nào không phù hợp</span>
         <span style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
-          {pending.length > 1 && <button type="button" className="cc-btn mint sm" onClick={() => set(pending.map((a) => a.id), 'ok')}>Duyệt tất cả</button>}
+          {pending.length > 0 && <button type="button" className="cc-btn mint sm" onClick={() => set(pending.map((a) => a.id), 'ok')}>Đăng {pending.length} tranh cũ còn chờ</button>}
           <DlBtn label={`Tải tất cả tranh lớp này (.zip)`} run={(p) => downloadArtZip(code, room.title, p)} />
         </span>
       </div>
-      {pending.length ? (
+      {recent.length ? (
         <div className="cc-masonry wide">
-          {pending.map((a) => (
+          {recent.map((a) => (
             <Pin key={a.id} a={{ ...a, pending: false }} extra={(
-              <div style={{ display: 'flex', gap: 6, marginTop: 4 }}>
-                <button type="button" className="cc-btn mint sm" onClick={() => set([a.id], 'ok')}>Duyệt</button>
-                <button type="button" className="cc-btn ghost sm" onClick={() => set([a.id], 'hidden')}>Ẩn</button>
+              <div style={{ display: 'flex', gap: 6, marginTop: 4, alignItems: 'center' }}>
+                <span className="cc-hint">{ART_STATUS[a.status] || a.status}</span>
+                {a.status !== 'ok' && <button type="button" className="cc-btn mint sm" onClick={() => set([a.id], 'ok')}>Hiện</button>}
+                {a.status !== 'hidden' && <button type="button" className="cc-btn ghost sm" onClick={() => set([a.id], 'hidden')}>Ẩn</button>}
               </div>
             )} />
           ))}
         </div>
-      ) : <div className="cc-empty">Chưa có tranh chờ duyệt.</div>}
+      ) : <div className="cc-empty">Chưa có tranh nào được nộp.</div>}
     </>
   );
 }

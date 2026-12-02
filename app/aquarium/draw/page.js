@@ -3,11 +3,12 @@
 // v84: AQUARIUM ISLAND — điện thoại của học sinh (không cần tài khoản).
 // /aquarium/draw?r=MÃ : chọn loài -> vẽ toàn màn hình -> đặt tên -> thả xuống bể -> cho ăn, gọi bé lại.
 // v85: màn Bình chọn — thả tim cho những con đẹp nhất (mỗi bạn 3 tim/bể, bấm lại để rút).
+// v87: thả rồi vẫn chỉnh lại được: vẽ lại / tô thêm, đổi tên, đổi kiểu bơi (chỉ máy đã vẽ mới sửa được).
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Studio, { studioGoLandscape, studioLeaveLandscape } from '../Studio';
 import { AQ_W, AQ_H, AQ_MOVES, AQ_SPECIES, AQ_SPECIES_ORDER, drawGuide, makeSprite, speciesLabel } from '@/lib/aquariumArt';
-import { aqError, aqRoom, aqRelease, aqChannel, aqNormRoom, aqPublicUrl, aqList, aqHeart, aqMyHearts, AQ_HEARTS } from '@/lib/aquarium';
+import { aqError, aqRoom, aqRelease, aqEdit, loadImage, aqChannel, aqNormRoom, aqPublicUrl, aqList, aqHeart, aqMyHearts, AQ_HEARTS } from '@/lib/aquarium';
 
 const mineKey = (r) => `aq_mine_${r}`;
 const readMine = (r) => { try { return JSON.parse(localStorage.getItem(mineKey(r)) || '[]'); } catch { return []; } };
@@ -39,6 +40,9 @@ export default function AquariumDraw() {
   const [all, setAll] = useState(null);
   const [voted, setVoted] = useState(() => new Set());
   const [voteMsg, setVoteMsg] = useState('');
+  const [editing, setEditing] = useState(null); // v87: con đang chỉnh (null = vẽ con mới)
+  const [loadingArt, setLoadingArt] = useState(false);
+  const touched = useRef(false);
   const studioRef = useRef(null), preview = useRef(null), ch = useRef(null), feedCd = useRef(0);
 
   useEffect(() => {
@@ -63,12 +67,48 @@ export default function AquariumDraw() {
   }, [room]);
   useEffect(() => { if (cur && !mine.some((m) => m.id === cur.id)) { setCur(mine[mine.length - 1] || null); if (!mine.length) setScreen('pick'); } }, [mine, cur]);
 
-  const startDraw = (sp) => { studioGoLandscape(); setSpecies(sp); studioRef.current?.reset(sp); setErr(''); setScreen('details'); setStudio(true); };
-  const closeStudio = useCallback(() => {
-    setStudio(false); studioLeaveLandscape();
+  const paintPreview = useCallback(() => {
     const pv = preview.current?.getContext('2d'); const s = studioRef.current;
     if (pv && s) { pv.clearRect(0, 0, AQ_W, AQ_H); pv.drawImage(s.guide, 0, 0); pv.drawImage(s.art, 0, 0); }
   }, []);
+  const startDraw = (sp) => { studioGoLandscape(); setEditing(null); setName(''); setSpecies(sp); studioRef.current?.reset(sp); setErr(''); setScreen('details'); setStudio(true); };
+  const closeStudio = useCallback(() => { setStudio(false); studioLeaveLandscape(); paintPreview(); }, [paintPreview]);
+  const openStudio = () => { studioGoLandscape(); touched.current = true; setStudio(true); };
+
+  // v87: chỉnh lại con đã thả — mở lại hình gốc, tên, kiểu bơi
+  const startEdit = async (item) => {
+    if (!item?.key) { setNote('Con này được thả trước bản cập nhật nên chưa chỉnh được. Vẽ một con mới nhé!'); return; }
+    setErr(''); setNote(''); setEditing(item); touched.current = false;
+    setSpecies(item.species); setMove(item.move || 'fish'); setName(item.name || '');
+    studioRef.current?.reset(item.species); setScreen('details');
+    if (item.src) {
+      setLoadingArt(true);
+      try { const img = await loadImage(item.src); studioRef.current?.load(img); } catch { setErr('Không mở lại được hình cũ. Bạn có thể vẽ lại từ đầu.'); }
+      finally { setLoadingArt(false); }
+    }
+    requestAnimationFrame(paintPreview);
+  };
+  const cancelEdit = () => { setEditing(null); setErr(''); setName(''); setScreen(cur ? 'swim' : 'pick'); };
+  const saveEdit = async () => {
+    const s = studioRef.current; const n = name.trim();
+    if (!n) { setErr('Đặt tên cho con vật trước khi lưu nhé.'); return; }
+    let sprite = null;
+    if (touched.current) {
+      if (!s?.dirty()) { setErr('Khung vẽ đang trống. Vẽ lại một chút hoặc bấm Hủy để giữ hình cũ.'); return; }
+      sprite = makeSprite(species, s.art);
+      if (!sprite) { setErr('Hình còn nhỏ quá, vẽ thêm một chút nhé.'); return; }
+    }
+    setSending(true); setErr('');
+    try {
+      const mv = species === 'free' ? move : species;
+      const row = await aqEdit(room.code, { id: editing.id, key: editing.key, name: n, owner: owner.trim(), move: mv, sprite, src: sprite ? s.art : null });
+      try { localStorage.setItem('aq_owner', owner.trim()); } catch { /* ignore */ }
+      ch.current?.send('edit', row);
+      const item = { ...editing, name: row.name, move: row.move, path: row.image_path, src: row.src_path || editing.src };
+      const list = mine.map((m) => (m.id === item.id ? item : m)); setMine(list); writeMine(room.code, list); setCur(item);
+      setEditing(null); setName(''); setScreen('swim'); setNote(`Đã lưu "${row.name}". Nhìn lên màn chiếu nhé!`);
+    } catch (e) { setErr(aqError(e)); } finally { setSending(false); }
+  };
 
   const release = async () => {
     const s = studioRef.current; const n = name.trim();
@@ -79,10 +119,10 @@ export default function AquariumDraw() {
     setSending(true); setErr('');
     try {
       const mv = species === 'free' ? move : species;
-      const row = await aqRelease(room.code, sprite, { species, move: mv, name: n, owner: owner.trim() });
+      const row = await aqRelease(room.code, sprite, { species, move: mv, name: n, owner: owner.trim(), src: s.art });
       try { localStorage.setItem('aq_owner', owner.trim()); } catch { /* ignore */ }
       ch.current?.send('new', row);
-      const item = { id: row.id, name: row.name, species: row.species, move: row.move, path: row.image_path };
+      const item = { id: row.id, name: row.name, species: row.species, move: row.move, path: row.image_path, src: row.src_path || null, key: row.edit_key };
       const list = [...mine, item]; setMine(list); writeMine(room.code, list); setCur(item);
       setName(''); setScreen('swim'); setNote(`"${row.name}" đã xuống bể! Nhìn lên màn chiếu nhé.`);
     } catch (e) { setErr(aqError(e)); } finally { setSending(false); }
@@ -133,7 +173,7 @@ export default function AquariumDraw() {
       <div className="aq-phone">
         <div className="aq-top"><Link href="/aquarium" className="aq-back">‹ Aquarium Island</Link><span className="grow" /><a className="aq-back" href={`/aquarium?r=${room.code}`}>Xem bể ›</a></div>
         <div className="aq-tabs" role="tablist" aria-label={room.title}>
-          <button type="button" role="tab" aria-selected={screen !== 'vote'} onClick={() => setScreen(mine.length && cur ? 'swim' : 'pick')}>{mine.length ? 'Con của bạn' : 'Vẽ'}</button>
+          <button type="button" role="tab" aria-selected={screen !== 'vote'} onClick={() => { setEditing(null); setScreen(mine.length && cur ? 'swim' : 'pick'); }}>{mine.length ? 'Con của bạn' : 'Vẽ'}</button>
           <button type="button" role="tab" aria-selected={screen === 'vote'} onClick={() => { setVoteMsg(''); setScreen('vote'); }}>Bình chọn ♥</button>
         </div>
 
@@ -151,11 +191,15 @@ export default function AquariumDraw() {
 
         <div className="aq-sheet" hidden={screen !== 'details'}>
           <div className="aq-row" style={{ justifyContent: 'space-between' }}>
-            <button type="button" className="aq-link" onClick={() => setScreen('pick')}>‹ Đổi loài</button>
-            <span className="aq-cls">{species === 'free' ? 'Vẽ tự do' : AQ_SPECIES[species].label}</span>
+            {editing
+              ? <button type="button" className="aq-link" onClick={cancelEdit}>‹ Hủy chỉnh sửa</button>
+              : <button type="button" className="aq-link" onClick={() => setScreen('pick')}>‹ Đổi loài</button>}
+            <span className="aq-cls">{editing ? `Chỉnh sửa · ${editing.name}` : species === 'free' ? 'Vẽ tự do' : AQ_SPECIES[species].label}</span>
           </div>
           <div className="aq-pad"><canvas ref={preview} width={AQ_W} height={AQ_H} /></div>
-          <button type="button" className="aq-light" onClick={() => { studioGoLandscape(); setStudio(true); }}>Mở lại khung vẽ</button>
+          {loadingArt && <p className="aq-sub">Đang mở lại hình của bạn…</p>}
+          <button type="button" className="aq-light" disabled={loadingArt} onClick={openStudio}>{editing ? 'Vẽ lại / tô thêm' : 'Mở lại khung vẽ'}</button>
+          {editing && !editing.src && <p className="aq-sub">Hình cũ không mở lại được, bấm Vẽ lại để vẽ hình mới. Không vẽ thì giữ nguyên hình cũ.</p>}
           {species === 'free' && (
             <div className="aq-field"><span>Con vật của bạn di chuyển thế nào?</span>
               <div className="aq-moves">{Object.entries(AQ_MOVES).map(([k, v]) => <button key={k} type="button" aria-pressed={move === k} onClick={() => setMove(k)}>{v}</button>)}</div>
@@ -164,7 +208,9 @@ export default function AquariumDraw() {
           <label className="aq-field">Tên con vật<input id="aq-name" maxLength={16} placeholder="Ví dụ: Bé Bọt Biển" value={name} onChange={(e) => setName(e.target.value)} /></label>
           <label className="aq-field">Tên bạn (không bắt buộc)<input id="aq-owner" maxLength={24} placeholder="Ví dụ: Minh Anh" value={owner} onChange={(e) => setOwner(e.target.value)} /></label>
           {err && <div className="aq-err" role="alert">{err}</div>}
-          <button type="button" className="aq-primary aq-go" disabled={sending || !room.open} onClick={release}>{sending ? 'Đang thả…' : 'Thả xuống biển'}</button>
+          {editing
+            ? <button type="button" className="aq-primary aq-go" disabled={sending || loadingArt || !room.open} onClick={saveEdit}>{sending ? 'Đang lưu…' : 'Lưu thay đổi'}</button>
+            : <button type="button" className="aq-primary aq-go" disabled={sending || !room.open} onClick={release}>{sending ? 'Đang thả…' : 'Thả xuống biển'}</button>}
         </div>
 
         {screen === 'vote' && (
@@ -206,12 +252,14 @@ export default function AquariumDraw() {
               <button type="button" className="aq-primary" onClick={feed}>Rắc mồi</button>
               <button type="button" onClick={call}>Gọi bé lại</button>
             </div>
+            <button type="button" className="aq-light" onClick={() => startEdit(cur)}>✏️ Chỉnh sửa con này</button>
             <p role="status">{note || 'Nhìn lên màn chiếu: con của bạn sẽ phát sáng khi bạn gọi.'}</p>
             <button type="button" className="aq-link" onClick={() => { setNote(''); setScreen('pick'); }}>+ Vẽ thêm một con khác</button>
           </div>
         )}
       </div>
-      <Studio ref={studioRef} open={studio} species={species} onDone={closeStudio} onBack={() => { setStudio(false); studioLeaveLandscape(); setScreen('pick'); }} />
+      <Studio ref={studioRef} open={studio} species={species} onDone={closeStudio} backLabel={editing ? '‹ Xong' : '‹ Đổi loài'}
+        onBack={() => { if (editing) { closeStudio(); return; } setStudio(false); studioLeaveLandscape(); setScreen('pick'); }} />
     </div>
   );
 }
