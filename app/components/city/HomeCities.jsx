@@ -30,6 +30,9 @@ function Plane({ size = 64 }) {
 }
 
 export default function HomeCities() {
+  // v88: admin thấy thêm nút WorkStation (thành phố làm việc: ra đề, in phiếu, chấm trắc nghiệm)
+  const { user: me } = useAuth();
+  const isAdmin = (me?.email || '').toLowerCase() === CC_ADMIN_EMAIL;
   // v69: mở thẳng Creative City khi link có ?city=creative (menu, nút quay lại) — không trượt qua Knoworld City trước.
   const sp = useSearchParams();
   const want = sp?.get('city') === 'creative' ? 'creative' : 'knoworld';
@@ -98,6 +101,11 @@ export default function HomeCities() {
         <button type="button" role="tab" aria-selected={city === 'creative'} className={city === 'creative' ? 'on' : ''} onClick={() => go('creative')}>
           <span className="material-symbols-outlined">flight</span>Creative City
         </button>
+        {isAdmin && (
+          <Link href="/workstation" className="kwh-ws" title="WorkStation — chỉ admin">
+            <span className="material-symbols-outlined">precision_manufacturing</span>WorkStation
+          </Link>
+        )}
       </div>
     </section>
   );

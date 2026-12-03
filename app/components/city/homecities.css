@@ -11,6 +11,9 @@
 .kwh-switch button { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border-radius: 999px; border: 0; background: none; color: #c8c4d7; font: 600 12.5px/1 Inter, sans-serif; white-space: nowrap; cursor: pointer; }
 .kwh-switch button.on { background: #c6bfff; color: #1b1540; }
 .kwh-switch button .material-symbols-outlined { font-size: 17px; }
+.kwh-switch .kwh-ws { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border-radius: 999px; color: #ffb547; font: 600 12.5px/1 Inter, sans-serif; white-space: nowrap; text-decoration: none; border-left: 1px solid rgba(255,255,255,.12); }
+.kwh-switch .kwh-ws:hover { background: rgba(255,181,71,.14); }
+.kwh-switch .kwh-ws .material-symbols-outlined { font-size: 17px; }
 .kwh-dot { width: 8px; height: 8px; border-radius: 50%; }
 .kwh[data-city="creative"] .kwh-switch { bottom: 22px; }
 @media (max-width: 767px) { .kwh-switch, .kwh[data-city="creative"] .kwh-switch { bottom: 60px; left: 12px; transform: none; } }

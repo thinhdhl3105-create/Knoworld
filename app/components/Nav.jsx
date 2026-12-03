@@ -26,6 +26,7 @@ const CASE_STUDIES = [
 
 const ADMIN_LINKS = [
   { href: '/island', label: "Thinh's Island", icon: 'sailing' },
+  { href: '/workstation', label: 'WorkStation', icon: 'precision_manufacturing' }, // v88: ra đề, in phiếu, chấm trắc nghiệm
   { href: '/admin/visitors', label: 'Visitors', icon: 'group' },
   { href: '/admin/reviews', label: 'Reviews', icon: 'reviews' },
   { href: '/admin/access', label: 'Access', icon: 'admin_panel_settings' },

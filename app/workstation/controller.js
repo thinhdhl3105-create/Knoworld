@@ -1,0 +1,619 @@
+// v88: WorkStation — điều khiển 4 trạm (Ra Đề, In Phiếu, Chấm Thi, Kho Điểm) + lưu Supabase.
+// mountWorkStation(host) dựng giao diện trong host và trả về hàm dọn dẹp.
+import { SHEET, LETTERS, sheetLayout, sheetSVG, esc, makeVersions, OMR, svgToCanvas, simulateClass, buildExamPages } from '@/lib/workstation/engine';
+import { SAMPLE_EXAM, SAMPLE_BANK, SAMPLE_ROSTER } from '@/lib/workstation/sample';
+import * as store from '@/lib/workstation/store';
+import { createWorkCity, WS_DISTRICTS } from '../components/city/createWorkCity';
+import { WS_HTML } from './view';
+
+export function mountWorkStation(host) {
+host.innerHTML = WS_HTML;
+const root = host.firstElementChild;
+const $ = (id) => root.querySelector('#' + id);
+const qa = (sel) => root.querySelectorAll(sel);
+const cleanups = [];
+let XLSX = null;
+const xlsx = async () => (XLSX || (XLSX = await import('xlsx')));
+let LIVE = false;
+const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }));
+let EXAM = Object.assign({ id: null }, SAMPLE_EXAM);
+let BANK = SAMPLE_BANK.map((q) => ({ q: q.q, o: q.o.slice() }));
+const OPTS = { shuffleQ: true, shuffleO: true };
+let VERSIONS = makeVersions(BANK, EXAM.versions, EXAM.seed, OPTS);
+let ROSTER = new Map(SAMPLE_ROSTER), rosterSample = true, EXAMS = [];
+let RESULTS = [], gFilter = 'all', rFilter = 'all', seq = 0, busy = false;
+const PANELS = [
+  { id: 'bank', name: 'Xưởng Ra Đề', c: '#7ee8ff' }, { id: 'print', name: 'Xưởng In Phiếu', c: '#ffd27a' },
+  { id: 'grade', name: 'Phòng Chấm Thi', c: '#5ee0a0' }, { id: 'report', name: 'Kho Điểm', c: '#c6bfff' },
+];
+const fmt = (x, d = 2) => (x == null || isNaN(x) ? '–' : (+x).toFixed(d).replace(/\.?0+$/, '').replace('.', ','));
+
+/* ---------- tiện ích ---------- */
+let toastT;
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 3200); }
+const LIBS = {
+  pdf: ['https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js', 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'],
+  jspdf: ['https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'],
+  h2c: ['https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js'],
+};
+const loaded = {};
+function loadLib(k) {
+  if (k === 'xlsx') return xlsx();
+  return loaded[k] || (loaded[k] = LIBS[k].reduce((p, u) => p.then(() => new Promise((res, rej) => {
+    const s = document.createElement('script'); s.src = u; s.onload = res; s.onerror = () => { delete loaded[k]; rej(new Error('Không tải được thư viện, kiểm tra mạng rồi thử lại.')); }; document.head.appendChild(s);
+  })), Promise.resolve()));
+}
+async function saveFile(filename, data, mime) {
+  const blob = data instanceof Blob ? data : new Blob([data], { type: mime || 'application/octet-stream' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  toast('Đã tải ' + filename);
+}
+const n = () => BANK.length;
+const versionOf = (code) => VERSIONS.find((v) => String(v.code) === String(code));
+const examMeta = () => ({ course: EXAM.course, title: EXAM.title, className: EXAM.className, date: EXAM.date });
+
+/* ---------- điều hướng ---------- */
+let city;
+function openPanel(id) {
+  $('ws').hidden = false; $('modal').hidden = true;
+  qa('[data-panel]').forEach((p) => { p.hidden = p.dataset.panel !== id; });
+  renderSteps(id); RENDER[id] && RENDER[id]();
+  $('wsBody').scrollTop = 0;
+  try { history.replaceState(null, '', '#' + id); } catch (e) { /* ignore */ }
+}
+function closePanel() { $('ws').hidden = true; try { history.replaceState(null, '', '#city'); } catch (e) { /* ignore */ } }
+function renderSteps(active) {
+  const flagged = RESULTS.filter((r) => r.status === 'warn').length;
+  const cnt = { bank: `${n()} câu`, print: `${VERSIONS.length} mã`, grade: RESULTS.length ? `${RESULTS.length} phiếu${flagged ? ' · ' + flagged + ' cần xem' : ''}` : '', report: '' };
+  $('steps').innerHTML = PANELS.map((p, i) => `<button type="button" class="step${p.id === active ? ' on' : ''}" data-go="${p.id}" style="--c:${p.c}"><i>${i + 1}</i>${p.name}<span class="cnt">${cnt[p.id]}</span></button>`).join('');
+  const on = $('steps').querySelector('.on'); if (on) $('steps').scrollLeft = on.offsetLeft - 8;
+}
+$('steps').addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (b) openPanel(b.dataset.go); });
+$('wsBack').addEventListener('click', closePanel);
+
+/* ---------- thành phố + thẻ khu ---------- */
+function selectDistrict(id) {
+  const d = WS_DISTRICTS.find((x) => x.id === id); if (!d) return;
+  city && city.focus(id);
+  qa('.chip').forEach((c) => c.classList.toggle('on', c.dataset.id === id));
+  const card = $('dcard'); card.hidden = false; card.style.setProperty('--c', d.color);
+  $('dcName').innerHTML = (d.step != null ? `<i>${d.step + 1}</i>` : '') + esc(d.name);
+  let desc = d.desc;
+  if (id === 'hub') {
+    const g = RESULTS.filter((r) => r.score != null).length, w = RESULTS.filter((r) => r.status === 'warn').length;
+    desc += ` Hiện tại: ${EXAM.title} · ${EXAM.className} · ${VERSIONS.length} mã đề · ${n()} câu · đã chấm ${g} phiếu${w ? `, ${w} phiếu chờ duyệt` : ''}.`;
+  }
+  $('dcDesc').textContent = desc;
+  const acts = $('dcActs');
+  if (d.empty) acts.innerHTML = '<button class="btn" type="button" disabled>Sắp xây</button>';
+  else if (id === 'hub') acts.innerHTML = PANELS.map((p, i) => `<button class="btn sm" type="button" data-open="${p.id}">${i + 1}. ${p.name.replace(/^(Xưởng|Phòng) /, '')}</button>`).join('');
+  else acts.innerHTML = `<button class="btn pri" type="button" data-open="${id}">Vào trạm</button>`;
+  acts.style.flexWrap = 'wrap';
+}
+$('dcActs').addEventListener('click', (e) => { const b = e.target.closest('[data-open]'); if (b) openPanel(b.dataset.open); });
+$('dcardX').addEventListener('click', () => { $('dcard').hidden = true; city && city.home(); qa('.chip').forEach((c) => c.classList.remove('on')); });
+$('brandBtn').addEventListener('click', () => { closePanel(); $('dcard').hidden = true; city && city.home(); });
+$('chips').innerHTML = WS_DISTRICTS.filter((d) => !d.empty).map((d) => `<button class="chip" type="button" data-id="${d.id}" style="--c:${d.color}">${d.step != null ? `<i>${d.step + 1}</i>` : '<i>★</i>'}${esc(d.short)}</button>`).join('');
+$('chips').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (b) selectDistrict(b.dataset.id); });
+$('startBtn').addEventListener('click', () => openPanel('grade'));
+
+/* ---------- 1. Xưởng Ra Đề ---------- */
+const VER_OPTIONS = [2, 3, 4, 6, 8];
+function renderBank() {
+  $('fCourse').value = EXAM.course; $('fTitle').value = EXAM.title; $('fClass').value = EXAM.className; $('fDate').value = EXAM.date; $('fMin').value = EXAM.minutes;
+  $('fVer').innerHTML = VER_OPTIONS.map((k) => `<button type="button" data-k="${k}" class="${k === EXAM.versions.length ? 'on' : ''}">${k}</button>`).join('');
+  $('fShQ').checked = OPTS.shuffleQ; $('fShO').checked = OPTS.shuffleO;
+  $('bankCount').textContent = `${n()} câu · tối đa ${SHEET.maxQ}`;
+  $('qlist').innerHTML = BANK.map((q, i) => `<div class="qrow"><b>${i + 1}</b><div><p>${esc(q.q)}</p><div class="ok">${esc(q.o[0])}</div>${q.o.slice(1).map((t) => `<div class="no">${esc(t)}</div>`).join('')}</div></div>`).join('');
+  renderVersions();
+}
+function renderVersions() {
+  $('vcards').innerHTML = VERSIONS.map((v) => `<div class="vcard"><header><b>${v.code}</b><span>${v.items.length} câu</span></header><div class="keystrip">${v.items.map((it, i) => `<span><small>${i + 1}</small>${LETTERS[it.key]}</span>`).join('')}</div></div>`).join('');
+}
+['fCourse', 'fTitle', 'fClass', 'fDate', 'fMin'].forEach((id) => $(id).addEventListener('change', () => {
+  EXAM.course = $('fCourse').value.trim() || EXAM.course; EXAM.title = $('fTitle').value.trim() || EXAM.title; EXAM.className = $('fClass').value.trim() || EXAM.className;
+  EXAM.date = $('fDate').value || EXAM.date; EXAM.minutes = Math.max(5, Math.min(180, +$('fMin').value || EXAM.minutes));
+  saveExamSoon(); renderExamSel();
+}));
+let pendingVer = null;
+$('fVer').addEventListener('click', (e) => { const b = e.target.closest('[data-k]'); if (!b) return; pendingVer = +b.dataset.k; [...$('fVer').children].forEach((x) => x.classList.toggle('on', x === b)); });
+$('genBtn').addEventListener('click', () => {
+  if (RESULTS.some((r) => !r.sim)) return toast('Bài này đã có phiếu chấm. Xoá tất cả phiếu ở Phòng Chấm Thi trước, hoặc tạo bài kiểm tra mới.');
+  const k = pendingVer || EXAM.versions.length;
+  EXAM.versions = Array.from({ length: k }, (_, i) => 101 + i); EXAM.seed = (EXAM.seed + 1) % 100000;
+  OPTS.shuffleQ = $('fShQ').checked; OPTS.shuffleO = $('fShO').checked;
+  VERSIONS = makeVersions(BANK, EXAM.versions, EXAM.seed, OPTS);
+  const had = RESULTS.length; RESULTS = []; renderVersions(); renderSteps('bank'); saveExamSoon(0);
+  toast(`Đã tạo ${k} mã đề mới${had ? ', kết quả chấm cũ đã được xoá' : ''}.`);
+});
+$('toPrint').addEventListener('click', () => openPanel('print'));
+$('bankTpl').addEventListener('click', async () => {
+  try {
+    await loadLib('xlsx');
+    const ws = XLSX.utils.aoa_to_sheet([['Câu hỏi', 'Đáp án đúng', 'Đáp án sai 1', 'Đáp án sai 2', 'Đáp án sai 3'], ...BANK.slice(0, 3).map((q) => [q.q, ...q.o])]);
+    ws['!cols'] = [{ wch: 60 }, { wch: 34 }, { wch: 30 }, { wch: 30 }, { wch: 30 }];
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Ngân hàng câu hỏi');
+    await saveFile('Mau ngan hang cau hoi.xlsx', XLSX.write(wb, { type: 'array', bookType: 'xlsx' }));
+  } catch (e) { toast(e.message); }
+});
+$('bankFile').addEventListener('change', async (e) => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  if (RESULTS.some((r) => !r.sim)) return toast('Bài này đã có phiếu chấm. Tạo bài kiểm tra mới rồi nhập câu hỏi.');
+  try {
+    await loadLib('xlsx');
+    const wb = XLSX.read(await f.arrayBuffer()), rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' });
+    const qs = rows.map((r) => r.map((c) => String(c).trim())).filter((r) => r[0] && r[1] && r[2] && r[3] && r[4] && !/^câu hỏi$/i.test(r[0])).map((r) => ({ q: r[0], o: r.slice(1, 5) }));
+    if (!qs.length) return toast('Không thấy câu hỏi nào. File cần 5 cột: Câu hỏi, Đáp án đúng, 3 đáp án sai.');
+    BANK = qs.slice(0, SHEET.maxQ); VERSIONS = makeVersions(BANK, EXAM.versions, EXAM.seed, OPTS); RESULTS = [];
+    renderBank(); renderSteps('bank'); saveExamSoon(0); toast(`Đã nhập ${BANK.length} câu${qs.length > SHEET.maxQ ? ` (cắt còn ${SHEET.maxQ} câu)` : ''}.`);
+  } catch (err) { toast('Không đọc được file: ' + err.message); }
+});
+
+/* ---------- 2. Xưởng In Phiếu ---------- */
+let pv = 'sheet';
+function renderPrint() {
+  $('dlList').innerHTML = `<button class="btn pri" type="button" data-dl="sheet">Phiếu trả lời (PDF)<span>A4 · ${n()} câu · in theo số SV</span></button>`
+    + VERSIONS.map((v) => `<button class="btn" type="button" data-dl="exam" data-code="${v.code}">Đề thi mã ${v.code} (PDF)<span>${v.items.length} câu</span></button>`).join('')
+    + `<button class="btn" type="button" data-dl="keys">Đáp án tất cả mã đề (Excel)<span>để lưu hồ sơ</span></button>`;
+  $('dlHint').textContent = `Gợi ý chia đề: ${VERSIONS.length} mã đề xen kẽ theo hàng ghế, ví dụ ${VERSIONS.map((v) => v.code).join(' → ')} rồi lặp lại.`;
+  $('pvSeg').innerHTML = `<button type="button" data-pv="sheet" class="${pv === 'sheet' ? 'on' : ''}">Phiếu</button>` + VERSIONS.map((v) => `<button type="button" data-pv="${v.code}" class="${pv == v.code ? 'on' : ''}">${v.code}</button>`).join('');
+  renderPreview();
+}
+function renderPreview() {
+  const box = $('pvBox');
+  if (pv === 'sheet' || !versionOf(pv)) { pv = 'sheet'; box.innerHTML = sheetSVG(n(), examMeta()); return; }
+  box.innerHTML = '<div class="xp-wrap" id="xpWrap"></div>';
+  const wrap = $('xpWrap'), pages = buildExamPages(versionOf(pv), BANK, EXAM, wrap);
+  pages.slice(1).forEach((p) => p.remove());
+  const fitPv = () => { const p = wrap.querySelector('.xp'); if (p) p.style.transform = `scale(${wrap.clientWidth / p.offsetWidth})`; };
+  fitPv(); new ResizeObserver(fitPv).observe(wrap);
+}
+$('pvSeg').addEventListener('click', (e) => { const b = e.target.closest('[data-pv]'); if (!b) return; pv = b.dataset.pv; [...$('pvSeg').children].forEach((x) => x.classList.toggle('on', x === b)); renderPreview(); });
+$('dlList').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-dl]'); if (!b || b.disabled) return;
+  const old = b.innerHTML; b.disabled = true; b.firstChild.textContent = 'Đang tạo file… ';
+  try {
+    if (b.dataset.dl === 'sheet') await downloadSheetPdf();
+    else if (b.dataset.dl === 'exam') await downloadExamPdf(versionOf(b.dataset.code));
+    else await downloadKeys();
+  } catch (err) { toast(err.message || 'Không tạo được file.'); }
+  b.innerHTML = old; b.disabled = false;
+});
+async function downloadSheetPdf() {
+  await loadLib('jspdf');
+  const c = await svgToCanvas(sheetSVG(n(), examMeta()), 11.81);
+  const pdf = new jspdf.jsPDF({ unit: 'mm', format: 'a4', compress: true });
+  pdf.addImage(c.toDataURL('image/png'), 'PNG', 0, 0, 210, 297);
+  await saveFile(`Phieu tra loi ${n()} cau.pdf`, pdf.output('arraybuffer'));
+}
+async function downloadExamPdf(v) {
+  await Promise.all([loadLib('jspdf'), loadLib('h2c')]);
+  try { await document.fonts.ready; } catch (e) { /* ignore */ }
+  const pages = buildExamPages(v, BANK, EXAM, $('examPages'));
+  const pdf = new jspdf.jsPDF({ unit: 'mm', format: 'a4', compress: true });
+  for (let i = 0; i < pages.length; i++) {
+    const c = await html2canvas(pages[i], { scale: 2.4, backgroundColor: '#ffffff', logging: false });
+    if (i) pdf.addPage();
+    pdf.addImage(c.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, 210, 297);
+  }
+  $('examPages').innerHTML = '';
+  await saveFile(`De thi ma ${v.code}.pdf`, pdf.output('arraybuffer'));
+}
+async function downloadKeys() {
+  await loadLib('xlsx');
+  const head = ['Câu', ...VERSIONS.map((v) => 'Mã ' + v.code)];
+  const rows = Array.from({ length: n() }, (_, i) => [i + 1, ...VERSIONS.map((v) => LETTERS[v.items[i].key])]);
+  const map = [['Mã đề', 'Câu trên đề', 'Câu gốc trong ngân hàng', 'Đáp án']];
+  VERSIONS.forEach((v) => v.items.forEach((it, i) => map.push([v.code, i + 1, it.qi + 1, LETTERS[it.key]])));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([head, ...rows]), 'Đáp án');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(map), 'Đối chiếu câu gốc');
+  await saveFile(`Dap an ${EXAM.className}.xlsx`, XLSX.write(wb, { type: 'array', bookType: 'xlsx' }));
+}
+
+/* ---------- 3. Phòng Chấm Thi ---------- */
+function rosterText() { $('rosterInfo').textContent = ROSTER.size ? `${ROSTER.size} sinh viên${rosterSample ? ' (danh sách mẫu)' : ''}` : 'Chưa có danh sách lớp: cột A MSSV, cột B Họ tên'; }
+$('rosterFile').addEventListener('change', async (e) => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    await loadLib('xlsx');
+    const wb = XLSX.read(await f.arrayBuffer()), rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' });
+    const m = new Map(); rows.forEach((r) => { const id = String(r[0]).trim(); if (/^\d{7}$/.test(id)) m.set(id, String(r[1]).trim()); });
+    if (!m.size) return toast('Không thấy MSSV 7 số ở cột A. Dùng đúng mẫu: cột A MSSV, cột B Họ tên.');
+    ROSTER = m; rosterSample = false; rosterText(); RESULTS.forEach(evaluate); renderGrade(); saveExamSoon(0); RESULTS.forEach((r) => persistResult(r)); toast(`Đã nạp ${m.size} sinh viên.`);
+  } catch (err) { toast('Không đọc được file: ' + err.message); }
+});
+function thumbOf(src) { const c = document.createElement('canvas'), w = 120, h = Math.round(w * src.height / src.width); c.width = w; c.height = h; c.getContext('2d').drawImage(src, 0, 0, w, h); return c.toDataURL('image/jpeg', 0.7); }
+function setProg(i, total, txt) { $('prog').hidden = !total; $('prog').firstElementChild.style.width = total ? (100 * i / total) + '%' : '0'; $('progTxt').textContent = txt || ''; }
+
+async function gradeSource(src, label, truth) {
+  const t0 = performance.now(); const r = await OMR.grade(src, n()); const ms = performance.now() - t0;
+  const res = { id: ++seq, uuid: uuid(), exam_id: EXAM.id, label, thumb: thumbOf(src), ms, manual: {}, reviewed: false, truth, sim: !!truth };
+  if (!r.ok) { res.error = r.error; res.preview = src; }
+  else { res.omr = r; res.mssv = r.mssv.value; res.code = r.code.value; }
+  RESULTS.push(res); RESULTS.forEach(evaluate);
+  if (LIVE && !res.sim) {
+    try {
+      if (res.omr) { const blob = await new Promise((ok) => res.omr.canvas.toBlob(ok, 'image/jpeg', 0.72)); res.image_path = await store.uploadImage(`${EXAM.id}/${res.uuid}.jpg`, blob); }
+      await store.saveResult(resultRow(res)); setSave('Đã lưu');
+    } catch (e) { setSave('Lỗi lưu', true); toast(e.message); }
+  }
+}
+async function runSimulation() {
+  if (busy) return; busy = true; $('simBtn').disabled = true;
+  try {
+    setProg(0, 1, 'Đang in và tô 24 phiếu mô phỏng…');
+    const roster = [...ROSTER.entries()].slice(0, 24);
+    $('simNote').hidden = false;
+    const cls = await simulateClass(VERSIONS, BANK, roster.length >= 24 ? roster : SAMPLE_ROSTER, EXAM, (i, t) => setProg(i, t * 2, `Đang tạo phiếu mô phỏng ${i}/${t}…`));
+    for (let i = 0; i < cls.length; i++) {
+      await gradeSource(cls[i].canvas, `Phiếu mô phỏng ${i + 1}`, cls[i].s);
+      setProg(cls.length + i + 1, cls.length * 2, `Đang chấm ${i + 1}/${cls.length}…`); renderGrade();
+      await new Promise((r) => setTimeout(r, 0));
+    }
+    const avg = RESULTS.reduce((a, r) => a + r.ms, 0) / RESULTS.length;
+    setProg(0, 0, `Xong ${cls.length} phiếu, trung bình ${Math.round(avg)} ms mỗi phiếu.`);
+  } catch (e) { setProg(0, 0, 'Lỗi: ' + e.message); }
+  busy = false; $('simBtn').disabled = false; renderGrade();
+}
+$('simBtn').addEventListener('click', runSimulation);
+async function handleFiles(files) {
+  if (busy || !files.length) return; busy = true;
+  try {
+    const sources = [];
+    for (const f of files) {
+      if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) {
+        setProg(0, 1, 'Đang mở PDF…'); await loadLib('pdf');
+        const doc = await pdfjsLib.getDocument({ data: await f.arrayBuffer() }).promise;
+        for (let p = 1; p <= doc.numPages; p++) sources.push({ label: `${f.name} · trang ${p}`, get: async () => { const page = await doc.getPage(p), vp0 = page.getViewport({ scale: 1 }), sc = 1700 / Math.max(vp0.width, vp0.height), vp = page.getViewport({ scale: sc }); const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height; await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise; return c; } });
+      } else if (f.type.startsWith('image/')) {
+        sources.push({ label: f.name, get: async () => { const url = URL.createObjectURL(f), im = new Image(); im.src = url; await im.decode(); const sc = Math.min(1, 2400 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas'); c.width = Math.round(im.naturalWidth * sc); c.height = Math.round(im.naturalHeight * sc); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(url); return c; } });
+      }
+    }
+    if (!sources.length) { setProg(0, 0, 'Không có file PDF hoặc ảnh nào để chấm.'); busy = false; return; }
+    for (let i = 0; i < sources.length; i++) {
+      setProg(i, sources.length, `Đang chấm ${i + 1}/${sources.length}: ${sources[i].label}`);
+      try { await gradeSource(await sources[i].get(), sources[i].label); } catch (e) { RESULTS.push({ id: ++seq, uuid: uuid(), sim: true, label: sources[i].label, error: 'Không mở được trang này: ' + e.message, status: 'bad', flags: [] }); }
+      renderGrade(); await new Promise((r) => setTimeout(r, 0));
+    }
+    setProg(0, 0, `Xong ${sources.length} phiếu.`);
+  } catch (e) { setProg(0, 0, 'Lỗi: ' + e.message); }
+  busy = false; renderGrade();
+}
+$('scanFile').addEventListener('change', (e) => { const fs = [...e.target.files]; e.target.value = ''; handleFiles(fs); });
+const drop = $('drop');
+['dragenter', 'dragover'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', (e) => handleFiles([...e.dataTransfer.files]));
+
+function picksOf(res) {
+  return res.omr.answers.map((a, i) => (res.manual[i] !== undefined ? res.manual[i] : (['ok', 'light', 'erased'].includes(a.state) ? a.pick : null)));
+}
+function evaluate(res) {
+  res.flags = [];
+  if (res.error) { res.status = 'bad'; res.score = null; return res; }
+  const v = versionOf(res.code);
+  if (/\?/.test(res.mssv)) res.flags.push({ text: 'MSSV tô thiếu hoặc không rõ, sửa ở ô MSSV' });
+  else if (ROSTER.size && !ROSTER.has(res.mssv)) res.flags.push({ text: `MSSV ${res.mssv} không có trong danh sách lớp` });
+  const dup = RESULTS.find((o) => o !== res && o.mssv === res.mssv && !/\?/.test(res.mssv));
+  if (dup) res.flags.push({ text: `Trùng MSSV với phiếu #${dup.id}` });
+  if (!v) res.flags.push({ text: `Mã đề "${res.code}" không có trong bài này, chọn lại mã đề` });
+  res.omr.answers.forEach((a, i) => {
+    if (res.manual[i] !== undefined) return;
+    if (a.state === 'multi') res.flags.push({ q: i, text: `Câu ${i + 1}: tô ${a.marks.length} ô (${a.marks.map((k) => LETTERS[k]).join(', ')})` });
+    if (a.state === 'unsure') res.flags.push({ q: i, text: `Câu ${i + 1}: tô mờ, máy đoán ${LETTERS[a.pick]}` });
+  });
+  res.name = ROSTER.get(res.mssv) || '';
+  if (v) { const p = picksOf(res); res.correct = p.filter((x, i) => x != null && x === v.items[i].key).length; res.score = Math.round(res.correct * 1000 / n()) / 100; }
+  else { res.correct = null; res.score = null; }
+  res.status = res.reviewed ? 'done' : res.flags.length ? 'warn' : 'ok';
+  return res;
+}
+const STATUS = { ok: ['ok', 'Máy chấm'], warn: ['warn', 'Cần xem'], done: ['done', 'Đã duyệt'], bad: ['bad', 'Không đọc được'] };
+function renderGrade() {
+  rosterText();
+  const has = RESULTS.length > 0;
+  ['gStats', 'gFilters', 'gTableWrap'].forEach((id) => { $(id).hidden = !has; });
+  if (!has) return;
+  const cnt = { all: RESULTS.length, warn: RESULTS.filter((r) => r.status === 'warn').length, done: RESULTS.filter((r) => r.status === 'done').length, bad: RESULTS.filter((r) => r.status === 'bad').length };
+  const scored = RESULTS.filter((r) => r.score != null), avg = scored.reduce((a, r) => a + r.score, 0) / (scored.length || 1);
+  const ms = RESULTS.filter((r) => r.ms), speed = ms.reduce((a, r) => a + r.ms, 0) / (ms.length || 1);
+  $('gStats').innerHTML = `<div class="stat"><small>Đã chấm</small><b>${scored.length}<em> / ${RESULTS.length} phiếu</em></b></div>
+    <div class="stat"><small>Điểm trung bình</small><b>${fmt(avg)}</b></div>
+    <div class="stat"><small>Cần thầy xem</small><b style="color:${cnt.warn ? 'var(--warn)' : 'var(--ok)'}">${cnt.warn}</b></div>
+    <div class="stat"><small>Tốc độ chấm</small><b>${Math.round(speed)}<em> ms/phiếu</em></b></div>`;
+  $('gSeg').innerHTML = [['all', 'Tất cả'], ['warn', 'Cần xem'], ['done', 'Đã duyệt'], ['bad', 'Lỗi']].map(([k, t]) => `<button type="button" data-f="${k}" class="${gFilter === k ? 'on' : ''}">${t} ${cnt[k]}</button>`).join('');
+  const rows = RESULTS.filter((r) => gFilter === 'all' || r.status === gFilter);
+  $('gBody').innerHTML = rows.map((r) => {
+    const [cls, txt] = STATUS[r.status];
+    return `<tr data-id="${r.id}"><td class="num">${r.id}</td><td><img class="thumb" alt="" src="${r.thumb || ''}"></td>
+      <td class="mono">${esc(r.mssv || '–')}</td><td>${esc(r.name || (r.error ? r.label : 'Chưa khớp danh sách'))}${r.sim && !r.error ? ' <span class="hint">· mô phỏng</span>' : ''}</td><td class="mono">${esc(r.code || '–')}</td>
+      <td class="num">${r.correct == null ? '–' : r.correct + '/' + n()}</td><td class="num"><span class="score">${fmt(r.score)}</span></td>
+      <td><span class="pill ${cls}">${txt}${r.status === 'warn' ? ' · ' + r.flags.length : ''}</span></td></tr>`;
+  }).join('') || `<tr><td colspan="8" class="hint" style="padding:18px">Không có phiếu nào ở mục này.</td></tr>`;
+  renderSteps('grade');
+}
+$('gSeg').addEventListener('click', (e) => { const b = e.target.closest('[data-f]'); if (b) { gFilter = b.dataset.f; renderGrade(); } });
+$('gBody').addEventListener('click', (e) => { const tr = e.target.closest('tr[data-id]'); if (tr) openReview(+tr.dataset.id); });
+$('toReport').addEventListener('click', () => openPanel('report'));
+
+/* ---------- duyệt phiếu ---------- */
+let cur = null, editQ = null;
+function openReview(id) {
+  cur = RESULTS.find((r) => r.id === id); if (!cur) return; editQ = null;
+  $('modal').hidden = false; drawReview();
+}
+function drawReview() {
+  const r = cur, cv = $('mCanvas'), x = cv.getContext('2d');
+  $('mTitle').textContent = `Phiếu #${r.id}${r.name ? ' · ' + r.name : ''}`;
+  if (r.error) {
+    const src = r.preview; cv.width = src ? src.width : 600; cv.height = src ? src.height : 400;
+    if (src) x.drawImage(src, 0, 0);
+    else if (r.thumb) { const im = new Image(); im.onload = () => { cv.width = im.width * 4; cv.height = im.height * 4; x.drawImage(im, 0, 0, cv.width, cv.height); }; im.src = r.thumb; }
+    $('mFlags').innerHTML = `<div class="flag"><span>${esc(r.error)}</span></div>`;
+    $('mGrid').innerHTML = ''; $('mMssv').value = ''; $('mCode').innerHTML = ''; $('mOk').textContent = 'Bỏ phiếu này';
+    return;
+  }
+  $('mOk').textContent = 'Xác nhận đã duyệt';
+  const K = OMR.K, src = r.omr.canvas;
+  if (!src) {
+    cv.width = 1050; cv.height = 1485; x.fillStyle = '#fff'; x.fillRect(0, 0, cv.width, cv.height); x.fillStyle = '#555'; x.font = '32px sans-serif'; x.fillText(r.image_path ? 'Đang tải ảnh phiếu…' : 'Không có ảnh phiếu', 60, 120);
+    if (r.image_path && !r.loading) {
+      r.loading = true;
+      store.downloadImage(r.image_path).then((b) => createImageBitmap(b)).then((bm) => { const c = document.createElement('canvas'); c.width = bm.width; c.height = bm.height; c.getContext('2d').drawImage(bm, 0, 0); r.omr.canvas = c; r.loading = false; if (cur === r) drawReview(); })
+        .catch((e) => { r.loading = false; toast(e.message); });
+    }
+  } else { cv.width = src.width; cv.height = src.height; x.drawImage(src, 0, 0); }
+  const L = sheetLayout(n()), v = versionOf(r.code), picks = picksOf(r), flagQ = new Set(r.flags.filter((f) => f.q != null).map((f) => f.q));
+  const circ = (b, stroke, fill, lw, grow) => { x.beginPath(); x.arc(b.x * K, b.y * K, (b.r + (grow || 0)) * K, 0, Math.PI * 2); if (fill) { x.fillStyle = fill; x.fill(); } if (stroke) { x.strokeStyle = stroke; x.lineWidth = lw || 3; x.stroke(); } };
+  L.q.forEach((q, i) => {
+    if (v) circ(q.opts[v.items[i].key], '#12b76a', null, 3, 0.9);
+    const p = picks[i];
+    if (p != null && v) circ(q.opts[p], null, p === v.items[i].key ? 'rgba(18,183,106,.45)' : 'rgba(240,68,92,.5)');
+    if (flagQ.has(i)) { x.strokeStyle = '#f5a300'; x.lineWidth = 4; x.strokeRect((q.opts[0].x - 4.5) * K, (q.y - 3.6) * K, 33.5 * K, 7.2 * K); }
+  });
+  const digits = (arr, val, cols) => { for (let c = 0; c < cols; c++) { const d = val[c]; if (d === '?' || d == null) { const b = arr.find((bb) => bb.c === c && bb.d === 0); x.strokeStyle = '#f5a300'; x.lineWidth = 4; x.strokeRect((b.x - 3) * K, (b.y - 3) * K, 6 * K, 48 * K); } else circ(arr.find((bb) => bb.c === c && bb.d === +d), '#2f7cf6', null, 3, 0.6); } };
+  digits(L.id, r.omr.mssv.value, 7); digits(L.code, r.omr.code.value, 3);
+  $('mMssv').value = r.mssv;
+  $('mCode').innerHTML = (v ? '' : `<option value="${esc(r.code)}">${esc(r.code)} (không hợp lệ)</option>`) + VERSIONS.map((vv) => `<option value="${vv.code}"${String(vv.code) === String(r.code) ? ' selected' : ''}>${vv.code}</option>`).join('');
+  const pickRow = (q) => `<span class="pickrow" data-q="${q}">${LETTERS.map((t, k) => `<button type="button" data-k="${k}" class="${picks[q] === k ? 'on' : ''}">${t}</button>`).join('')}<button type="button" data-k="-1" class="${picks[q] == null ? 'on' : ''}" title="Để trống">–</button></span>`;
+  const qFlags = r.omr.answers.map((a, i) => i).filter((i) => (['multi', 'unsure'].includes(r.omr.answers[i].state)));
+  const other = r.flags.filter((f) => f.q == null);
+  $('mFlags').innerHTML = other.map((f) => `<div class="flag"><span>${esc(f.text)}</span></div>`).join('')
+    + qFlags.map((i) => { const a = r.omr.answers[i], fixed = r.manual[i] !== undefined; return `<div class="flag${fixed ? ' fixed' : ''}"><span>Câu ${i + 1}: ${a.state === 'multi' ? 'tô ' + a.marks.map((k) => LETTERS[k]).join(' + ') : 'tô mờ'}${fixed ? ' → đã chọn ' + (picks[i] == null ? 'để trống' : LETTERS[picks[i]]) : ''}</span>${pickRow(i)}</div>`; }).join('')
+    || '<div class="hint">Máy đọc rõ toàn bộ phiếu, không có gì cần xem.</div>';
+  $('mGrid').innerHTML = picks.map((p, i) => { const right = v && p === v.items[i].key, cls = flagQ.has(i) ? 'f' : p == null ? '' : right ? 'r' : 'w'; return `<button type="button" data-q="${i}" class="${cls}"><small>${i + 1}</small>${p == null ? '–' : LETTERS[p]}</button>`; }).join('');
+  $('mEdit').hidden = editQ == null;
+  if (editQ != null) $('mEdit').innerHTML = `<div class="flag fixed"><span>Sửa câu ${editQ + 1}${v ? ` (đáp án đúng ${LETTERS[v.items[editQ].key]})` : ''}</span>${pickRow(editQ)}</div>`;
+  $('mNext').hidden = !RESULTS.some((o) => o !== r && o.status === 'warn');
+}
+function afterEdit() { RESULTS.forEach(evaluate); drawReview(); renderGrade(); if (cur) persistResult(cur); }
+['mFlags', 'mEdit'].forEach((id) => $(id).addEventListener('click', (e) => {
+  const b = e.target.closest('.pickrow button'); if (!b || !cur) return;
+  const q = +b.closest('.pickrow').dataset.q, k = +b.dataset.k; cur.manual[q] = k < 0 ? null : k; afterEdit();
+}));
+$('mGrid').addEventListener('click', (e) => { const b = e.target.closest('[data-q]'); if (!b) return; editQ = +b.dataset.q; drawReview(); });
+$('mMssv').addEventListener('change', () => { if (!cur || cur.error) return; cur.mssv = $('mMssv').value.replace(/\D/g, '').slice(0, 7) || cur.mssv; afterEdit(); });
+$('mCode').addEventListener('change', () => { if (!cur || cur.error) return; cur.code = $('mCode').value; afterEdit(); });
+$('mOk').addEventListener('click', () => {
+  if (!cur) return;
+  if (cur.error) { removeResult(cur); return; }
+  if (/\?/.test(cur.mssv) || !versionOf(cur.code)) return toast('Cần sửa MSSV và mã đề trước khi xác nhận.');
+  cur.reviewed = true; evaluate(cur); renderGrade(); persistResult(cur);
+  const next = RESULTS.find((o) => o.status === 'warn'); if (next) { openReview(next.id); toast('Đã duyệt. Mở phiếu cần xem tiếp theo.'); } else { $('modal').hidden = true; toast('Đã duyệt xong tất cả phiếu cần xem.'); }
+});
+$('mNext').addEventListener('click', () => { const i = RESULTS.indexOf(cur), next = [...RESULTS.slice(i + 1), ...RESULTS.slice(0, i)].find((o) => o.status === 'warn'); if (next) openReview(next.id); });
+$('mX').addEventListener('click', () => { $('modal').hidden = true; });
+$('modal').addEventListener('click', (e) => { if (e.target === $('modal')) $('modal').hidden = true; });
+const onKey = (e) => { if (e.key === 'Escape' && !$('modal').hidden) $('modal').hidden = true; };
+document.addEventListener('keydown', onKey); cleanups.push(() => document.removeEventListener('keydown', onKey));
+
+/* ---------- 4. Kho Điểm ---------- */
+function analysis() {
+  const S = RESULTS.filter((r) => r.score != null).map((r) => ({ r, v: versionOf(r.code), p: picksOf(r) }));
+  const sorted = S.slice().sort((a, b) => b.r.score - a.r.score), g = Math.max(1, Math.round(S.length * 0.27));
+  const top = new Set(sorted.slice(0, g)), bot = new Set(sorted.slice(-g));
+  return BANK.map((q, qi) => {
+    let ok = 0, tot = 0, okT = 0, okB = 0; const dist = [0, 0, 0, 0];
+    S.forEach((s) => {
+      const pos = s.v.items.findIndex((it) => it.qi === qi); if (pos < 0) return; tot++;
+      const pk = s.p[pos]; if (pk == null) return;
+      const orig = s.v.items[pos].perm[pk]; dist[orig]++;
+      if (orig === 0) { ok++; if (top.has(s)) okT++; if (bot.has(s)) okB++; }
+    });
+    const p = tot ? ok / tot : 0, D = (okT - okB) / g;
+    const dk = [1, 2, 3].sort((a, b) => dist[b] - dist[a])[0];
+    const notes = [];
+    if (p < 0.3) notes.push(['bad', 'Khó']); else if (p > 0.9) notes.push(['done', 'Dễ']);
+    if (D < 0.2) notes.push(['warn', 'Phân loại kém']);
+    if (tot >= 30 && [1, 2, 3].some((k) => dist[k] === 0)) notes.push(['warn', 'Đáp án nhiễu yếu']);
+    if (!notes.length) notes.push(['ok', 'Tốt']);
+    return { qi, q, p, D, tot, dk, dPct: tot ? dist[dk] / tot : 0, notes };
+  });
+}
+function renderReport() {
+  const S = RESULTS.filter((r) => r.score != null);
+  $('rEmpty').hidden = S.length > 0; $('rFull').hidden = !S.length; if (!S.length) return;
+  const sc = S.map((r) => r.score).sort((a, b) => a - b), avg = sc.reduce((a, b) => a + b, 0) / sc.length;
+  const med = sc.length % 2 ? sc[(sc.length - 1) / 2] : (sc[sc.length / 2 - 1] + sc[sc.length / 2]) / 2, pass = sc.filter((x) => x >= 5).length;
+  const absent = [...ROSTER.keys()].filter((id) => !S.some((r) => r.mssv === id)).length;
+  $('rSub').textContent = `${EXAM.title} · ${EXAM.course} · Lớp ${EXAM.className} · ${S.length} bài đã chấm${absent ? `, ${absent} SV trong danh sách chưa có phiếu` : ''}.`;
+  $('rStats').innerHTML = `<div class="stat"><small>Điểm trung bình</small><b>${fmt(avg)}</b></div><div class="stat"><small>Trung vị</small><b>${fmt(med)}</b></div>
+    <div class="stat"><small>Đạt từ 5 điểm</small><b>${Math.round(pass * 100 / sc.length)}%<em> · ${pass}/${sc.length}</em></b></div><div class="stat"><small>Cao nhất / thấp nhất</small><b>${fmt(sc[sc.length - 1])}<em> / ${fmt(sc[0])}</em></b></div>`;
+  const bins = Array(11).fill(0); sc.forEach((x) => bins[Math.round(x)]++); const mx = Math.max(...bins, 1);
+  $('rHist').innerHTML = bins.map((c, i) => `<div><em>${c || ''}</em><i class="${i < 5 ? 'low' : ''}" style="--h:${c / mx}"></i><span>${i}</span></div>`).join('');
+  const A = analysis().filter((a) => rFilter === 'all' || a.notes.some((nn) => nn[1] !== 'Tốt'));
+  const nBad = analysis().filter((a) => a.notes.some((nn) => nn[1] !== 'Tốt')).length;
+  $('rSeg').innerHTML = `<button type="button" data-f="all" class="${rFilter === 'all' ? 'on' : ''}">Tất cả ${n()}</button><button type="button" data-f="bad" class="${rFilter === 'bad' ? 'on' : ''}">Nên xem lại ${nBad}</button>`;
+  $('rBody').innerHTML = A.map((a) => `<tr><td class="num">${a.qi + 1}</td><td class="qtext">${esc(a.q.q)}</td>
+    <td><span class="bar"><i style="width:${a.p * 100}%;background:${a.p < 0.3 ? 'var(--bad)' : a.p > 0.9 ? 'var(--info)' : 'var(--ok)'}"></i></span><span class="mono">${Math.round(a.p * 100)}%</span></td>
+    <td class="num">${fmt(a.D)}</td><td class="qtext" style="min-width:180px">${esc(a.q.o[a.dk])} <span class="hint mono">${Math.round(a.dPct * 100)}%</span></td>
+    <td>${a.notes.map(([c, t]) => `<span class="pill ${c}">${t}</span>`).join(' ')}</td></tr>`).join('');
+}
+$('rSeg').addEventListener('click', (e) => { const b = e.target.closest('[data-f]'); if (b) { rFilter = b.dataset.f; renderReport(); } });
+$('xlsBtn').addEventListener('click', async () => {
+  const S = RESULTS.filter((r) => r.score != null); if (!S.length) return toast('Chưa có bài nào để xuất.');
+  try {
+    await loadLib('xlsx');
+    const byId = new Map(S.map((r) => [r.mssv, r]));
+    const ids = [...new Set([...ROSTER.keys(), ...S.map((r) => r.mssv)])];
+    const t1 = [['STT', 'MSSV', 'Họ tên', 'Mã đề', 'Số câu đúng', 'Điểm (thang 10)', 'Ghi chú']];
+    ids.forEach((id, i) => { const r = byId.get(id); t1.push([i + 1, id, ROSTER.get(id) || '', r ? +r.code : '', r ? r.correct : '', r ? r.score : '', r ? (r.status === 'done' ? 'Đã duyệt tay' : r.status === 'warn' ? 'Chưa duyệt' : '') : 'Không có phiếu']); });
+    const t2 = [['MSSV', 'Mã đề', ...Array.from({ length: n() }, (_, i) => 'C' + (i + 1))]];
+    S.forEach((r) => t2.push([r.mssv, +r.code, ...picksOf(r).map((p) => (p == null ? '' : LETTERS[p]))]));
+    const t3 = [['Câu gốc', 'Nội dung', 'Tỷ lệ đúng', 'Độ phân biệt', 'Đáp án nhiễu hút nhất', 'Nhận xét']];
+    analysis().forEach((a) => t3.push([a.qi + 1, a.q.q, Math.round(a.p * 100) / 100, Math.round(a.D * 100) / 100, a.q.o[a.dk], a.notes.map((x) => x[1]).join(', ')]));
+    const wb = XLSX.utils.book_new();
+    const s1 = XLSX.utils.aoa_to_sheet(t1); s1['!cols'] = [{ wch: 5 }, { wch: 10 }, { wch: 24 }, { wch: 7 }, { wch: 11 }, { wch: 14 }, { wch: 16 }];
+    XLSX.utils.book_append_sheet(wb, s1, 'Bảng điểm');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(t2), 'Chi tiết bài làm');
+    const s3 = XLSX.utils.aoa_to_sheet(t3); s3['!cols'] = [{ wch: 8 }, { wch: 60 }, { wch: 10 }, { wch: 12 }, { wch: 40 }, { wch: 28 }];
+    XLSX.utils.book_append_sheet(wb, s3, 'Phân tích câu');
+    await saveFile(`Bang diem ${EXAM.className} ${EXAM.title}.xlsx`, XLSX.write(wb, { type: 'array', bookType: 'xlsx' }));
+  } catch (e) { toast(e.message); }
+});
+
+const RENDER = { bank: renderBank, print: renderPrint, grade: renderGrade, report: renderReport };
+
+/* ---------- lưu Supabase ---------- */
+let saveT = null;
+function setSave(t, err) { const el = $('saveState'); if (!el) return; el.textContent = t || ''; el.classList.toggle('err', !!err); }
+function examToRow() {
+  return {
+    id: EXAM.id, title: EXAM.title, course: EXAM.course, class_name: EXAM.className, exam_date: EXAM.date || null, minutes: EXAM.minutes,
+    codes: EXAM.versions, seed: EXAM.seed, shuffle_q: OPTS.shuffleQ, shuffle_o: OPTS.shuffleO,
+    bank: BANK, versions: VERSIONS, roster: [...ROSTER.entries()],
+  };
+}
+function examFromRow(row) {
+  EXAM = {
+    id: row.id, title: row.title || 'Bài kiểm tra', course: row.course || '', className: row.class_name || '', date: row.exam_date || '',
+    minutes: row.minutes || 45, versions: row.codes?.length ? row.codes : [101, 102, 103, 104], seed: row.seed ?? 2026,
+  };
+  OPTS.shuffleQ = row.shuffle_q !== false; OPTS.shuffleO = row.shuffle_o !== false;
+  BANK = Array.isArray(row.bank) && row.bank.length ? row.bank : SAMPLE_BANK.map((q) => ({ q: q.q, o: q.o.slice() }));
+  VERSIONS = Array.isArray(row.versions) && row.versions.length && row.versions[0].items?.length === BANK.length ? row.versions : makeVersions(BANK, EXAM.versions, EXAM.seed, OPTS);
+  ROSTER = new Map(Array.isArray(row.roster) ? row.roster : []); rosterSample = false;
+}
+function saveExamSoon(delay = 700) {
+  if (!LIVE || !EXAM.id) return;
+  clearTimeout(saveT); setSave('Đang lưu…');
+  const row = examToRow();
+  saveT = setTimeout(async () => {
+    try { await store.saveExam(row); setSave('Đã lưu'); } catch (e) { setSave('Lỗi lưu', true); toast(e.message); }
+  }, delay);
+}
+function resultRow(r) {
+  return {
+    id: r.uuid, exam_id: r.exam_id || EXAM.id, label: r.label || '', mssv: r.mssv || null, code: r.code || null,
+    answers: r.omr ? { a: r.omr.answers.map((a) => ({ s: a.state, p: a.pick ?? null, m: a.marks || null })), m: r.omr.mssv.value, c: r.omr.code.value } : null,
+    manual: r.manual || {}, reviewed: !!r.reviewed, correct: r.correct ?? null, score: r.score ?? null, status: r.status || null,
+    error: r.error || null, thumb: r.thumb || null, image_path: r.image_path || null, ms: r.ms ? Math.round(r.ms) : null,
+  };
+}
+function resultFromRow(row) {
+  const res = { id: ++seq, uuid: row.id, exam_id: row.exam_id, label: row.label, thumb: row.thumb, ms: row.ms, manual: row.manual || {}, reviewed: !!row.reviewed, image_path: row.image_path, mssv: row.mssv || '', code: row.code || '' };
+  if (row.error || !row.answers) res.error = row.error || 'Không đọc được phiếu.';
+  else res.omr = { answers: row.answers.a.map((a) => ({ state: a.s, pick: a.p, marks: a.m || [] })), mssv: { value: row.answers.m }, code: { value: row.answers.c }, canvas: null };
+  return res;
+}
+const persistT = new Map();
+function persistResult(r) {
+  if (!LIVE || !r || r.sim) return;
+  clearTimeout(persistT.get(r.uuid)); setSave('Đang lưu…');
+  const row = resultRow(r);
+  persistT.set(r.uuid, setTimeout(async () => {
+    try { await store.saveResult(row); setSave('Đã lưu'); } catch (e) { setSave('Lỗi lưu', true); toast(e.message); }
+  }, 500));
+}
+// nút xoá: bấm lần đầu đổi thành "Bấm lần nữa…", bấm lần hai mới xoá
+function arm(btn, label, fn) {
+  if (btn.classList.contains('arm')) { btn.classList.remove('arm'); btn.textContent = btn.dataset.orig; fn(); return; }
+  btn.dataset.orig = btn.textContent; btn.textContent = label; btn.classList.add('arm');
+  setTimeout(() => { if (btn.classList.contains('arm')) { btn.classList.remove('arm'); btn.textContent = btn.dataset.orig; } }, 4000);
+}
+async function removeResult(r) {
+  RESULTS = RESULTS.filter((o) => o !== r); RESULTS.forEach(evaluate);
+  $('modal').hidden = true; renderGrade();
+  if (LIVE && !r.sim) { try { await store.deleteResult({ id: r.uuid, image_path: r.image_path }); setSave('Đã lưu'); } catch (e) { toast(e.message); } }
+}
+$('mDel').addEventListener('click', (e) => { if (cur) arm(e.currentTarget, 'Bấm lần nữa để xoá', () => removeResult(cur)); });
+$('clearAll').addEventListener('click', (e) => arm(e.currentTarget, `Bấm lần nữa để xoá ${RESULTS.length} phiếu`, async () => {
+  RESULTS = []; renderGrade(); setProg(0, 0, '');
+  if (LIVE) { try { await store.deleteAllResults(EXAM.id); setSave('Đã lưu'); toast('Đã xoá tất cả phiếu của bài này.'); } catch (err) { toast(err.message); } }
+}));
+
+/* ---------- chọn / tạo / xoá bài kiểm tra ---------- */
+function renderExamSel() {
+  const sel = $('examSel'); if (!sel) return;
+  const list = EXAMS.some((x) => x.id === EXAM.id) ? EXAMS : [{ id: EXAM.id || 'local', title: EXAM.title, class_name: EXAM.className }, ...EXAMS];
+  sel.innerHTML = list.map((x) => `<option value="${esc(x.id)}"${x.id === (EXAM.id || 'local') ? ' selected' : ''}>${esc(x.id === EXAM.id ? EXAM.title : x.title)} · ${esc(x.id === EXAM.id ? EXAM.className : x.class_name || '')}</option>`).join('');
+  sel.disabled = !LIVE;
+}
+async function refreshExams() { if (LIVE) { EXAMS = await store.listExams(); } renderExamSel(); }
+async function loadExam(id) {
+  setSave('Đang tải…');
+  const row = await store.getExam(id);
+  examFromRow(row);
+  RESULTS = []; seq = 0; cur = null; pv = 'sheet'; $('modal').hidden = true; $('simNote').hidden = true; setProg(0, 0, '');
+  RESULTS = (await store.listResults(id)).map(resultFromRow); RESULTS.forEach(evaluate);
+  renderExamSel(); rosterText(); setSave('Đã lưu');
+  const open = [...qa('[data-panel]')].find((p) => !p.hidden); if (open && !$('ws').hidden) RENDER[open.dataset.panel]();
+}
+$('examSel').addEventListener('change', async (e) => {
+  try { await loadExam(e.target.value); toast('Đã mở ' + EXAM.title); } catch (err) { toast(err.message); }
+});
+$('examNew').addEventListener('click', async () => {
+  if (!LIVE) return toast('Cần kết nối Supabase để tạo nhiều bài kiểm tra.');
+  try {
+    const row = { title: 'Bài kiểm tra mới', course: EXAM.course, class_name: '', exam_date: null, minutes: EXAM.minutes, codes: [101, 102, 103, 104], seed: Math.floor(Math.random() * 90000) + 1000, shuffle_q: true, shuffle_o: true, bank: BANK, versions: [], roster: [] };
+    row.versions = makeVersions(BANK, row.codes, row.seed, OPTS);
+    const id = await store.saveExam(row); await refreshExams(); await loadExam(id);
+    toast('Đã tạo bài mới (chép ngân hàng câu hỏi hiện tại). Đổi tên, nhập câu hỏi và danh sách lớp nhé.');
+    $('fTitle').focus();
+  } catch (e) { toast(e.message); }
+});
+$('examDel').addEventListener('click', (e) => {
+  if (!LIVE) return;
+  arm(e.currentTarget, 'Bấm lần nữa: xoá bài + toàn bộ phiếu', async () => {
+    try {
+      await store.deleteExam(EXAM.id); await refreshExams();
+      if (!EXAMS.length) { const id = await store.saveExam(sampleRow()); await refreshExams(); await loadExam(id); } else await loadExam(EXAMS[0].id);
+      toast('Đã xoá bài kiểm tra.');
+    } catch (err) { toast(err.message); }
+  });
+});
+function sampleRow() {
+  const bank = SAMPLE_BANK.map((q) => ({ q: q.q, o: q.o.slice() }));
+  return {
+    title: SAMPLE_EXAM.title + ' (mẫu)', course: SAMPLE_EXAM.course, class_name: SAMPLE_EXAM.className, exam_date: SAMPLE_EXAM.date, minutes: SAMPLE_EXAM.minutes,
+    codes: SAMPLE_EXAM.versions, seed: SAMPLE_EXAM.seed, shuffle_q: true, shuffle_o: true, bank,
+    versions: makeVersions(bank, SAMPLE_EXAM.versions, SAMPLE_EXAM.seed, { shuffleQ: true, shuffleO: true }), roster: SAMPLE_ROSTER,
+  };
+}
+
+/* ---------- khởi động ---------- */
+rosterText();
+city = createWorkCity($('city'), $('labels'), { onSelect: selectDistrict });
+(async () => {
+  if (!store.wsReady()) { setSave('Chưa nối Supabase', true); renderExamSel(); return; }
+  try {
+    EXAMS = await store.listExams();
+    if (!EXAMS.length) { await store.saveExam(sampleRow()); EXAMS = await store.listExams(); }
+    LIVE = true;
+    await loadExam(EXAMS[0].id);
+  } catch (e) {
+    LIVE = false; setSave(e.missing ? 'Chưa có bảng' : 'Lỗi tải', true); renderExamSel();
+    toast(e.missing ? 'Chưa chạy migration_v88_workstation.sql trên Supabase, đang dùng bản tạm (không lưu).' : e.message);
+  }
+  const h = (location.hash || '').slice(1); if (RENDER[h]) openPanel(h);
+})();
+
+return () => {
+  clearTimeout(saveT); persistT.forEach((t) => clearTimeout(t));
+  cleanups.forEach((f) => f());
+  city?.destroy?.();
+  host.innerHTML = '';
+};
+}
