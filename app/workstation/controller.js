@@ -73,10 +73,11 @@ $('steps').addEventListener('click', (e) => { const b = e.target.closest('[data-
 $('wsBack').addEventListener('click', closePanel);
 
 /* ---------- thành phố + thẻ khu ---------- */
-function selectDistrict(id) {
+function selectDistrict(id, fromCity) {
   const d = WS_DISTRICTS.find((x) => x.id === id); if (!d) return;
-  city && city.focus(id);
+  if (!fromCity) city?.focus(id);
   qa('.chip').forEach((c) => c.classList.toggle('on', c.dataset.id === id));
+  $('intro').hidden = true;
   const card = $('dcard'); card.hidden = false; card.style.setProperty('--c', d.color);
   $('dcName').innerHTML = (d.step != null ? `<i>${d.step + 1}</i>` : '') + esc(d.name);
   let desc = d.desc;
@@ -90,10 +91,11 @@ function selectDistrict(id) {
   else if (id === 'hub') acts.innerHTML = PANELS.map((p, i) => `<button class="btn sm" type="button" data-open="${p.id}">${i + 1}. ${p.name.replace(/^(Xưởng|Phòng) /, '')}</button>`).join('');
   else acts.innerHTML = `<button class="btn pri" type="button" data-open="${id}">Vào trạm</button>`;
   acts.style.flexWrap = 'wrap';
+  requestAnimationFrame(() => { const el = $('dcard'); const mob = innerWidth < 768; city?.setPad?.(mob ? { bottom: el.offsetHeight + 30 } : { right: el.offsetWidth + 24 }); });
 }
 $('dcActs').addEventListener('click', (e) => { const b = e.target.closest('[data-open]'); if (b) openPanel(b.dataset.open); });
-$('dcardX').addEventListener('click', () => { $('dcard').hidden = true; city && city.home(); qa('.chip').forEach((c) => c.classList.remove('on')); });
-$('brandBtn').addEventListener('click', () => { closePanel(); $('dcard').hidden = true; city && city.home(); });
+$('dcardX').addEventListener('click', () => { $('dcard').hidden = true; $('intro').hidden = false; city?.setPad?.({}); city && city.home(); qa('.chip').forEach((c) => c.classList.remove('on')); });
+$('brandBtn').addEventListener('click', () => { closePanel(); $('dcard').hidden = true; $('intro').hidden = false; city?.setPad?.({}); city && city.home(); });
 $('chips').innerHTML = WS_DISTRICTS.filter((d) => !d.empty).map((d) => `<button class="chip" type="button" data-id="${d.id}" style="--c:${d.color}">${d.step != null ? `<i>${d.step + 1}</i>` : '<i>★</i>'}${esc(d.short)}</button>`).join('');
 $('chips').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (b) selectDistrict(b.dataset.id); });
 $('startBtn').addEventListener('click', () => openPanel('grade'));
@@ -595,7 +597,7 @@ function sampleRow() {
 
 /* ---------- khởi động ---------- */
 rosterText();
-city = createWorkCity($('city'), $('labels'), { onSelect: selectDistrict });
+city = createWorkCity($('city'), { onSelect: (id) => selectDistrict(id, true) });
 (async () => {
   if (!store.wsReady()) { setSave('Chưa nối Supabase', true); renderExamSel(); return; }
   try {

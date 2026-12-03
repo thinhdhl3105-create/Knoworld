@@ -8,6 +8,7 @@ import EngagementLayer from './components/EngagementLayer';
 import HolidayLayer from './components/holiday/HolidayLayer';
 import SiteChrome from './components/SiteChrome';
 import InstallWidget from './components/InstallWidget';
+import PlaneTransit from './components/PlaneTransit';
 
 export const metadata = {
   title: 'Knoworld — Explore knowledge like a universe',
@@ -36,6 +37,8 @@ export default function RootLayout({ children }) {
             <HolidayLayer />
           </SiteChrome>
           <InstallWidget />
+          {/* v89: máy bay chở bạn qua khi đi tới / rời WorkStation */}
+          <PlaneTransit />
         </AuthProvider>
       </body>
     </html>
