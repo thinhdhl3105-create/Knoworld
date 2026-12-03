@@ -25,7 +25,9 @@ let RESULTS = [], gFilter = 'all', rFilter = 'all', seq = 0, busy = false;
 const PANELS = [
   { id: 'bank', name: 'Xưởng Ra Đề', c: '#7ee8ff' }, { id: 'print', name: 'Xưởng In Phiếu', c: '#ffd27a' },
   { id: 'grade', name: 'Phòng Chấm Thi', c: '#5ee0a0' }, { id: 'report', name: 'Kho Điểm', c: '#c6bfff' },
+  { id: 'archive', name: 'Kho Chứa Đề', c: '#f2a65a', tag: '▤' }, // v91: kho cất các đề đã xuất, theo ngày + môn học
 ];
+let ARC = null; // v91: danh sách file trong Kho Chứa Đề (null = chưa tải)
 const fmt = (x, d = 2) => (x == null || isNaN(x) ? '–' : (+x).toFixed(d).replace(/\.?0+$/, '').replace('.', ','));
 
 /* ---------- tiện ích ---------- */
@@ -65,8 +67,8 @@ function openPanel(id) {
 function closePanel() { $('ws').hidden = true; try { history.replaceState(null, '', '#city'); } catch (e) { /* ignore */ } }
 function renderSteps(active) {
   const flagged = RESULTS.filter((r) => r.status === 'warn').length;
-  const cnt = { bank: `${n()} câu`, print: `${VERSIONS.length} mã`, grade: RESULTS.length ? `${RESULTS.length} phiếu${flagged ? ' · ' + flagged + ' cần xem' : ''}` : '', report: '' };
-  $('steps').innerHTML = PANELS.map((p, i) => `<button type="button" class="step${p.id === active ? ' on' : ''}" data-go="${p.id}" style="--c:${p.c}"><i>${i + 1}</i>${p.name}<span class="cnt">${cnt[p.id]}</span></button>`).join('');
+  const cnt = { bank: `${n()} câu`, print: `${VERSIONS.length} mã`, grade: RESULTS.length ? `${RESULTS.length} phiếu${flagged ? ' · ' + flagged + ' cần xem' : ''}` : '', report: '', archive: ARC?.length ? `${ARC.length} file` : '' };
+  $('steps').innerHTML = PANELS.map((p, i) => `<button type="button" class="step${p.id === active ? ' on' : ''}" data-go="${p.id}" style="--c:${p.c}"><i>${p.tag || i + 1}</i>${p.name}<span class="cnt">${cnt[p.id]}</span></button>`).join('');
   const on = $('steps').querySelector('.on'); if (on) $('steps').scrollLeft = on.offsetLeft - 8;
 }
 $('steps').addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (b) openPanel(b.dataset.go); });
@@ -88,7 +90,7 @@ function selectDistrict(id, fromCity) {
   $('dcDesc').textContent = desc;
   const acts = $('dcActs');
   if (d.empty) acts.innerHTML = '<button class="btn" type="button" disabled>Sắp xây</button>';
-  else if (id === 'hub') acts.innerHTML = PANELS.map((p, i) => `<button class="btn sm" type="button" data-open="${p.id}">${i + 1}. ${p.name.replace(/^(Xưởng|Phòng) /, '')}</button>`).join('');
+  else if (id === 'hub') acts.innerHTML = PANELS.map((p, i) => `<button class="btn sm" type="button" data-open="${p.id}">${p.tag ? '' : `${i + 1}. `}${p.name.replace(/^(Xưởng|Phòng) /, '')}</button>`).join('');
   else acts.innerHTML = `<button class="btn pri" type="button" data-open="${id}">Vào trạm</button>`;
   acts.style.flexWrap = 'wrap';
   requestAnimationFrame(() => { const el = $('dcard'); const mob = innerWidth < 768; city?.setPad?.(mob ? { bottom: el.offsetHeight + 30 } : { right: el.offsetWidth + 24 }); });
@@ -96,7 +98,7 @@ function selectDistrict(id, fromCity) {
 $('dcActs').addEventListener('click', (e) => { const b = e.target.closest('[data-open]'); if (b) openPanel(b.dataset.open); });
 $('dcardX').addEventListener('click', () => { $('dcard').hidden = true; $('intro').hidden = false; city?.setPad?.({}); city && city.home(); qa('.chip').forEach((c) => c.classList.remove('on')); });
 $('brandBtn').addEventListener('click', () => { closePanel(); $('dcard').hidden = true; $('intro').hidden = false; city?.setPad?.({}); city && city.home(); });
-$('chips').innerHTML = WS_DISTRICTS.filter((d) => !d.empty).map((d) => `<button class="chip" type="button" data-id="${d.id}" style="--c:${d.color}">${d.step != null ? `<i>${d.step + 1}</i>` : '<i>★</i>'}${esc(d.short)}</button>`).join('');
+$('chips').innerHTML = WS_DISTRICTS.filter((d) => !d.empty).map((d) => `<button class="chip" type="button" data-id="${d.id}" style="--c:${d.color}">${d.step != null ? `<i>${d.step + 1}</i>` : `<i>${d.tag || '★'}</i>`}${esc(d.short)}</button>`).join('');
 $('chips').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (b) selectDistrict(b.dataset.id); });
 $('startBtn').addEventListener('click', () => openPanel('grade'));
 
@@ -176,20 +178,45 @@ $('dlList').addEventListener('click', async (e) => {
   const b = e.target.closest('[data-dl]'); if (!b || b.disabled) return;
   const old = b.innerHTML; b.disabled = true; b.firstChild.textContent = 'Đang tạo file… ';
   try {
-    if (b.dataset.dl === 'sheet') await downloadSheetPdf();
-    else if (b.dataset.dl === 'exam') await downloadExamPdf(versionOf(b.dataset.code));
-    else await downloadKeys();
+    const f = b.dataset.dl === 'sheet' ? await makeSheetPdf() : b.dataset.dl === 'exam' ? await makeExamPdf(versionOf(b.dataset.code)) : await makeKeys();
+    await saveFile(f.name, f.data);
+    if ($('arcAuto').checked) await archiveFile(f, true);
   } catch (err) { toast(err.message || 'Không tạo được file.'); }
   b.innerHTML = old; b.disabled = false;
 });
-async function downloadSheetPdf() {
+// v91: cất trọn bộ (phiếu + mọi mã đề + đáp án) vào Kho Chứa Đề mà không tải về máy
+$('arcAll').addEventListener('click', async (e) => {
+  const b = e.currentTarget; if (b.disabled) return;
+  if (!LIVE) return toast('Cần kết nối Supabase để cất đề vào kho.');
+  const old = b.textContent; b.disabled = true;
+  const jobs = [() => makeSheetPdf(), ...VERSIONS.map((v) => () => makeExamPdf(v)), () => makeKeys()];
+  try {
+    for (let i = 0; i < jobs.length; i++) { b.textContent = `Đang cất ${i + 1}/${jobs.length}…`; await archiveFile(await jobs[i](), false); }
+    toast(`Đã cất ${jobs.length} file vào Kho Chứa Đề.`);
+  } catch (err) { toast(err.message || 'Không cất được vào kho.'); }
+  b.textContent = old; b.disabled = false;
+});
+const MIME = { pdf: 'application/pdf', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' };
+async function archiveFile(f, say) {
+  if (!LIVE || !EXAM.id) { if (say) toast('Đã tải. Chưa nối Supabase nên chưa cất vào Kho Chứa Đề.'); return; }
+  const row = { id: uuid(), exam_id: EXAM.id, course: EXAM.course || '', title: EXAM.title || '', class_name: EXAM.className || '', exam_date: EXAM.date || null, kind: f.kind, code: f.code || null, file_name: f.name };
+  try {
+    const path = await store.addArchive(row, new Blob([f.data], { type: MIME[f.ext] }), f.ext, MIME[f.ext]);
+    if (ARC) ARC.unshift({ ...row, path, size: f.data.byteLength, created_at: new Date().toISOString() });
+    if (say) toast(`Đã tải ${f.name} và cất vào Kho Chứa Đề.`);
+  } catch (err) {
+    if (!say) throw err;
+    toast(err.missing ? 'Đã tải. Kho Chứa Đề chưa có bảng: chạy migration_v91_ws_archive.sql trên Supabase.' : err.message);
+  }
+}
+async function makeSheetPdf() {
   await loadLib('jspdf');
   const c = await svgToCanvas(sheetSVG(n(), examMeta()), 11.81);
   const pdf = new jspdf.jsPDF({ unit: 'mm', format: 'a4', compress: true });
   pdf.addImage(c.toDataURL('image/png'), 'PNG', 0, 0, 210, 297);
-  await saveFile(`Phieu tra loi ${n()} cau.pdf`, pdf.output('arraybuffer'));
+  return { name: `Phieu tra loi ${n()} cau.pdf`, data: pdf.output('arraybuffer'), ext: 'pdf', kind: 'sheet' };
 }
-async function downloadExamPdf(v) {
+async function makeExamPdf(v) {
   await Promise.all([loadLib('jspdf'), loadLib('h2c')]);
   try { await document.fonts.ready; } catch (e) { /* ignore */ }
   const pages = buildExamPages(v, BANK, EXAM, $('examPages'));
@@ -200,9 +227,9 @@ async function downloadExamPdf(v) {
     pdf.addImage(c.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, 210, 297);
   }
   $('examPages').innerHTML = '';
-  await saveFile(`De thi ma ${v.code}.pdf`, pdf.output('arraybuffer'));
+  return { name: `De thi ma ${v.code}.pdf`, data: pdf.output('arraybuffer'), ext: 'pdf', kind: 'exam', code: String(v.code) };
 }
-async function downloadKeys() {
+async function makeKeys() {
   await loadLib('xlsx');
   const head = ['Câu', ...VERSIONS.map((v) => 'Mã ' + v.code)];
   const rows = Array.from({ length: n() }, (_, i) => [i + 1, ...VERSIONS.map((v) => LETTERS[v.items[i].key])]);
@@ -211,7 +238,7 @@ async function downloadKeys() {
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([head, ...rows]), 'Đáp án');
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(map), 'Đối chiếu câu gốc');
-  await saveFile(`Dap an ${EXAM.className}.xlsx`, XLSX.write(wb, { type: 'array', bookType: 'xlsx' }));
+  return { name: `Dap an ${EXAM.className}.xlsx`, data: XLSX.write(wb, { type: 'array', bookType: 'xlsx' }), ext: 'xlsx', kind: 'keys' };
 }
 
 /* ---------- 3. Phòng Chấm Thi ---------- */
@@ -476,7 +503,57 @@ $('xlsBtn').addEventListener('click', async () => {
   } catch (e) { toast(e.message); }
 });
 
-const RENDER = { bank: renderBank, print: renderPrint, grade: renderGrade, report: renderReport };
+/* ---------- 5. Kho Chứa Đề (v91) ---------- */
+const vnDay = (ts) => new Date(Date.parse(ts) + 7 * 3600e3).toISOString().slice(0, 10);
+const vnTime = (ts) => new Date(Date.parse(ts) + 7 * 3600e3).toISOString().slice(11, 16);
+const WD = ['Chủ nhật', 'Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy'];
+const dayLabel = (d) => { const [y, m, dd] = d.split('-'); return `${WD[new Date(Date.UTC(+y, +m - 1, +dd)).getUTCDay()]}, ${dd}/${m}/${y}`; };
+const kb = (b) => (b == null ? '' : b > 1048576 ? fmt(b / 1048576, 1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB');
+const KIND = { exam: 'Đề', sheet: 'Phiếu', keys: 'Đáp án' };
+let arcErr = '';
+async function loadArchive() {
+  if (!LIVE) { ARC = []; arcErr = 'Cần kết nối Supabase để dùng Kho Chứa Đề.'; return; }
+  try { ARC = await store.listArchive(); arcErr = ''; } catch (e) { ARC = []; arcErr = e.missing ? 'Kho chưa có bảng: chạy file supabase/migration_v91_ws_archive.sql trong Supabase → SQL Editor một lần.' : e.message; }
+}
+async function renderArchive() {
+  if (ARC === null) { $('arcList').innerHTML = '<div class="empty">Đang mở kho…</div>'; await loadArchive(); renderSteps('archive'); }
+  const courses = [...new Set(ARC.map((r) => r.course || '(Chưa ghi môn)'))].sort((a, b) => a.localeCompare(b, 'vi'));
+  const cSel = $('arcCourse'), cur0 = cSel.value;
+  cSel.innerHTML = '<option value="">Tất cả môn</option>' + courses.map((c) => `<option${c === cur0 ? ' selected' : ''}>${esc(c)}</option>`).join('');
+  const fc = cSel.value, fd = $('arcDay').value;
+  const rows = ARC.filter((r) => (!fc || (r.course || '(Chưa ghi môn)') === fc) && (!fd || vnDay(r.created_at) === fd));
+  $('arcInfo').textContent = ARC.length ? `${rows.length} / ${ARC.length} file` : '';
+  $('arcEmpty').hidden = !!rows.length;
+  $('arcEmpty').textContent = arcErr || (ARC.length ? 'Không có file nào khớp bộ lọc.' : 'Kho còn trống. Vào Xưởng In Phiếu tải đề (để bật "Tự cất") hoặc bấm "Cất trọn bộ vào kho".');
+  const days = new Map();
+  rows.forEach((r) => { const d = vnDay(r.created_at); if (!days.has(d)) days.set(d, new Map()); const m = days.get(d), c = r.course || '(Chưa ghi môn)'; if (!m.has(c)) m.set(c, []); m.get(c).push(r); });
+  $('arcList').innerHTML = [...days].map(([d, m]) => `<section class="arcday"><h3>${dayLabel(d)}<small>${[...m.values()].reduce((a, x) => a + x.length, 0)} file</small></h3>`
+    + [...m].map(([c, list]) => `<div class="arccourse"><h4>${esc(c)}</h4>`
+      + list.map((r) => `<div class="arcrow"><span class="kind k-${esc(r.kind)}">${KIND[r.kind] || 'File'}${r.code ? ' ' + esc(r.code) : ''}</span>`
+        + `<div class="arcname"><b>${esc(r.file_name)}</b><small>${esc([r.title, r.class_name ? 'Lớp ' + r.class_name : '', r.exam_date ? 'thi ' + r.exam_date.split('-').reverse().join('/') : ''].filter(Boolean).join(' · '))}</small></div>`
+        + `<span class="hint mono">${vnTime(r.created_at)} · ${kb(r.size)}</span>`
+        + `<span class="arcacts"><button class="btn sm" type="button" data-get="${r.id}">Tải lại</button><button class="btn sm danger" type="button" data-del="${r.id}">Xoá</button></span></div>`).join('')
+      + '</div>').join('') + '</section>').join('');
+}
+$('arcCourse').addEventListener('change', renderArchive);
+$('arcDay').addEventListener('change', renderArchive);
+$('arcClear').addEventListener('click', () => { $('arcCourse').value = ''; $('arcDay').value = ''; renderArchive(); });
+$('arcRefresh').addEventListener('click', async () => { ARC = null; await renderArchive(); renderSteps('archive'); });
+$('arcList').addEventListener('click', async (e) => {
+  const g = e.target.closest('[data-get]'), dl = e.target.closest('[data-del]');
+  const r = ARC?.find((x) => x.id === (g || dl)?.dataset.get || x.id === (g || dl)?.dataset.del); if (!r) return;
+  if (g) {
+    const old = g.textContent; g.disabled = true; g.textContent = 'Đang tải…';
+    try { await saveFile(r.file_name, await store.downloadArchive(r.path)); } catch (err) { toast(err.message); }
+    g.disabled = false; g.textContent = old;
+  } else {
+    arm(dl, 'Bấm lần nữa', async () => {
+      try { await store.deleteArchive(r); ARC = ARC.filter((x) => x !== r); renderArchive(); renderSteps('archive'); toast('Đã xoá khỏi kho.'); } catch (err) { toast(err.message); }
+    });
+  }
+});
+
+const RENDER = { bank: renderBank, print: renderPrint, grade: renderGrade, report: renderReport, archive: renderArchive };
 
 /* ---------- lưu Supabase ---------- */
 let saveT = null;

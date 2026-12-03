@@ -1,31 +1,39 @@
-/* v89: máy bay + màn mây khi đi tới / rời WorkStation */
+/* v89 → v91: máy bay + màn trời khi đi tới / rời WorkStation. Chỉ animate transform/opacity để mượt kể cả khi trang mới đang dựng 3D. */
 .kwpt { position: fixed; inset: 0; z-index: 2147483000; pointer-events: none; overflow: hidden; }
-.kwpt-out { pointer-events: auto; }
-.kwpt-sky { position: absolute; inset: 0; background: linear-gradient(#0b0a1a, #1d1a46 60%, #3a2c63); }
+.kwpt-out, .kwpt-hold { pointer-events: auto; }
+.kwpt-sky { position: absolute; inset: 0; background: linear-gradient(#0b0a1a, #1d1a46 60%, #3a2c63); will-change: transform, opacity; }
 .kwpt-sky i { position: absolute; height: 26%; width: 70%; border-radius: 999px; background: rgba(236,233,245,.13); filter: blur(18px); }
 .kwpt-sky i:nth-child(1) { top: 12%; left: 10%; }
 .kwpt-sky i:nth-child(2) { top: 46%; left: 34%; width: 80%; background: rgba(198,191,255,.12); }
 .kwpt-sky i:nth-child(3) { top: 72%; left: -6%; }
-.kwpt-plane { position: absolute; top: 40%; left: 0; filter: drop-shadow(0 18px 24px rgba(0,0,0,.45)); }
-.kwpt-plane::after { content: ''; position: absolute; right: 92%; top: 46%; width: 60vw; height: 3px; border-radius: 3px; background: linear-gradient(90deg, transparent, rgba(126,232,255,.7)); }
-.kwpt-l .kwpt-plane svg { transform: scaleX(-1); }
-.kwpt-l .kwpt-plane::after { right: auto; left: 92%; background: linear-gradient(270deg, transparent, rgba(126,232,255,.7)); }
+.kwpt-plane { position: absolute; top: 40%; left: 0; will-change: transform; transform: translate(calc(50vw - 75px), 0); }
+.kwpt-bob { filter: drop-shadow(0 18px 24px rgba(0,0,0,.45)); position: relative; }
+.kwpt-bob::after { content: ''; position: absolute; right: 92%; top: 46%; width: 60vw; height: 3px; border-radius: 3px; background: linear-gradient(90deg, transparent, rgba(126,232,255,.7)); }
+.kwpt-l .kwpt-face { transform: scaleX(-1); }
+.kwpt-l .kwpt-bob::after { right: auto; left: 92%; background: linear-gradient(270deg, transparent, rgba(126,232,255,.7)); }
 
-/* rời trang: máy bay bay vào giữa, màn trời kéo theo sau che kín màn hình */
-.kwpt-out.kwpt-r .kwpt-sky { animation: kwptCoverR .72s cubic-bezier(.55,0,.35,1) forwards; }
-.kwpt-out.kwpt-l .kwpt-sky { animation: kwptCoverL .72s cubic-bezier(.55,0,.35,1) forwards; }
-.kwpt-out.kwpt-r .kwpt-plane { animation: kwptFlyInR .72s cubic-bezier(.5,0,.3,1) forwards; }
-.kwpt-out.kwpt-l .kwpt-plane { animation: kwptFlyInL .72s cubic-bezier(.5,0,.3,1) forwards; }
-/* đến nơi: máy bay bay tiếp ra khỏi màn hình, màn trời mở ra */
-.kwpt-in .kwpt-sky { animation: kwptReveal .9s cubic-bezier(.45,0,.3,1) .05s forwards; }
-.kwpt-in.kwpt-r .kwpt-plane { animation: kwptFlyOutR .9s cubic-bezier(.4,0,.6,1) forwards; }
-.kwpt-in.kwpt-l .kwpt-plane { animation: kwptFlyOutL .9s cubic-bezier(.4,0,.6,1) forwards; }
+/* 1. rời trang: màn trời trượt vào phủ kín, máy bay bay vào giữa */
+.kwpt-out.kwpt-r .kwpt-sky { animation: kwptCoverR .9s cubic-bezier(.6,0,.3,1) both; }
+.kwpt-out.kwpt-l .kwpt-sky { animation: kwptCoverL .9s cubic-bezier(.6,0,.3,1) both; }
+.kwpt-out.kwpt-r .kwpt-plane { animation: kwptFlyInR .9s cubic-bezier(.3,.1,.3,1) both; }
+.kwpt-out.kwpt-l .kwpt-plane { animation: kwptFlyInL .9s cubic-bezier(.3,.1,.3,1) both; }
+/* 2. chờ trang mới: máy bay lượn nhẹ giữa trời, mây trôi */
+.kwpt-hold .kwpt-plane { transform: translate(calc(50vw - 75px), 0); }
+.kwpt-out .kwpt-bob, .kwpt-hold .kwpt-bob, .kwpt-in .kwpt-bob { animation: kwptBob 1.6s ease-in-out .9s infinite alternate; }
+.kwpt-hold .kwpt-sky i, .kwpt-in .kwpt-sky i { animation: kwptDrift 3s linear infinite; }
+.kwpt-hold.kwpt-l .kwpt-sky i, .kwpt-in.kwpt-l .kwpt-sky i { animation-direction: reverse; }
+/* 3. đến nơi: máy bay bay tiếp ra khỏi màn hình, màn trời mờ dần để lộ thành phố */
+.kwpt-in .kwpt-sky { animation: kwptReveal 1s cubic-bezier(.45,0,.3,1) .12s both; }
+.kwpt-in.kwpt-r .kwpt-plane { animation: kwptFlyOutR 1.05s cubic-bezier(.5,0,.7,.4) both; }
+.kwpt-in.kwpt-l .kwpt-plane { animation: kwptFlyOutL 1.05s cubic-bezier(.5,0,.7,.4) both; }
 
-@keyframes kwptCoverR { from { clip-path: inset(0 0 0 100%); } to { clip-path: inset(0 0 0 0); } }
-@keyframes kwptCoverL { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
-@keyframes kwptReveal { from { opacity: 1; } to { opacity: 0; } }
-@keyframes kwptFlyInR { from { transform: translate(-200px, 80px) rotate(-6deg); } to { transform: translate(calc(50vw - 75px), 0) rotate(-10deg); } }
-@keyframes kwptFlyInL { from { transform: translate(110vw, 80px) rotate(6deg); } to { transform: translate(calc(50vw - 75px), 0) rotate(10deg); } }
-@keyframes kwptFlyOutR { from { transform: translate(calc(50vw - 75px), 0) rotate(-10deg); } to { transform: translate(110vw, -140px) rotate(-14deg); } }
-@keyframes kwptFlyOutL { from { transform: translate(calc(50vw - 75px), 0) rotate(10deg); } to { transform: translate(-240px, -140px) rotate(14deg); } }
+@keyframes kwptCoverR { from { transform: translateX(100%); } to { transform: translateX(0); } }
+@keyframes kwptCoverL { from { transform: translateX(-100%); } to { transform: translateX(0); } }
+@keyframes kwptReveal { from { opacity: 1; transform: scale(1); } to { opacity: 0; transform: scale(1.04); } }
+@keyframes kwptFlyInR { from { transform: translate(-220px, 90px) rotate(-6deg); } to { transform: translate(calc(50vw - 75px), 0) rotate(0); } }
+@keyframes kwptFlyInL { from { transform: translate(calc(100vw + 60px), 90px) rotate(6deg); } to { transform: translate(calc(50vw - 75px), 0) rotate(0); } }
+@keyframes kwptFlyOutR { from { transform: translate(calc(50vw - 75px), 0) rotate(0); opacity: 1; } 75% { opacity: 1; } to { transform: translate(calc(100vw + 120px), -150px) rotate(-12deg); opacity: 0; } }
+@keyframes kwptFlyOutL { from { transform: translate(calc(50vw - 75px), 0) rotate(0); opacity: 1; } 75% { opacity: 1; } to { transform: translate(-280px, -150px) rotate(12deg); opacity: 0; } }
+@keyframes kwptBob { from { transform: translateY(-6px) rotate(-1.5deg); } to { transform: translateY(6px) rotate(1.5deg); } }
+@keyframes kwptDrift { from { transform: translateX(0); } to { transform: translateX(-8vw); } }
 @media (prefers-reduced-motion: reduce) { .kwpt { display: none; } }

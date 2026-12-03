@@ -227,3 +227,48 @@
   .wsx .kwh-moon { left: 70%; top: 22%; width: 28px; height: 28px; }
   .wsx .kwh-sun { left: 16%; top: 24%; width: 40px; height: 40px; }
 }
+
+/* v91: sửa che khuất — thẻ giới thiệu lên góc trên trái, ô thời tiết không bị kéo dài (rule .ccx-wx chung của trang chủ có left:16px) */
+.wsx .intro { top: 16px; bottom: auto; max-height: calc(100% - 100px); overflow-y: auto; }
+.wsx .ccx-wx { left: auto; top: auto; }
+@media (max-width: 767px) { .wsx .ccx-wx { left: auto; top: 12px; bottom: auto; } }
+
+/* v91: nút gạt chọn thành phố giống trang chủ: Knoworld City · Creative City · WorkStation */
+.wsx .cityswitch { position: absolute; z-index: 6; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); display: flex; padding: 4px; gap: 2px; border-radius: 999px; max-width: calc(100% - 24px);
+  background: rgba(19,17,28,.86); border: 1px solid rgba(255,255,255,.12); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); box-shadow: 0 12px 30px rgba(0,0,0,.4); }
+.wsx .cityswitch a, .wsx .cityswitch span.on { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border-radius: 999px; color: #c8c4d7; font: 600 12.5px/1 var(--f-body); white-space: nowrap; text-decoration: none; }
+.wsx .cityswitch a:hover { background: rgba(255,255,255,.08); color: #fff; }
+.wsx .cityswitch span.on { background: #ffb547; color: #241500; border-left: 0; }
+.wsx .cityswitch .dot { width: 8px; height: 8px; border-radius: 50%; }
+@media (max-width: 767px) {
+  .wsx .cityswitch { bottom: calc(14px + env(safe-area-inset-bottom, 0px)); }
+  .wsx .cityswitch a, .wsx .cityswitch span.on { padding: 0 10px; font-size: 12px; gap: 5px; }
+  .wsx .dcard { bottom: calc(68px + env(safe-area-inset-bottom, 0px)); }
+}
+@media (max-width: 400px) { .wsx .cityswitch svg, .wsx .cityswitch .dot { display: none; } }
+/* ô thời tiết ở máy tính: nằm phải, ngang hàng nút gạt */
+@media (min-width: 768px) and (max-width: 1100px) { .wsx .ccx-wx { bottom: calc(70px + env(safe-area-inset-bottom, 0px)); } }
+
+/* v91: Kho Chứa Đề */
+.wsx .arcbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--rule); }
+.wsx .filters .exampick .in[type=date] { max-width: 170px; }
+.wsx .arc { display: grid; gap: 16px; }
+.wsx .arcday { background: var(--deck); border: 1px solid var(--rule); border-radius: var(--r); padding: 14px 16px; display: grid; gap: 12px; }
+.wsx .arcday h3 { margin: 0; font-family: var(--f-display); font-size: 17px; display: flex; align-items: baseline; gap: 10px; }
+.wsx .arcday h3 small { color: var(--muted); font: 500 12px var(--f-mono); }
+.wsx .arccourse { border-left: 3px solid #f2a65a; padding-left: 12px; display: grid; gap: 6px; }
+.wsx .arccourse h4 { margin: 0 0 2px; font-size: 14px; }
+.wsx .arcrow { display: grid; grid-template-columns: 92px minmax(0, 1fr) auto auto; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 9px; background: var(--ink); border: 1px solid var(--rule); }
+.wsx .arcname { min-width: 0; display: grid; }
+.wsx .arcname b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wsx .arcname small { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wsx .arcacts { display: flex; gap: 6px; }
+.wsx .kind { justify-self: start; font: 700 12px/1 var(--f-body); padding: 5px 8px; border-radius: 6px; color: #141414; background: #7ee8ff; white-space: nowrap; }
+.wsx .kind.k-sheet { background: #ffd27a; }
+.wsx .kind.k-keys { background: #c6bfff; }
+@media (max-width: 640px) {
+  .wsx .arcrow { grid-template-columns: auto minmax(0, 1fr); }
+  .wsx .arcrow > .hint { grid-column: 2; }
+  .wsx .arcacts { grid-column: 1 / -1; justify-content: flex-end; }
+}
+@media (max-width: 900px) { .wsx .filters .exampick { order: 0; } }
