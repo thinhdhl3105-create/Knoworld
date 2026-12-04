@@ -11,7 +11,7 @@ import { useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import './install.css';
 
-const QUIET = ['/login', '/admin', '/upload'];
+const QUIET = ['/login', '/admin', '/upload', '/party'];
 const SNOOZE_KEY = 'kw_install_snooze';
 const VISITS_KEY = 'kw_install_visits';
 const SHORTCUTS = ['Dashboard', 'Knowledge Hub', 'MetroGram', 'Medisland', 'Creative City'];
