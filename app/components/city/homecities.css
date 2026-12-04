@@ -112,3 +112,8 @@
   .kwh-sun { left: 16%; top: 24%; width: 40px; height: 40px; }
 }
 .kwh-instant .kwh-track { transition: none !important; }
+
+/* v92: nút My Characters cạnh WorkStation */
+.kwh-switch .kwh-mc { color: #ffcf6e; }
+.kwh-switch .kwh-mc:hover { background: rgba(255,207,110,.14); }
+@media (max-width: 520px) { .kwh-switch .kwh-mc, .kwh-switch .kwh-ws { padding: 0 10px; font-size: 0; gap: 0; } .kwh-switch .kwh-mc .material-symbols-outlined, .kwh-switch .kwh-ws .material-symbols-outlined { font-size: 19px; } }

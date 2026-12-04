@@ -45,6 +45,7 @@ const links = [
   { href: '/games', label: 'Game Island', dot: '#5ee0a0' },
   { href: '/temple', label: 'Temple', dot: '#ffb347' },
   { href: '/home', label: 'My Home', dot: '#e9a8ff' },
+  { href: '/characters', label: 'My Characters', dot: '#ffcf6e' }, // v92: Đồi Sao — nhân vật 3D
   { href: '/medisland', label: 'Medisland', dot: '#ff8f6b' },
   { href: '/?city=creative', label: 'Creative City', dot: '#ffb876', match: '/creative', tour: 'creative' },
   { group: 'admin', label: 'Admin', admin: true, dot: '#7ee8ff', lock: true, children: ADMIN_LINKS },

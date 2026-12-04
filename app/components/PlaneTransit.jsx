@@ -1,6 +1,6 @@
 'use client';
 
-// v89: máy bay chở bạn qua khi đi tới / rời WorkStation (giống chuyển Knoworld City ↔ Creative City).
+// v89: máy bay chở bạn qua khi đi tới / rời WorkStation (v92: và My Characters) (giống chuyển Knoworld City ↔ Creative City).
 // Bắt mọi link tới /workstation (menu, nút ở trang chủ, ô tìm nhanh…) và link rời WorkStation:
 // máy bay bay ngang + màn trời kéo qua, đổi trang, rồi màn trời mở ra ở trang mới.
 // v91: hết giật — chỉ dùng transform/opacity (chạy trên GPU, không khựng khi trang mới dựng thành phố 3D),
@@ -12,7 +12,9 @@ import './planeTransit.css';
 
 const KEY = 'kw_plane_arrive';
 const OUT_MS = 900;
-const isWS = (p) => p === '/workstation' || (p || '').startsWith('/workstation/');
+// v92: My Characters (Đồi Sao) cũng bay máy bay như WorkStation. Mỗi khu là một "vùng"; đổi vùng thì bay.
+const ZONES = ['/workstation', '/characters'];
+const zoneOf = (p) => ZONES.find((z) => p === z || (p || '').startsWith(`${z}/`)) || null;
 const PLANE = '<svg width="150" height="90" viewBox="0 0 100 60" aria-hidden="true"><path d="M8 30 Q40 22 82 26 Q96 28 96 31 Q96 34 82 35 Q40 38 8 31Z" fill="#ece9f5"/><path d="M44 27 L30 6 L40 6 L62 27Z" fill="#c6bfff"/><path d="M44 34 L30 55 L40 55 L62 34Z" fill="#a99ff5"/><path d="M10 30 L4 16 L12 16 L20 28Z" fill="#ff8fb1"/><circle cx="84" cy="30" r="2.4" fill="#7ee8ff"/><circle cx="76" cy="30" r="2" fill="#7ee8ff" opacity=".8"/><circle cx="68" cy="30" r="2" fill="#7ee8ff" opacity=".6"/></svg>';
 
 function overlay(phase, dir) {
@@ -64,8 +66,9 @@ export default function PlaneTransit() {
       let url; try { url = new URL(a.getAttribute('href'), location.href); } catch { return; }
       if (url.origin !== location.origin) return;
       const from = location.pathname, to = url.pathname;
-      const going = isWS(to) && !isWS(from), leaving = isWS(from) && !isWS(to);
-      if (!going && !leaving) return;
+      const zf = zoneOf(from), zt = zoneOf(to);
+      if (zf === zt) return;
+      const going = !!zt;
       e.preventDefault(); e.stopPropagation();
       const href = url.pathname + url.search + url.hash;
       const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;

@@ -3,6 +3,7 @@
 // v31: Game Island — đảo trò chơi của Knoworld City.
 // Harbour Cup: đua thuyền theo thời gian, thứ tự về đích = thứ tự thuyết trình.
 // Lucky Cards (v34): mỗi nhóm lật 1 lá bài, sau lá bài là 5 thương hiệu (có logo), không nhóm nào trùng.
+// v92: Party Islands — 9 trò chọn thứ tự thuyết trình (Bến May Mắn, Sân Kỹ Năng, Lâu Đài Chiến Thuật), dùng chung danh sách nhóm.
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import CityPage from '../components/city/CityPage';
@@ -10,7 +11,9 @@ import { useAuth } from '../components/AuthProvider';
 import { mountCityGames } from '@/lib/cityGames';
 import { loadGameDefaults, saveGameDefaults, publishRound, latestRounds } from '@/lib/games';
 import { timeAgo } from '@/lib/discussion';
+import { mountPartyIsland } from '@/lib/partyGames';
 import './games.css';
+import './party.css';
 
 const ADMIN_EMAIL = 'thinh.dhl3105@gmail.com';
 
@@ -21,6 +24,10 @@ export default function GamesPage() {
   const isAdmin = user?.email === ADMIN_EMAIL;
   const ref = useRef(null);
   const [rounds, setRounds] = useState({});
+  const partyRef = useRef(null);
+  const defaults = useRef({ groups: [] });
+  const roundsRef = useRef({});
+  roundsRef.current = rounds;
 
   const refresh = () => latestRounds().then(setRounds).catch(() => {});
   useEffect(() => { refresh(); }, []);
@@ -31,6 +38,7 @@ export default function GamesPage() {
     let alive = true;
     loadGameDefaults().catch(() => ({})).then((d) => {
       if (!alive || !ref.current) return;
+      defaults.current = d || { groups: [] };
       ref.current.innerHTML = MARKUP;
       cleanup = mountCityGames(ref.current, {
         groups: d?.groups,
@@ -45,6 +53,35 @@ export default function GamesPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, isAdmin]);
 
+  // v92: Party Islands — đọc danh sách nhóm đang gõ ở Harbour Cup (hoặc danh sách đã lưu).
+  useEffect(() => {
+    if (loading || !partyRef.current) return undefined;
+    const getGroups = () => {
+      const ta = ref.current?.querySelector('#groups');
+      const fromTa = ta ? [...new Set(ta.value.split('\n').map((x) => x.trim()).filter(Boolean))] : [];
+      if (fromTa.length) return fromTa.slice(0, 16);
+      const saved = defaults.current?.groups || [];
+      return saved.length ? saved.slice(0, 16) : Array.from({ length: 6 }, (_, i) => `Nhóm ${i + 1}`);
+    };
+    const party = mountPartyIsland(partyRef.current, {
+      getGroups,
+      isAdmin,
+      prevFirst: () => roundsRef.current?.race?.data?.order?.[0] || null,
+      onEditGroups: () => {
+        ref.current?.querySelector('#tab-order')?.click();
+        const ta = ref.current?.querySelector('#groups');
+        if (ta) { ta.scrollIntoView({ behavior: 'smooth', block: 'center' }); setTimeout(() => ta.focus(), 400); }
+      },
+      onPublish: async (order, game) => { const r = await publishRound('race', { order, game }, user); if (!r.error) refresh(); return r; },
+    });
+    let t = 0;
+    const onInput = (e) => { if (e.target?.id === 'groups') { clearTimeout(t); t = setTimeout(() => party.refresh(), 500); } };
+    const host = ref.current; host?.addEventListener('input', onInput);
+    const first = setTimeout(() => party.refresh(), 1200); // danh sách nhóm đã nạp xong
+    return () => { clearTimeout(t); clearTimeout(first); host?.removeEventListener('input', onInput); party.destroy(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, isAdmin]);
+
   const race = rounds.race;
   const brands = rounds.brands;
 
@@ -52,9 +89,16 @@ export default function GamesPage() {
     <CityPage
       place="games"
       title="Game Island"
-      subtitle="Two quick games for presentation day. Race the ferries to decide who presents first, then flip a lucky card: behind every number are 5 brands, never shared between groups."
+      subtitle="Games for presentation day. Race the ferries or play one of 9 party games to decide who presents first, then flip a lucky card: behind every number are 5 brands, never shared between groups."
     >
       <div className="kwgm" ref={ref} />
+
+      {/* v92: Party Islands — 9 trò chọn thứ tự thuyết trình */}
+      <section className="kwgm" aria-label="Party Islands">
+        <div className="panel" style={{ padding: 20 }}>
+          <div className="kwpi" ref={partyRef} />
+        </div>
+      </section>
 
       {/* v36: phà sang Temple Isle */}
       <section className="kwgm" aria-label="Temple Isle">

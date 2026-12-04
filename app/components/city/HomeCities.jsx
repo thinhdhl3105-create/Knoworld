@@ -101,6 +101,10 @@ export default function HomeCities() {
         <button type="button" role="tab" aria-selected={city === 'creative'} className={city === 'creative' ? 'on' : ''} onClick={() => go('creative')}>
           <span className="material-symbols-outlined">flight</span>Creative City
         </button>
+        {/* v92: My Characters — Đồi Sao, ai cũng vào được, bay máy bay qua */}
+        <Link href="/characters" className="kwh-ws kwh-mc" title="My Characters — nhân vật 3D của bạn">
+          <span className="material-symbols-outlined">face</span>My Characters
+        </Link>
         {isAdmin && (
           <Link href="/workstation" className="kwh-ws" title="WorkStation — chỉ admin">
             <span className="material-symbols-outlined">precision_manufacturing</span>WorkStation
