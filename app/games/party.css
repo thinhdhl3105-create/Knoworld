@@ -197,8 +197,23 @@
 .kwpi-res li .n { width: 52px; height: 52px; border-radius: 14px; background: #ece9f5; color: #15131f; font: 800 28px/52px var(--fd); text-align: center; }
 .kwpi-res li:first-child .n { background: var(--gold); }
 @keyframes kwpiSlide { from { opacity: 0; transform: translateX(-20px); } }
-.kwpi-res .conf { position: absolute; top: -10px; width: 8px; height: 14px; animation: kwpiFall 2.4s linear both; pointer-events: none; }
-@keyframes kwpiFall { to { transform: translateY(760px) rotate(540deg); } }
+.kwpi-res .conf { position: absolute; top: -10px; width: 8px; height: 14px; z-index: 0; animation: kwpiFall 2.4s linear both; pointer-events: none; }
+.kwpi-res .in > :not(.conf) { position: relative; z-index: 1; }
+@keyframes kwpiFall { 0% { transform: translateY(0) rotate(0); opacity: 1; } 75% { opacity: 1; } 100% { transform: translateY(1100px) rotate(540deg); opacity: 0; } }
+.kwpi-res .ctr .btn, .kwpi-res .ctr .big { white-space: nowrap; }
+@media (max-width: 560px) {
+  .kwpi-res { padding: 10px; align-items: start; }
+  .kwpi-res .in { padding: 18px 14px; border-radius: 22px; }
+  .kwpi-res h3 { font-size: 24px; }
+  .kwpi-res ol { gap: 6px; margin: 12px 0; }
+  .kwpi-res li { grid-template-columns: 42px minmax(0,1fr) auto; gap: 10px; padding: 6px 10px 6px 6px; border-radius: 14px; }
+  .kwpi-res li .n { width: 42px; height: 42px; border-radius: 12px; font-size: 22px; line-height: 42px; }
+  .kwpi-res .ctr { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .kwpi-res .ctr > * { width: 100%; min-width: 0; }
+  .kwpi-res .ctr .big, .kwpi-res .ctr .primary { grid-column: 1 / -1; }
+  .kwpi-res .ctr .primary { order: 9; }
+  .kwpi-res .ctr .btn { padding: 9px 8px; font-size: 14px; }
+}
 .kwpi-res .warn { background: #3a2a10; border: 1px solid #7a5a1a; color: #ffd27a; border-radius: 14px; padding: 10px 12px; font-size: 14px; display: grid; gap: 8px; justify-items: start; margin-bottom: 14px; }
 @media (max-width: 860px) { .kwpi-body { grid-template-columns: minmax(0,1fr); } .kwpi-ov .board { position: static; } .kwpi-bar .hint { display: none; } }
 @media (max-width: 560px) { .kwpi-ov .lane { grid-template-columns: 84px minmax(0,1fr); } .kwpi-ov .brow { grid-template-columns: 90px minmax(0,1fr) 44px; } .kwpi-ov .drow { grid-template-columns: 90px auto auto minmax(0,1fr); } .kwpi-ov .stage { padding: 14px; } .kwpi-bar h3 { font-size: 22px; } }
