@@ -12,7 +12,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '
 const vnDay = (d = new Date()) => d.toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' });
 const dayDiff = (a, b) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000);
 
-const DEF = { name: '', height: 1, skin: '#fdd3b3', hair: 'messy', hairColor: '#c2362f', eyes: 'round', eyeColor: '#2b2140', blush: true, top: 'overall', topColor: '#f4efe6', bottom: 'pants', bottomColor: '#4d6fa8', shoes: '#6b4a3a', hat: 'none', hatColor: '#e86f6f', scarf: true, scarfColor: '#e9b86a', glasses: false, bag: false, lantern: true, pet: 'bunny', season: null };
+const DEF = { name: '', height: 1, skin: '#fdd3b3', hair: 'messy', hairColor: '#c2362f', eyes: 'round', eyeColor: '#2b2140', blush: true, mouth: 'smile', freckles: false, top: 'overall', topColor: '#f4efe6', bottom: 'pants', bottomColor: '#4d6fa8', shoes: '#6b4a3a', hat: 'none', hatColor: '#e86f6f', scarf: true, scarfColor: '#e9b86a', glasses: false, bag: false, lantern: true, pet: 'bunny', season: null };
 const DEF_SLOTS = [
   { n: 'Đi học', c: { top: 'overall', topColor: '#f4efe6', bottom: 'pants', bottomColor: '#4d6fa8', hat: 'none', scarf: true, scarfColor: '#e9b86a', bag: true, season: null } },
   { n: 'Đi chơi', c: { top: 'hoodie', topColor: '#f6c8d8', bottom: 'shorts', bottomColor: '#3b3f58', hat: 'beanie', hatColor: '#8fb3ff', scarf: false, bag: false, season: null } },
@@ -40,20 +40,34 @@ const OPT = {
   skin: ['#ffe6d2', '#fdd3b3', '#f1ba91', '#d99c70', '#ad7550', '#7b5036'],
   hair: [['messy', 'Rối nghịch ngợm'], ['fluffy', 'Xù như mây'], ['bob', 'Bob tròn'], ['long', 'Dài mượt'], ['twin', 'Buộc hai bên'], ['bun', 'Búi củ hành']],
   hairColor: ['#2a1f1d', '#5a3a2b', '#b4532a', '#c2362f', '#ece8f3', '#f2c96b', '#7b6cf0', '#ff9ec7'],
-  eyes: [['round', 'Tròn xoe'], ['smile', 'Cười híp'], ['sleepy', 'Lim dim'], ['sparkle', 'Long lanh']],
+  eyes: [['round', 'Tròn xoe'], ['smile', 'Cười híp'], ['sleepy', 'Lim dim'], ['sparkle', 'Long lanh'], ['wink', 'Nháy mắt'], ['lashes', 'Mi cong'], ['dot', 'Mắt chấm'], ['cool', 'Ngầu'], ['star', 'Mắt sao'], ['heart', 'Mắt tim']],
+  mouth: [['smile', 'Cười mỉm'], ['grin', 'Cười tươi'], ['cat', 'Miệng mèo'], ['tongue', 'Lè lưỡi'], ['o', 'Ngạc nhiên'], ['smirk', 'Nhếch mép'], ['flat', 'Bình thản']],
   eyeColor: ['#2b2140', '#3561c9', '#2e8b57', '#8b4a2b', '#8e4fd0'],
-  top: [['overall', 'Sơ mi + yếm'], ['hoodie', 'Hoodie'], ['coat', 'Áo khoác dài'], ['sweater', 'Áo len']],
-  topColor: ['#f4efe6', '#f6c8d8', '#ffe08a', '#9fd3c7', '#8fb3ff', '#c9a27a', '#4b4f6b', '#d9534f'],
-  bottom: [['pants', 'Quần dài'], ['shorts', 'Quần short'], ['skirt', 'Váy xòe']],
-  bottomColor: ['#4d6fa8', '#3b3f58', '#7a5c45', '#e5d5b8', '#a77bd6', '#4f8a5b'],
+  top: [['overall', 'Sơ mi + yếm'], ['tee', 'Áo thun'], ['shirt', 'Sơ mi + cà vạt'], ['hoodie', 'Hoodie'], ['sweater', 'Áo len'], ['cardigan', 'Cardigan'], ['jacket', 'Bomber'], ['vest', 'Vest'], ['sport', 'Áo thể thao'], ['coat', 'Áo khoác dài'], ['raincoat', 'Áo mưa'], ['dress', 'Đầm liền']],
+  topColor: ['#f4efe6', '#ffffff', '#f6c8d8', '#ffe08a', '#9fd3c7', '#b7f07e', '#8fb3ff', '#a77bd6', '#c9a27a', '#ff8f6b', '#4b4f6b', '#2a2a33', '#d9534f'],
+  bottom: [['pants', 'Quần dài'], ['jeans', 'Quần jean'], ['cargo', 'Quần túi hộp'], ['shorts', 'Quần short'], ['skirt', 'Váy xòe'], ['pleated', 'Váy xếp ly'], ['longskirt', 'Váy dài']],
+  bottomColor: ['#4d6fa8', '#6b8cc4', '#3b3f58', '#2a2a33', '#7a5c45', '#e5d5b8', '#f4efe6', '#a77bd6', '#d9534f', '#4f8a5b'],
   shoes: ['#6b4a3a', '#2f2b3a', '#f2efe9', '#d9534f', '#e3a64f'],
-  hat: [['none', 'Không'], ['beanie', 'Mũ len'], ['beret', 'Mũ nồi', 15], ['nonla', 'Nón lá', 25]],
-  hatColor: ['#e86f6f', '#8fb3ff', '#ffe08a', '#9fd3c7', '#4b4f6b'],
+  hat: [['none', 'Không'], ['beanie', 'Mũ len'], ['cap', 'Mũ lưỡi trai'], ['bucket', 'Mũ bucket'], ['bow', 'Nơ to'], ['catears', 'Tai mèo'], ['bunnyears', 'Tai thỏ'], ['flowercrown', 'Vòng hoa'], ['beret', 'Mũ nồi', 15], ['headphones', 'Tai nghe', 15], ['nonla', 'Nón lá', 25], ['crown', 'Vương miện', 30]],
+  hatColor: ['#e86f6f', '#f6c8d8', '#8fb3ff', '#ffe08a', '#9fd3c7', '#f4efe6', '#e5d5b8', '#4b4f6b', '#2f2b3a'],
   scarfColor: ['#e9b86a', '#e86f6f', '#8fb3ff', '#f6c8d8', '#9fd3c7', '#f4efe6'],
   pet: [['none', 'Không'], ['bunny', 'Thỏ Mây'], ['cat', 'Mèo Cam'], ['chick', 'Gà Bông'], ['fish', 'Cá Sao', 40]],
 };
+// v95: những mũ đổi được màu
+const HAT_COLORED = ['beanie', 'beret', 'cap', 'bucket', 'bow', 'catears', 'bunnyears', 'headphones'];
+// v95: bộ phối sẵn — chạm một lần là thay cả bộ
+const LOOKS = [
+  ['Đồng phục', { top: 'shirt', topColor: '#f4efe6', bottom: 'pleated', bottomColor: '#3b3f58', hat: 'none', scarf: false, bag: true }],
+  ['Công sở', { top: 'vest', topColor: '#4b4f6b', bottom: 'pants', bottomColor: '#2a2a33', hat: 'none', scarf: false, bag: false }],
+  ['Thể thao', { top: 'sport', topColor: '#8fb3ff', bottom: 'shorts', bottomColor: '#2a2a33', hat: 'cap', hatColor: '#f4efe6', scarf: false, bag: false }],
+  ['Dạo phố', { top: 'jacket', topColor: '#4f8a5b', bottom: 'jeans', bottomColor: '#4d6fa8', hat: 'bucket', hatColor: '#e5d5b8', scarf: false, bag: true }],
+  ['Dự tiệc', { top: 'dress', topColor: '#a77bd6', hat: 'bow', hatColor: '#f6c8d8', scarf: false, bag: false }],
+  ['Ngày mưa', { top: 'raincoat', topColor: '#ffe08a', bottom: 'pants', bottomColor: '#3b3f58', hat: 'none', scarf: false, bag: false }],
+  ['Ấm áp', { top: 'cardigan', topColor: '#c9a27a', bottom: 'longskirt', bottomColor: '#7a5c45', hat: 'flowercrown', scarf: true, scarfColor: '#e86f6f', bag: false }],
+  ['Năng động', { top: 'tee', topColor: '#2a2a33', bottom: 'cargo', bottomColor: '#7a5c45', hat: 'catears', hatColor: '#2f2b3a', scarf: false, bag: true }],
+];
 const TOG = [['scarf', 'Khăn quàng'], ['bag', 'Balo da'], ['lantern', 'Đèn lồng'], ['glasses', 'Kính tròn', 20]];
-const SHOP = [['hat', 'beret', 'Mũ nồi', 15], ['acc', 'glasses', 'Kính tròn', 20], ['hat', 'nonla', 'Nón lá', 25], ['pet', 'fish', 'Cá Sao bay lơ lửng', 40]];
+const SHOP = [['hat', 'beret', 'Mũ nồi', 15], ['hat', 'headphones', 'Tai nghe', 15], ['acc', 'glasses', 'Kính tròn', 20], ['hat', 'nonla', 'Nón lá', 25], ['hat', 'crown', 'Vương miện', 30], ['pet', 'fish', 'Cá Sao bay lơ lửng', 40]];
 const MISS = [
   { id: 'daily', t: 'Ghé Đồi Sao hôm nay', r: 2, daily: true, ok: () => true },
   { id: 'case1', t: 'Xem 1 case study', r: 5, ok: (p) => p.cases_viewed >= 1, href: '/videos' },
@@ -198,6 +212,13 @@ export function mountCharacters(host) {
   const mats = {};
   const M = (c, ds) => { const k = c + (ds ? 'd' : ''); return mats[k] || (mats[k] = new THREE.MeshToonMaterial({ color: new THREE.Color(c), gradientMap: grad, side: ds ? THREE.DoubleSide : THREE.FrontSide })); };
   const olc = {};
+  const flatC = {};
+  const FLAT = (c) => flatC[c] || (flatC[c] = new THREE.MeshToonMaterial({ color: new THREE.Color(c), gradientMap: grad, flatShading: true }));
+  const shapeC = {};
+  const starGeo = (ro, ri, dp = 0.01) => { const k = `s${ro}_${ri}`; if (shapeC[k]) return shapeC[k]; const sh = new THREE.Shape(); for (let i = 0; i < 10; i++) { const a = Math.PI / 2 + (i * Math.PI) / 5, r = i % 2 ? ri : ro; if (i) sh.lineTo(Math.cos(a) * r, Math.sin(a) * r); else sh.moveTo(Math.cos(a) * r, Math.sin(a) * r); } return (shapeC[k] = new THREE.ExtrudeGeometry(sh, { depth: dp, bevelEnabled: false })); };
+  const heartGeo = (sz) => { const k = `h${sz}`; if (shapeC[k]) return shapeC[k]; const h = new THREE.Shape(); h.moveTo(0, 0.3 * sz); h.bezierCurveTo(0, 0.62 * sz, -0.6 * sz, 0.66 * sz, -0.6 * sz, 0.2 * sz); h.bezierCurveTo(-0.6 * sz, -0.15 * sz, -0.22 * sz, -0.36 * sz, 0, -0.6 * sz); h.bezierCurveTo(0.22 * sz, -0.36 * sz, 0.6 * sz, -0.15 * sz, 0.6 * sz, 0.2 * sz); h.bezierCurveTo(0.6 * sz, 0.66 * sz, 0, 0.62 * sz, 0, 0.3 * sz); return (shapeC[k] = new THREE.ExtrudeGeometry(h, { depth: 0.008, bevelEnabled: false })); };
+  const numTex = {};
+  const jerseyNum = (n, col) => { const k = n + col; if (numTex[k]) return numTex[k]; const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.font = '800 104px "Baloo 2", Inter, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 10; g.strokeStyle = 'rgba(20,14,40,.85)'; g.strokeText(n, 64, 70); g.fillStyle = col; g.fillText(n, 64, 70); return (numTex[k] = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false })); };
   const OL = (w) => { w = Math.round(w * 1000) / 1000; return olc[w] || (olc[w] = new THREE.ShaderMaterial({ uniforms: { w: { value: w } }, side: THREE.BackSide, vertexShader: 'uniform float w;void main(){vec3 p=position+normal*w;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.0);}', fragmentShader: 'void main(){gl_FragColor=vec4(0.12,0.08,0.22,1.0);}' })); };
   const SPH = new THREE.SphereGeometry(1, 30, 20);
   const capCache = {};
@@ -246,22 +267,29 @@ export function mountCharacters(host) {
     const h = c.height, root3 = new THREE.Group(), body = new THREE.Group(); root3.add(body);
     const sway = [];
     const legLen = 0.3 * h, hipY = legLen + 0.07, torsoH = 0.46 * (0.92 + 0.08 * h), torsoTop = hipY - 0.03 + torsoH, headY = torsoTop + 0.34;
-    const pantsCol = c.top === 'aodai' ? '#fbf7f0' : c.bottomColor, sleeve = c.topColor;
+    const T = c.top, onePiece = T === 'aodai' || T === 'dress', B = onePiece ? null : c.bottom;
+    const pantsCol = T === 'aodai' ? '#fbf7f0' : T === 'dress' ? c.topColor : c.bottomColor, sleeve = c.topColor;
+    const longLeg = T === 'aodai' || B === 'pants' || B === 'jeans' || B === 'cargo';
+    const shortSleeve = T === 'tee' || T === 'sport' || T === 'dress';
     const legs = [];
     [-1, 1].forEach((sd) => {
       const g = new THREE.Group(); g.position.set(0.095 * sd, hipY, 0); body.add(g);
-      const lc = (c.bottom === 'pants' || c.top === 'aodai') ? pantsCol : c.skin;
+      const lc = longLeg ? pantsCol : c.skin;
       mesh(capsule(0.072, legLen - 0.06), lc, { p: [0, -legLen / 2 + 0.02, 0], to: g });
-      if (c.bottom === 'shorts' && c.top !== 'aodai') mesh(capsule(0.088, 0.07), c.bottomColor, { p: [0, -0.04, 0], to: g });
+      if (B === 'shorts') mesh(capsule(0.088, 0.07), c.bottomColor, { p: [0, -0.04, 0], to: g });
+      if (B === 'jeans') { mesh(new THREE.TorusGeometry(0.073, 0.02, 8, 18), shade(c.bottomColor, 0.12), { p: [0, -legLen + 0.075, 0], r: [Math.PI / 2, 0, 0], ol: false, to: g }); mesh(new THREE.BoxGeometry(0.006, legLen - 0.12, 0.006), basic('#e8c27a'), { p: [0.07 * sd, -legLen / 2 + 0.03, 0.01], ol: false, to: g }); }
+      if (B === 'cargo') { mesh(new THREE.BoxGeometry(0.03, 0.085, 0.09), shade(c.bottomColor, -0.05), { p: [0.072 * sd, -legLen / 2 + 0.03, 0], to: g }); mesh(new THREE.BoxGeometry(0.032, 0.02, 0.092), shade(c.bottomColor, -0.12), { p: [0.073 * sd, -legLen / 2 + 0.07, 0], ol: false, to: g }); }
       mesh(SPH, c.shoes, { p: [0, -legLen, 0.035], s: [0.085, 0.065, 0.12], to: g });
       mesh(SPH, shade(c.shoes, 0.12), { p: [0, -legLen + 0.03, 0.09], s: [0.05, 0.02, 0.04], ol: false, to: g });
       legs.push(g);
     });
     const upper = new THREE.Group(); body.add(upper);
-    if (c.bottom === 'skirt' && c.top !== 'aodai') { const sk = mesh(new THREE.CylinderGeometry(0.2, 0.32, 0.27, 28), c.bottomColor, { p: [0, hipY - 0.04, 0], to: upper }); sway.push({ m: sk, ax: 'z', b: 0, a: 0.03, f: 2.2 }); }
+    if (B === 'skirt') { const sk = mesh(new THREE.CylinderGeometry(0.2, 0.32, 0.27, 28), c.bottomColor, { p: [0, hipY - 0.04, 0], to: upper }); sway.push({ m: sk, ax: 'z', b: 0, a: 0.03, f: 2.2 }); }
+    else if (B === 'pleated') { const sk = mesh(new THREE.CylinderGeometry(0.205, 0.33, 0.26, 18), FLAT(c.bottomColor), { p: [0, hipY - 0.035, 0], to: upper }); sway.push({ m: sk, ax: 'z', b: 0, a: 0.03, f: 2.2 }); mesh(new THREE.TorusGeometry(0.205, 0.02, 8, 26), shade(c.bottomColor, -0.1), { p: [0, hipY + 0.09, 0], r: [Math.PI / 2, 0, 0], ol: false, to: upper }); }
+    else if (B === 'longskirt') { const L2 = legLen + 0.16; const sk = mesh(new THREE.CylinderGeometry(0.2, 0.28, L2, 28), c.bottomColor, { p: [0, hipY + 0.09 - L2 / 2, 0], to: upper }); sway.push({ m: sk, ax: 'z', b: 0, a: 0.02, f: 1.8 }); mesh(new THREE.TorusGeometry(0.278, 0.018, 8, 30), shade(c.bottomColor, 0.1), { p: [0, hipY + 0.09 - L2 + 0.03, 0], r: [Math.PI / 2, 0, 0], ol: false, to: upper }); }
+    else if (T === 'dress') { const sk = mesh(new THREE.CylinderGeometry(0.2, 0.36, 0.34, 28), c.topColor, { p: [0, hipY - 0.07, 0], to: upper }); sway.push({ m: sk, ax: 'z', b: 0, a: 0.03, f: 2 }); mesh(new THREE.TorusGeometry(0.36, 0.022, 8, 30), shade(c.topColor, 0.14), { p: [0, hipY - 0.23, 0], r: [Math.PI / 2, 0, 0], ol: false, to: upper }); }
     else mesh(SPH, pantsCol, { p: [0, hipY + 0.02, 0], s: [0.215, 0.12, 0.185], to: upper });
     mesh(TORSO, c.topColor, { p: [0, hipY - 0.03, 0], s: [1, torsoH / 0.53, 0.92], to: upper });
-    const T = c.top;
     if (T === 'overall') {
       mesh(SPH, c.bottomColor, { p: [0, hipY + 0.13, 0.135], s: [0.15, 0.14, 0.07], to: upper });
       mesh(SPH, shade(c.bottomColor, -0.06), { p: [0, hipY + 0.14, 0.19], s: [0.06, 0.045, 0.02], ol: false, to: upper });
@@ -284,6 +312,51 @@ export function mountCharacters(host) {
       mesh(new THREE.TorusGeometry(0.11, 0.035, 8, 20), shade(c.topColor, -0.08), { p: [0, torsoTop - 0.03, 0], r: [Math.PI / 2, 0, 0], to: upper });
       if (!c.star) mesh(new THREE.TorusGeometry(0.214, 0.018, 8, 26), c.scarfColor, { p: [0, hipY + 0.22, 0], r: [Math.PI / 2, 0, 0], ol: false, to: upper });
     }
+    // v95: thêm 8 kiểu áo
+    if (T === 'tee' || T === 'sport') {
+      mesh(new THREE.TorusGeometry(0.1, 0.02, 8, 20), T === 'sport' ? c.scarfColor : shade(c.topColor, -0.08), { p: [0, torsoTop - 0.025, 0.01], r: [Math.PI / 2 - 0.2, 0, 0], ol: false, to: upper });
+      if (T === 'tee') { mesh(SPH, c.scarfColor, { p: [0, hipY + 0.25, 0.192], s: [0.08, 0.08, 0.014], ol: false, to: upper }); mesh(starGeo(0.045, 0.019), basic('#ffffff'), { p: [0, hipY + 0.245, 0.204], ol: false, to: upper }); }
+      else { const pl = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.16), jerseyNum('7', '#ffffff')); pl.position.set(0, hipY + 0.22, 0.207); upper.add(pl); [-1, 1].forEach((sd) => mesh(new THREE.BoxGeometry(0.02, torsoH * 0.7, 0.02), c.scarfColor, { p: [0.205 * sd, hipY + torsoH * 0.42, 0], ol: false, to: upper })); }
+    }
+    if (T === 'shirt') {
+      [-1, 1].forEach((sd) => mesh(new THREE.BoxGeometry(0.09, 0.05, 0.02), shade(c.topColor, 0.04), { p: [0.05 * sd, torsoTop - 0.05, 0.135], r: [-0.5, 0.3 * sd, 0.55 * sd], to: upper }));
+      mesh(SPH, c.bottomColor, { p: [0, torsoTop - 0.085, 0.165], s: 0.025, to: upper });
+      mesh(new THREE.BoxGeometry(0.045, 0.17, 0.015), c.bottomColor, { p: [0, torsoTop - 0.19, 0.198], r: [-0.12, 0, 0], to: upper });
+      mesh(new THREE.TorusGeometry(0.205, 0.016, 8, 26), '#3a2a24', { p: [0, hipY + 0.04, 0], r: [Math.PI / 2, 0, 0], ol: false, to: upper });
+      mesh(SPH, shade(c.topColor, -0.06), { p: [-0.12, hipY + 0.29, 0.17], s: [0.04, 0.035, 0.012], ol: false, to: upper });
+    }
+    if (T === 'jacket' || T === 'cardigan') {
+      const rib = shade(c.topColor, -0.1);
+      mesh(new THREE.TorusGeometry(0.205, 0.028, 8, 26), rib, { p: [0, hipY + 0.01, 0], r: [Math.PI / 2, 0, 0], to: upper });
+      mesh(new THREE.BoxGeometry(0.075, torsoH * 0.78, 0.012), T === 'jacket' ? '#f4efe6' : c.scarfColor, { p: [0, hipY + torsoH * 0.42, 0.197], ol: false, to: upper });
+      if (T === 'jacket') {
+        mesh(new THREE.TorusGeometry(0.11, 0.035, 8, 20), rib, { p: [0, torsoTop - 0.03, 0], r: [Math.PI / 2, 0, 0], to: upper });
+        [-1, 1].forEach((sd) => { mesh(new THREE.BoxGeometry(0.006, torsoH * 0.78, 0.006), basic('#d9d9e3'), { p: [0.04 * sd, hipY + torsoH * 0.42, 0.205], ol: false, to: upper }); mesh(new THREE.BoxGeometry(0.06, 0.012, 0.012), rib, { p: [0.12 * sd, hipY + 0.12, 0.18], r: [0, 0, 0.6 * sd], ol: false, to: upper }); });
+        mesh(SPH, '#ffd56b', { p: [-0.12, hipY + 0.3, 0.165], s: [0.03, 0.03, 0.01], ol: false, to: upper });
+      } else {
+        [0, 1, 2, 3].forEach((i) => mesh(SPH, '#f4efe6', { p: [0.052, hipY + 0.06 + i * 0.085, 0.198], s: 0.016, ol: false, to: upper }));
+        [-1, 1].forEach((sd) => mesh(new THREE.BoxGeometry(0.075, 0.06, 0.012), rib, { p: [0.12 * sd, hipY + 0.09, 0.175], r: [0, 0.5 * sd, 0], ol: false, to: upper }));
+      }
+    }
+    if (T === 'vest') {
+      mesh(new THREE.ConeGeometry(0.075, 0.2, 3), '#ffffff', { p: [0, torsoTop - 0.11, 0.18], r: [Math.PI, 0, 0], s: [1, 1, 0.3], ol: false, to: upper });
+      mesh(new THREE.BoxGeometry(0.03, 0.13, 0.012), c.bottomColor === c.topColor ? '#d9534f' : c.bottomColor, { p: [0, torsoTop - 0.13, 0.205], ol: false, to: upper });
+      [-1, 1].forEach((sd) => mesh(new THREE.BoxGeometry(0.06, 0.2, 0.016), shade(c.topColor, -0.07), { p: [0.06 * sd, torsoTop - 0.13, 0.19], r: [-0.15, 0.25 * sd, -0.35 * sd], to: upper }));
+      [0, 1].forEach((i) => mesh(SPH, '#2a2030', { p: [0, hipY + 0.08 + i * 0.08, 0.2], s: 0.017, ol: false, to: upper }));
+      mesh(new THREE.BoxGeometry(0.05, 0.025, 0.01), c.scarfColor, { p: [-0.12, hipY + 0.29, 0.175], r: [0, -0.4, 0], ol: false, to: upper });
+      const tail = mesh(new THREE.CylinderGeometry(0.212, 0.25, 0.16, 28, 1, true), c.topColor, { p: [0, hipY - 0.02, 0], ds: true, to: upper }); sway.push({ m: tail, ax: 'x', b: 0, a: 0.015, f: 1.8 });
+    }
+    if (T === 'raincoat') {
+      mesh(new THREE.TorusGeometry(0.15, 0.075, 10, 22), c.topColor, { p: [0, torsoTop - 0.04, -0.1], r: [1.0, 0, 0], to: upper });
+      const tail = mesh(new THREE.CylinderGeometry(0.215, 0.32, 0.3, 28, 1, true), c.topColor, { p: [0, hipY - 0.08, 0], ds: true, to: upper }); sway.push({ m: tail, ax: 'x', b: 0, a: 0.02, f: 1.6 });
+      [0, 1, 2].forEach((i) => mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.012, 12), '#3b3f58', { p: [0.03, hipY + 0.06 + i * 0.1, 0.2], r: [Math.PI / 2, 0, 0], ol: false, to: upper }));
+      mesh(new THREE.BoxGeometry(0.006, torsoH * 0.85, 0.006), basic(shade(c.topColor, -0.2)), { p: [0, hipY + torsoH * 0.42, 0.203], ol: false, to: upper });
+    }
+    if (T === 'dress') {
+      mesh(new THREE.TorusGeometry(0.205, 0.026, 8, 26), c.scarfColor, { p: [0, hipY + 0.12, 0], r: [Math.PI / 2, 0, 0], ol: false, to: upper });
+      [-1, 1].forEach((sd) => mesh(SPH, c.scarfColor, { p: [0.06 * sd, hipY + 0.12, -0.215], s: [0.06, 0.04, 0.025], r: [0, 0, 0.4 * sd], to: upper }));
+      mesh(new THREE.TorusGeometry(0.1, 0.022, 8, 20), shade(c.topColor, 0.12), { p: [0, torsoTop - 0.02, 0.01], r: [Math.PI / 2 - 0.25, 0, 0], ol: false, to: upper });
+    }
     if (T === 'aodai') {
       [1, -1].forEach((sd) => { const pnl = mesh(new THREE.BoxGeometry(0.3, 0.6, 0.02), c.topColor, { p: [0, hipY - 0.26, 0.13 * sd], to: upper }); sway.push({ m: pnl, ax: 'x', b: 0, a: 0.03 * sd, f: 1.7 }); });
       mesh(new THREE.CylinderGeometry(0.08, 0.09, 0.07, 18), '#f2c14e', { p: [0, torsoTop, 0], to: upper });
@@ -296,8 +369,14 @@ export function mountCharacters(host) {
     const arms = [];
     [-1, 1].forEach((sd) => {
       const g = new THREE.Group(); g.position.set(0.215 * sd, torsoTop - 0.09, 0); g.rotation.z = 0.12 * sd; upper.add(g);
-      mesh(capsule(0.058, 0.24), sleeve, { p: [0, -0.15, 0], to: g });
-      mesh(new THREE.TorusGeometry(0.058, 0.014, 8, 18), shade(sleeve, -0.08), { p: [0, -0.255, 0], r: [Math.PI / 2, 0, 0], ol: false, to: g });
+      if (shortSleeve) {
+        mesh(capsule(0.05, 0.24), c.skin, { p: [0, -0.15, 0], to: g });
+        if (T === 'dress') mesh(SPH, sleeve, { p: [0, -0.04, 0], s: [0.085, 0.08, 0.085], to: g });
+        else { mesh(capsule(0.064, 0.06), sleeve, { p: [0, -0.06, 0], to: g }); mesh(new THREE.TorusGeometry(0.064, 0.012, 8, 18), T === 'sport' ? c.scarfColor : shade(sleeve, -0.08), { p: [0, -0.115, 0], r: [Math.PI / 2, 0, 0], ol: false, to: g }); }
+      } else {
+        mesh(capsule(0.058, 0.24), sleeve, { p: [0, -0.15, 0], to: g });
+        mesh(new THREE.TorusGeometry(0.058, 0.014, 8, 18), shade(sleeve, -0.08), { p: [0, -0.255, 0], r: [Math.PI / 2, 0, 0], ol: false, to: g });
+      }
       mesh(SPH, c.skin, { p: [0, -0.32, 0], s: 0.064, to: g });
       arms.push(g);
     });
@@ -308,27 +387,54 @@ export function mountCharacters(host) {
     const eyes = new THREE.Group(); head.add(eyes);
     [-1, 1].forEach((sd) => {
       const g = new THREE.Group(); g.position.set(0.14 * sd, -0.04, 0.368); g.rotation.y = 0.36 * sd; eyes.add(g);
-      if (c.eyes === 'round' || c.eyes === 'sparkle') {
-        const big = c.eyes === 'sparkle' ? 1.18 : 1;
+      const E = c.eyes === 'wink' ? (sd === 1 ? 'smile' : 'round') : c.eyes;
+      if (E === 'star' || E === 'heart') {
+        mesh(E === 'star' ? starGeo(0.068, 0.03) : heartGeo(0.12), basic(E === 'star' ? '#ffcf3a' : '#ff4f7b'), { p: [0, 0, 0.004], ol: false, to: g });
+        mesh(SPH, basic('#ffffff'), { p: [0.018, 0.022, 0.016], s: 0.012, ol: false, to: g });
+      } else if (E === 'dot') {
+        mesh(SPH, basic('#1a1230'), { s: [0.026, 0.036, 0.014], ol: false, to: g });
+        mesh(SPH, basic('#ffffff'), { p: [0.009, 0.012, 0.012], s: 0.008, ol: false, to: g });
+      } else if (E === 'round' || E === 'sparkle' || E === 'lashes' || E === 'cool') {
+        const big = E === 'sparkle' ? 1.18 : 1;
         mesh(SPH, basic(c.eyeColor), { s: [0.05 * big, 0.07 * big, 0.022], ol: false, to: g });
         mesh(SPH, basic('#120c24'), { p: [0, -0.008, 0.012], s: [0.03 * big, 0.04 * big, 0.014], ol: false, to: g });
         mesh(SPH, basic(shade(c.eyeColor, 0.25)), { p: [0, -0.04 * big, 0.012], s: [0.032 * big, 0.016, 0.01], ol: false, to: g });
         mesh(SPH, basic('#ffffff'), { p: [0.016, 0.026, 0.02], s: 0.016 * big, ol: false, to: g });
-        if (c.eyes === 'sparkle') mesh(SPH, basic('#ffffff'), { p: [-0.014, -0.02, 0.02], s: 0.009, ol: false, to: g });
+        if (E === 'sparkle') mesh(SPH, basic('#ffffff'), { p: [-0.014, -0.02, 0.02], s: 0.009, ol: false, to: g });
+        if (E === 'lashes') [0, 1, 2].forEach((i) => mesh(capsule(0.006, 0.03), basic('#1a1230'), { p: [sd * (0.03 + i * 0.016), 0.06 - i * 0.012, 0.012], r: [0, 0, -sd * (0.5 + i * 0.35)], ol: false, to: g }));
+        if (E === 'cool') { mesh(new THREE.BoxGeometry(0.13, 0.055, 0.03), c.skin, { p: [0, 0.048, 0.012], r: [0, 0, -0.12 * sd], ol: false, to: g }); mesh(new THREE.BoxGeometry(0.12, 0.011, 0.03), basic('#22183d'), { p: [0, 0.02, 0.022], r: [0, 0, -0.12 * sd], ol: false, to: g }); }
       } else {
         const t = mesh(new THREE.TorusGeometry(0.042, 0.011, 8, 16, Math.PI), basic('#22183d'), { ol: false, to: g });
-        if (c.eyes === 'sleepy') { t.rotation.z = Math.PI; t.position.y = 0.02; }
+        if (E === 'sleepy') { t.rotation.z = Math.PI; t.position.y = 0.02; }
       }
       const brow = mesh(new THREE.TorusGeometry(0.04, 0.008, 6, 12, Math.PI * 0.7), basic(shade(c.hairColor, -0.1)), { p: [0, 0.095, 0], r: [0, 0, Math.PI * 0.15], ol: false, to: g });
       brow.visible = c.hair !== 'messy' && c.hair !== 'fluffy';
     });
-    mesh(new THREE.TorusGeometry(0.03, 0.009, 8, 12, Math.PI), basic('#7a3040'), { p: [0, -0.15, 0.37], r: [0, 0, Math.PI], ol: false, to: head });
+    // v95: nhiều kiểu miệng
+    const MO = c.mouth || 'smile', lip = basic('#7a3040');
+    if (MO === 'smile' || MO === 'tongue') mesh(new THREE.TorusGeometry(0.03, 0.009, 8, 12, Math.PI), lip, { p: [0, -0.15, 0.37], r: [0, 0, Math.PI], ol: false, to: head });
+    if (MO === 'tongue') mesh(SPH, basic('#ff7a93'), { p: [0.008, -0.178, 0.36], s: [0.018, 0.022, 0.012], ol: false, to: head });
+    if (MO === 'grin') { const gm = new THREE.Mesh(new THREE.CircleGeometry(0.045, 18, Math.PI, Math.PI), lip); gm.position.set(0, -0.14, 0.374); head.add(gm); mesh(SPH, basic('#ff8fa3'), { p: [0, -0.168, 0.372], s: [0.024, 0.012, 0.006], ol: false, to: head }); mesh(new THREE.BoxGeometry(0.06, 0.012, 0.004), basic('#ffffff'), { p: [0, -0.146, 0.377], ol: false, to: head }); }
+    if (MO === 'o') mesh(SPH, lip, { p: [0, -0.16, 0.366], s: [0.022, 0.03, 0.01], ol: false, to: head });
+    if (MO === 'cat') [-1, 1].forEach((sd) => mesh(new THREE.TorusGeometry(0.02, 0.008, 8, 12, Math.PI), lip, { p: [0.02 * sd, -0.15, 0.37], r: [0, 0, Math.PI], ol: false, to: head }));
+    if (MO === 'smirk') mesh(new THREE.TorusGeometry(0.032, 0.009, 8, 12, Math.PI * 0.7), lip, { p: [0.025, -0.152, 0.369], r: [0, 0, Math.PI + 0.5], ol: false, to: head });
+    if (MO === 'flat') mesh(capsule(0.008, 0.035), lip, { p: [0, -0.155, 0.369], r: [0, 0, Math.PI / 2], ol: false, to: head });
+    if (c.freckles) [-1, 1].forEach((sd) => [[0.19, -0.065], [0.225, -0.08], [0.2, -0.095], [0.245, -0.06]].forEach(([x, y]) => mesh(SPH, basic('#b0705a'), { p: [x * sd, y, 0.338], s: 0.0085, ol: false, to: head })));
     if (c.blush) [-1, 1].forEach((sd) => mesh(SPH, basic('#ff8fae', 0.55), { p: [0.23 * sd, -0.11, 0.322], s: [0.06, 0.034, 0.012], r: [0, 0.62 * sd, 0], ol: false, to: head }));
     buildHair(c, head, sway);
     if (c.hat === 'beanie') { mesh(new THREE.SphereGeometry(1, 26, 12, 0, Math.PI * 2, 0, Math.PI / 2), c.hatColor, { p: [0, 0.06, -0.01], s: [0.465, 0.44, 0.46], r: [-0.22, 0, 0], to: head }); mesh(new THREE.TorusGeometry(0.43, 0.05, 10, 30), shade(c.hatColor, -0.08), { p: [0, 0.08, 0], r: [Math.PI / 2 - 0.22, 0, 0], to: head }); const pom = mesh(SPH, '#ffffff', { p: [0, 0.5, -0.1], s: 0.08, to: head }); sway.push({ m: pom, ax: 'z', b: 0, a: 0.06, f: 2 }); }
     if (c.hat === 'nonla') { mesh(new THREE.ConeGeometry(0.68, 0.32, 36), '#ead9a0', { p: [0, 0.5, -0.02], r: [-0.12, 0, 0], to: head }); [0.4, 0.27, 0.15].forEach((r, i) => mesh(new THREE.TorusGeometry(r, 0.006, 6, 40), '#c9b57a', { p: [0, 0.43 + i * 0.065, -0.012 - i * 0.008], r: [Math.PI / 2 - 0.12, 0, 0], ol: false, to: head })); }
     if (c.hat === 'beret') { mesh(SPH, c.hatColor, { p: [0.05, 0.37, -0.03], s: [0.43, 0.11, 0.43], r: [0, 0, -0.25], to: head }); mesh(capsule(0.015, 0.03), c.hatColor, { p: [0, 0.49, -0.03], to: head }); }
     if (c.hat === 'noel') { mesh(new THREE.ConeGeometry(0.36, 0.55, 26), '#d93b3b', { p: [0, 0.52, -0.05], r: [-0.5, 0, 0], to: head }); mesh(new THREE.TorusGeometry(0.38, 0.07, 10, 30), '#ffffff', { p: [0, 0.29, 0], r: [Math.PI / 2 - 0.2, 0, 0], to: head }); mesh(SPH, '#ffffff', { p: [0, 0.76, -0.18], s: 0.075, to: head }); }
+    // v95: thêm mũ / phụ kiện đầu
+    if (c.hat === 'cap') { mesh(new THREE.SphereGeometry(1, 26, 12, 0, Math.PI * 2, 0, Math.PI / 2), c.hatColor, { p: [0, 0.1, -0.01], s: [0.45, 0.4, 0.45], r: [-0.12, 0, 0], to: head }); mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.035, 26, 1, false, -Math.PI / 2, Math.PI), shade(c.hatColor, -0.08), { p: [0, 0.13, 0.3], s: [1, 1, 1.15], r: [0.38, 0, 0], to: head }); mesh(SPH, shade(c.hatColor, -0.1), { p: [0, 0.5, -0.06], s: 0.03, to: head }); }
+    if (c.hat === 'bucket') { mesh(new THREE.CylinderGeometry(0.36, 0.44, 0.24, 28), c.hatColor, { p: [0, 0.36, -0.02], r: [-0.1, 0, 0], to: head }); mesh(new THREE.CylinderGeometry(0.46, 0.6, 0.06, 32), shade(c.hatColor, -0.05), { p: [0, 0.23, 0], r: [-0.1, 0, 0], to: head }); mesh(new THREE.TorusGeometry(0.43, 0.02, 8, 30), shade(c.hatColor, -0.15), { p: [0, 0.27, -0.005], r: [Math.PI / 2 - 0.1, 0, 0], ol: false, to: head }); }
+    if (c.hat === 'bow') { const bw = new THREE.Group(); bw.position.set(0.22, 0.4, 0.1); bw.rotation.z = -0.35; bw.scale.setScalar(1.25); head.add(bw); [-1, 1].forEach((sd) => mesh(SPH, c.hatColor, { p: [0.09 * sd, 0, 0], s: [0.1, 0.07, 0.04], r: [0, 0, 0.3 * sd], to: bw })); mesh(SPH, shade(c.hatColor, -0.1), { s: [0.04, 0.045, 0.045], to: bw }); sway.push({ m: bw, ax: 'z', b: -0.35, a: 0.05, f: 2 }); }
+    if (c.hat === 'catears') [-1, 1].forEach((sd) => { mesh(new THREE.ConeGeometry(0.12, 0.22, 4), c.hatColor, { p: [0.25 * sd, 0.4, -0.02], r: [0, 0.8, -0.45 * sd], to: head }); mesh(new THREE.ConeGeometry(0.065, 0.13, 4), '#ffb3c6', { p: [0.245 * sd, 0.39, 0.03], r: [0, 0.8, -0.45 * sd], ol: false, to: head }); });
+    if (c.hat === 'bunnyears') { mesh(new THREE.TorusGeometry(0.41, 0.022, 8, 30, Math.PI), c.hatColor, { p: [0, 0.05, 0.02], r: [-0.3, 0, 0], to: head }); [-1, 1].forEach((sd) => { const e = new THREE.Group(); e.position.set(0.15 * sd, 0.4, 0); e.rotation.z = -0.25 * sd; head.add(e); mesh(capsule(0.055, 0.26), c.hatColor, { p: [0, 0.16, 0], s: [1, 1, 0.55], to: e }); mesh(capsule(0.03, 0.2), '#ffb3c6', { p: [0, 0.16, 0.025], s: [1, 1, 0.4], ol: false, to: e }); sway.push({ m: e, ax: 'z', b: -0.25 * sd, a: 0.06, f: 1.7 + sd * 0.3 }); }); }
+    if (c.hat === 'flowercrown') { mesh(new THREE.TorusGeometry(0.36, 0.018, 8, 30), '#4f8a5b', { p: [0, 0.27, -0.02], r: [Math.PI / 2 - 0.25, 0, 0], ol: false, to: head }); for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2; mesh(SPH, ['#ff8fb1', '#ffe08a', '#ffffff', '#c9a4ff'][i % 4], { p: [Math.cos(a) * 0.36, 0.27 + Math.sin(a) * 0.36 * Math.sin(0.25), -0.02 + Math.sin(a) * 0.36 * Math.cos(0.25)], s: 0.04, to: head }); } }
+    if (c.hat === 'crown') { const cr = new THREE.Group(); cr.position.set(0, 0.4, -0.04); cr.rotation.x = -0.18; head.add(cr); mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.09, 24, 1, true), '#ffc93a', { ds: true, to: cr }); for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; mesh(new THREE.ConeGeometry(0.035, 0.09, 6), '#ffc93a', { p: [Math.cos(a) * 0.2, 0.08, Math.sin(a) * 0.2], to: cr }); mesh(SPH, basic(['#ff4f7b', '#5ec8ff', '#7ee08a'][i % 3]), { p: [Math.cos(a) * 0.205, 0, Math.sin(a) * 0.205], s: 0.022, ol: false, to: cr }); } }
+    if (c.hat === 'headphones') { mesh(new THREE.TorusGeometry(0.45, 0.03, 8, 30, Math.PI), c.hatColor, { p: [0, 0, -0.02], to: head }); [-1, 1].forEach((sd) => { mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.07, 22), c.hatColor, { p: [0.44 * sd, -0.04, -0.02], r: [0, 0, Math.PI / 2], to: head }); mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.02, 20), '#2a2030', { p: [0.48 * sd, -0.04, -0.02], r: [0, 0, Math.PI / 2], ol: false, to: head }); }); }
     if (c.flower) { const f = new THREE.Group(); f.position.set(0.27, 0.27, 0.2); head.add(f); for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; mesh(SPH, '#ff8fb1', { p: [Math.cos(a) * 0.045, Math.sin(a) * 0.045, 0], s: [0.035, 0.035, 0.02], to: f }); } mesh(SPH, '#ffd84a', { s: 0.025, ol: false, to: f }); }
     if (c.glasses) { [-1, 1].forEach((sd) => mesh(new THREE.TorusGeometry(0.075, 0.012, 8, 22), basic('#3a2a24'), { p: [0.14 * sd, -0.04, 0.39], r: [0, 0.3 * sd, 0], ol: false, to: head })); mesh(capsule(0.009, 0.05), basic('#3a2a24'), { p: [0, -0.03, 0.41], r: [0, 0, Math.PI / 2], ol: false, to: head }); }
     if (c.scarf) {
@@ -528,12 +634,16 @@ export function mountCharacters(host) {
   const chips = (k, lab, list, note = '') => `<div class="field"><div class="lab">${lab}<small>${note}</small></div><div class="chips">${list.map(([v, l, p]) => `<button class="chip ${String(cfg[k]) === String(v) ? 'on' : ''} ${isLocked(k, v, p) ? 'locked' : ''}" data-k="${k}" data-v="${v}" ${p ? `data-p="${p}"` : ''}>${l}${isLocked(k, v, p) ? `<span class="pr">★${p}</span>` : ''}</button>`).join('')}</div></div>`;
   const sws = (k, lab) => `<div class="field"><div class="lab">${lab}</div><div class="sw">${OPT[k].map((c) => `<button aria-label="${c}" class="${cfg[k] === c ? 'on' : ''}" style="background:${c}" data-k="${k}" data-v="${c}"></button>`).join('')}</div></div>`;
   const togs = () => `<div class="field"><div class="lab">Đồ mang theo<small>chọn nhiều</small></div><div class="chips">${TOG.map(([k, l, p]) => `<button class="chip ${cfg[k] ? 'on' : ''} ${isLocked('acc', k, p) ? 'locked' : ''}" data-t="${k}" ${p ? `data-p="${p}"` : ''}>${l}${isLocked('acc', k, p) ? `<span class="pr">★${p}</span>` : ''}</button>`).join('')}</div></div>`;
+  // v95
+  const faceUI = () => chips('eyes', 'Đôi mắt', OPT.eyes) + sws('eyeColor', 'Màu mắt') + chips('mouth', 'Khuôn miệng', OPT.mouth) + `<div class="field"><div class="chips"><button class="chip ${cfg.blush ? 'on' : ''}" data-t="blush">Má hồng</button><button class="chip ${cfg.freckles ? 'on' : ''}" data-t="freckles">Tàn nhang</button></div></div>`;
+  const looksUI = () => `<div class="field"><div class="lab">Bộ phối sẵn<small>chạm để mặc cả bộ</small></div><div class="chips">${LOOKS.map(([n], i) => `<button class="chip" data-look="${i}">${n}</button>`).join('')}</div></div>`;
+  const outfitUI = () => chips('top', 'Áo', OPT.top) + sws('topColor', cfg.top === 'dress' ? 'Màu đầm' : 'Màu áo') + (cfg.top === 'dress' || cfg.top === 'aodai' ? '<p class="muted" style="margin:-4px 0 12px">Đầm liền đã gồm phần váy, không cần chọn quần.</p>' : chips('bottom', 'Quần / váy', OPT.bottom) + sws('bottomColor', 'Màu quần / váy'));
   const STEPS = [
     ['Dáng & làn da', 'Chọn chiều cao và màu da cho cư dân mới.', () => chips('height', 'Chiều cao', OPT.height) + sws('skin', 'Làn da') + sws('shoes', 'Đôi giày')],
     ['Mái tóc', 'Kiểu tóc làm nên cá tính đầu tiên.', () => chips('hair', 'Kiểu tóc', OPT.hair) + sws('hairColor', 'Màu tóc')],
-    ['Gương mặt', 'Ánh mắt và má hồng.', () => chips('eyes', 'Đôi mắt', OPT.eyes) + sws('eyeColor', 'Màu mắt') + `<div class="field"><div class="chips"><button class="chip ${cfg.blush ? 'on' : ''}" data-t="blush">Má hồng</button></div></div>`],
-    ['Trang phục', 'Phối áo và quần theo phong cách của bạn.', () => chips('top', 'Áo', OPT.top) + sws('topColor', 'Màu áo') + chips('bottom', 'Quần / váy', OPT.bottom) + sws('bottomColor', 'Màu quần / váy')],
-    ['Phụ kiện', 'Mũ, khăn và chiếc đèn lồng để đi dạo đêm.', () => chips('hat', 'Mũ', OPT.hat) + (cfg.hat === 'beanie' || cfg.hat === 'beret' ? sws('hatColor', 'Màu mũ') : '') + togs() + (cfg.scarf ? sws('scarfColor', 'Màu khăn') : '')],
+    ['Gương mặt', 'Ánh mắt, khuôn miệng và má hồng.', faceUI],
+    ['Trang phục', 'Chọn một bộ phối sẵn hoặc tự phối áo và quần.', () => looksUI() + outfitUI()],
+    ['Phụ kiện', 'Mũ, khăn và chiếc đèn lồng để đi dạo đêm.', () => chips('hat', 'Mũ / phụ kiện đầu', OPT.hat) + (HAT_COLORED.includes(cfg.hat) ? sws('hatColor', 'Màu mũ') : '') + togs() + (cfg.scarf || ['tee', 'sport', 'dress', 'vest', 'cardigan'].includes(cfg.top) ? sws('scarfColor', 'Màu khăn / điểm nhấn') : '')],
     ['Bạn đồng hành', 'Người bạn nhỏ sẽ lớn lên cùng những ngày bạn ghé Knoworld.', () => `${chips('pet', 'Chọn bạn', OPT.pet, 'bắt đầu từ trứng')}<div class="card muted">Bạn đồng hành nở từ trứng sau 5 ngày ghé Knoworld và lớn hẳn sau 15 ngày. Không bao giờ bị phạt hay biến mất.</div>`],
     ['Đặt tên', 'Tên này hiện trên thẻ cư dân và khi bạn ngắm sao cùng người khác.', () => `<div class="field"><input type="text" id="kwchName" maxlength="24" placeholder="Ví dụ: Sao Nhỏ" value="${esc(cfg.name)}" autocomplete="off"></div><div class="field"><div class="lab">Gợi ý</div><div class="chips">${['Sao Nhỏ', 'Mây Hồng', 'Đom Đóm', 'Bé Trăng', 'Cỏ May'].map((n) => `<button class="chip" data-name="${n}">${n}</button>`).join('')}</div></div>`],
   ];
@@ -557,7 +667,8 @@ export function mountCharacters(host) {
   }
   const HOME = {
     wardrobe: () => `<div class="field"><div class="lab">Bộ đồ đã lưu<small>chạm để mặc</small></div><div class="slots">${slots.map((s, i) => `<div class="slot"><b>${esc(s.n)}</b><div class="pal">${[s.c.topColor, s.c.bottomColor, s.c.scarf ? s.c.scarfColor : s.c.hatColor].map((c) => `<i style="background:${c}"></i>`).join('')}</div><button class="mini gold" data-wear="${i}">Mặc</button><button class="mini" data-keep="${i}">Lưu đồ đang mặc</button></div>`).join('')}</div></div>`
-      + chips('top', 'Áo', OPT.top) + sws('topColor', 'Màu áo') + chips('bottom', 'Quần / váy', OPT.bottom) + sws('bottomColor', 'Màu quần / váy') + chips('hat', 'Mũ', OPT.hat) + togs() + sws('hairColor', 'Đổi màu tóc')
+      + looksUI() + outfitUI() + chips('hat', 'Mũ / phụ kiện đầu', OPT.hat) + (HAT_COLORED.includes(cfg.hat) ? sws('hatColor', 'Màu mũ') : '') + togs() + (cfg.scarf || ['tee', 'sport', 'dress', 'vest', 'cardigan'].includes(cfg.top) ? sws('scarfColor', 'Màu khăn / điểm nhấn') : '') + sws('hairColor', 'Đổi màu tóc')
+      + `<details class="field kwch-face"><summary class="lab">Đổi gương mặt</summary>${faceUI()}</details>`
       + `<div class="field"><button class="btn b2 wide" data-act="recreate">Mở lại trình tạo nhân vật</button></div>`,
     photo: () => `<div class="field"><div class="lab">Bầu trời</div><div class="chips">${[['night', 'Đêm sao'], ['dawn', 'Bình minh'], ['sunset', 'Hoàng hôn'], ['snow', 'Đêm tuyết']].map(([k, l]) => `<button class="chip ${sky === k ? 'on' : ''}" data-sky="${k}">${l}</button>`).join('')}</div></div>
       <div class="field"><div class="lab">Tư thế</div><div class="chips">${[['stand', 'Đứng'], ['wave', 'Vẫy tay'], ['sit', 'Ngồi ngắm sao'], ['cheer', 'Ăn mừng']].map(([k, l]) => `<button class="chip ${pose === k ? 'on' : ''}" data-pose="${k}">${l}</button>`).join('')}</div></div>
@@ -611,6 +722,7 @@ export function mountCharacters(host) {
     if (d.k) { const p = +d.p; if (p) trySpend(`${d.k}:${d.v}`, p, () => setK(d.k, d.v)); else setK(d.k, d.v); return; }
     if (d.t) { const p = +d.p; const go = () => { cfg[d.t] = !cfg[d.t]; ting(); rebuild(); render(); save(); }; if (p) trySpend(`acc:${d.t}`, p, go); else go(); return; }
     if (d.name) { cfg.name = d.name; render(); return; }
+    if (d.look) { const [n, o] = LOOKS[+d.look]; Object.assign(cfg, o, { season: null }); ting(); rebuild(); render(); save(); toast(`Đã mặc bộ ${n}`); return; }
     if (d.tab) {
       homeTab = d.tab; preview = null; setFriends(false);
       if (homeTab === 'friends') { fetchNeighbors(3).then((n) => { if (dead) return; neighbors = n; if (homeTab === 'friends') { setFriends(true); render(); } }); setFriends(true); camTo(mobile() ? [0.45, 1.7, 9.2] : [0.45, 1.55, 7.4], [0.45, 0.72, 0]); }

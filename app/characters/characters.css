@@ -111,3 +111,9 @@
 .kwch-modal img { width: 100%; border-radius: 22px; box-shadow: 0 20px 60px rgba(0,0,0,.5); display: block; }
 .kwch-modal .row { margin-top: 14px; }
 @media (prefers-reduced-motion: reduce) { .kwch .fade { animation: none; } }
+
+/* v95: mục "Đổi gương mặt" trong Tủ đồ */
+.kwch .kwch-face summary { cursor: pointer; list-style: none; padding: 10px 0; }
+.kwch .kwch-face summary::-webkit-details-marker { display: none; }
+.kwch .kwch-face summary::after { content: ' ▾'; color: var(--mute); }
+.kwch .kwch-face[open] summary::after { content: ' ▴'; }
