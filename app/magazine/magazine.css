@@ -446,3 +446,18 @@
 @keyframes mge-tick { to { transform:translateX(-100%) } }
 @media (prefers-reduced-motion:reduce) { .mge-ticker .run span { animation:none; padding-left:0 } }
 .mge #mge-issues, .mge #mge-need, .mge #mge-cover, .mge #mge-lay, .mge #mge-body, .mge #mge-pub, .mge .mge-case { scroll-margin-top:96px }
+
+/* v97: Xem trước nằm trên cùng (portal ra body) + nút về tòa soạn + trạng thái tự lưu */
+.mge-modal.mge { min-height:0; padding:calc(env(safe-area-inset-top,0px) + 12px) 0 90px; z-index:1000; background:rgba(8,7,12,.86) }
+.mge-modal .mge-back { background:var(--m-gold) !important; border-color:var(--m-gold) !important; color:var(--m-ink) !important }
+.mge-prev-end { display:flex; justify-content:center; padding:28px 16px 40px; background:var(--m-night) }
+.mge-fab { position:fixed; left:max(16px,env(safe-area-inset-left,0px)); bottom:calc(16px + env(safe-area-inset-bottom,0px)); z-index:1001; display:inline-flex; align-items:center; gap:6px; height:46px; padding:0 18px 0 14px; border-radius:999px; border:0; background:var(--m-gold); color:var(--m-ink); font:700 14px var(--m-body); box-shadow:0 10px 30px rgba(0,0,0,.45); cursor:pointer }
+.mge-fab .material-symbols-outlined { font-size:20px }
+.mge-auto { display:inline-flex; align-items:center; gap:6px; font-size:12.5px; color:var(--m-muted); padding:4px 10px; border-radius:999px; background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.08) }
+.mge-auto .material-symbols-outlined { font-size:16px }
+.mge-auto.saved .material-symbols-outlined, .mge-auto.idle .material-symbols-outlined { color:#4fd1a5 }
+.mge-auto.saving .material-symbols-outlined { animation:mgeSpin 1s linear infinite }
+.mge-auto.err { color:#ff8f8f; border-color:rgba(255,120,120,.35) }
+.mge-auto.hold { color:var(--m-gold) }
+@keyframes mgeSpin { to { transform:rotate(360deg) } }
+@media (prefers-reduced-motion: reduce) { .mge-auto.saving .material-symbols-outlined { animation:none } }

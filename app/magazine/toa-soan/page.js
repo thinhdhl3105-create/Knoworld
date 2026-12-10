@@ -4,6 +4,7 @@
 // chọn 1 trong 10 layout, chèn case study từ kho Knoworld, xem trước rồi phát hành.
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { createPortal } from 'react-dom';
 import { useSearchParams } from 'next/navigation';
 import { useAuth } from '@/app/components/AuthProvider';
 import MagReader from '../MagReader';
@@ -180,6 +181,13 @@ function Editor() {
   const [pLayout, setPLayout] = useState(1);
   const [keeps, setKeeps] = useState([]);
   const [confirmDel, setConfirmDel] = useState(false);
+  // v97: tự lưu — gõ tới đâu lưu tới đó (chờ ~1,2 giây sau lần gõ cuối)
+  const [auto, setAuto] = useState({ st: 'idle', at: null }); // idle | wait | saving | saved | err | hold
+  const verRef = useRef(0);          // tăng mỗi lần sửa
+  const rowRef = useRef(null);       // bản mới nhất của row
+  const savingRef = useRef(null);    // promise đang lưu (tránh lưu chồng / tạo trùng số)
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => { setMounted(true); }, []);
   const admin = isMagAdmin(user);
   // v77: tòa soạn sống động — bấm phòng nào thì cuộn tới phần việc của phòng đó
   const sceneRef = useRef(null);
@@ -200,8 +208,10 @@ function Editor() {
     return { draft: l.filter((x) => x.status === 'draft').length, sched: l.filter((x) => x.status === 'scheduled').length, pub: l.filter((x) => x.status === 'published').length };
   }, [list]);
 
+  const flushRef = useRef(null);
   const reload = useCallback(async () => { const r = await adminList(); setList(r); return r; }, []);
   const open = useCallback(async (id) => {
+    await flushRef.current?.();
     const r = await fetchIssue(id);
     if (r) { setRow({ ...r, color: r.color || '', cover_path: r.cover_path || '', blocks: Array.isArray(r.blocks) ? r.blocks : [] }); setDirty(false); setConfirmDel(false); setMsg({ t: '' }); fetchKeeps(r.id).then(setKeeps); }
   }, []);
@@ -214,23 +224,76 @@ function Editor() {
     }).catch((e) => setMsg({ t: magError(e), err: true }));
   }, [admin, want, reload, open]);
 
-  const set = (patch) => { setRow((r) => ({ ...r, ...patch })); setDirty(true); };
+  const set = (patch) => { setRow((r) => ({ ...r, ...patch })); setDirty(true); verRef.current += 1; };
   const setBlock = (i, b) => set({ blocks: row.blocks.map((x, j) => (j === i ? b : x)) });
   const move = (i, d) => { const bl = [...row.blocks]; const j = i + d; if (j < 0 || j >= bl.length) return; [bl[i], bl[j]] = [bl[j], bl[i]]; set({ blocks: bl }); };
   const del = (i) => set({ blocks: row.blocks.filter((_, j) => j !== i) });
   const add = (t) => set({ blocks: [...row.blocks, newBlock(t)] });
-  const newIssue = () => { const no = ((list || [])[0]?.no || 0) + 1; setRow(blank(no)); setDirty(true); setKeeps([]); setMsg({ t: 'Số mới — soạn xong bấm Lưu.' }); sceneRef.current?.fire('newIssue', { no }); };
+  const newIssue = async () => { await flushRef.current?.(); const no = ((list || [])[0]?.no || 0) + 1; setRow(blank(no)); setDirty(true); setKeeps([]); setMsg({ t: 'Số mới — soạn xong bấm Lưu.' }); sceneRef.current?.fire('newIssue', { no }); };
 
   const cleanBlocks = (bl) => bl.map((b) => (['chips', 'take', 'refs'].includes(b.t) ? { ...b, items: unlines(lines(b.items)) } : b))
     .filter((b) => !((b.t === 'p' || b.t === 'lede' || b.t === 'note') && !String(b.x || '').trim()));
+  rowRef.current = row;
+  // Lưu ngầm bản hiện tại, KHÔNG ghi đè những gì thầy đang gõ (chỉ nhận lại id).
+  const autoSave = useCallback(async () => {
+    if (savingRef.current) { try { await savingRef.current; } catch {} }
+    const r = rowRef.current;
+    if (!r) return;
+    const ver = verRef.current;
+    if (r.status === 'scheduled' && !r.publish_at) { setAuto({ st: 'hold', at: null }); return; }
+    if (!r.id && !String(r.title || '').trim() && !r.blocks.some((b) => String(b.x || b.title || '').trim())) return;
+    setAuto((a) => ({ ...a, st: 'saving' }));
+    const job = (async () => {
+      const saved = await adminSave({ ...r, title: String(r.title || '').trim() ? r.title : 'Số mới (chưa đặt tên)', blocks: cleanBlocks(r.blocks) });
+      setRow((cur) => (cur && (cur.id === r.id || (!cur.id && !r.id)) ? { ...cur, id: saved.id, publish_at: cur.publish_at || saved.publish_at } : cur));
+      if (rowRef.current && !rowRef.current.id && !r.id) rowRef.current = { ...rowRef.current, id: saved.id };
+      if (verRef.current === ver) setDirty(false);
+      setAuto({ st: 'saved', at: new Date() });
+      if (!r.id) reload().catch(() => {});
+      else setList((l) => (l || []).map((x) => (x.id === saved.id ? { ...x, title: saved.title, no: saved.no, layout: saved.layout, color: saved.color, status: saved.status } : x)));
+    })();
+    savingRef.current = job;
+    try { await job; } catch (e) { setAuto({ st: 'err', at: null, e: magError(e) }); } finally { if (savingRef.current === job) savingRef.current = null; }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reload]);
+  flushRef.current = async () => { if (dirty) await autoSave(); else if (savingRef.current) { try { await savingRef.current; } catch {} } };
+  useEffect(() => {
+    if (!dirty || !row || busy) return undefined;
+    setAuto((a) => (a.st === 'saving' ? a : { ...a, st: 'wait' }));
+    const t = setTimeout(() => { autoSave(); }, 1200);
+    return () => clearTimeout(t);
+  }, [row, dirty, busy, autoSave]);
+  // Đóng tab / tải lại trang khi còn chữ chưa kịp lưu → trình duyệt hỏi lại
+  useEffect(() => {
+    const h = (e) => { if (dirty || savingRef.current) { e.preventDefault(); e.returnValue = ''; } };
+    window.addEventListener('beforeunload', h);
+    return () => window.removeEventListener('beforeunload', h);
+  }, [dirty]);
+  // Lưu ngay khi chuyển sang tab khác / thu nhỏ trình duyệt
+  useEffect(() => {
+    const h = () => { if (document.visibilityState === 'hidden' && dirty) autoSave(); };
+    document.addEventListener('visibilitychange', h);
+    return () => document.removeEventListener('visibilitychange', h);
+  }, [dirty, autoSave]);
+  // Xem trước: Esc để quay lại, khoá cuộn trang phía sau
+  useEffect(() => {
+    if (!preview) return undefined;
+    const k = (e) => { if (e.key === 'Escape') setPreview(false); };
+    window.addEventListener('keydown', k);
+    const ov = document.body.style.overflow; document.body.style.overflow = 'hidden';
+    return () => { window.removeEventListener('keydown', k); document.body.style.overflow = ov; };
+  }, [preview]);
+
   const save = async (status) => {
+    if (savingRef.current) { try { await savingRef.current; } catch {} }
     if (!row.title.trim()) { setMsg({ t: 'Nhập tiêu đề bìa trước đã.', err: true }); return; }
     if (status === 'scheduled' && !row.publish_at) { setMsg({ t: 'Chọn ngày giờ phát hành.', err: true }); return; }
     setBusy(true); setMsg({ t: '' });
     try {
-      const saved = await adminSave({ ...row, status: status || row.status, blocks: cleanBlocks(row.blocks) });
+      const cur = rowRef.current || row;
+      const saved = await adminSave({ ...cur, status: status || cur.status, blocks: cleanBlocks(cur.blocks) });
       setRow({ ...saved, color: saved.color || '', cover_path: saved.cover_path || '', blocks: saved.blocks || [] });
-      setDirty(false);
+      setDirty(false); verRef.current += 1; setAuto({ st: 'saved', at: new Date() });
       await reload();
       sceneRef.current?.fire((status || row.status) === 'published' ? 'publish' : 'saved');
       setMsg({ t: (status || row.status) === 'published' ? 'Đã phát hành. Số này đã lên sạp báo.' : (status || row.status) === 'scheduled' ? 'Đã hẹn giờ phát hành.' : 'Đã lưu bản nháp.' });
@@ -385,6 +448,10 @@ function Editor() {
               </section>
 
               <div className="mge-bar">
+                <span className={`mge-auto ${auto.st}`} aria-live="polite" title="Tự lưu: gõ tới đâu lưu tới đó">
+                  <span className="material-symbols-outlined">{auto.st === 'saving' ? 'sync' : auto.st === 'err' ? 'cloud_off' : auto.st === 'wait' ? 'edit' : auto.st === 'hold' ? 'schedule' : 'cloud_done'}</span>
+                  {auto.st === 'saving' ? 'Đang tự lưu…' : auto.st === 'wait' ? 'Đang gõ…' : auto.st === 'err' ? `Chưa lưu được — ${auto.e || 'kiểm tra mạng'}` : auto.st === 'hold' ? 'Chọn ngày giờ phát hành để tự lưu' : auto.at ? `Đã tự lưu lúc ${auto.at.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}` : 'Tự lưu đang bật'}
+                </span>
                 {msg.t && <p className={`mge-msg${msg.err ? ' err' : ''}`}>{msg.t}</p>}
                 <span className="sp" />
                 {confirmDel ? (
@@ -395,7 +462,7 @@ function Editor() {
                   </>
                 ) : <button type="button" className="mge-btn danger" onClick={() => setConfirmDel(true)} disabled={busy}><span className="material-symbols-outlined">delete</span>Xoá số</button>}
                 <button type="button" className="mge-btn" onClick={() => { setPLayout(Number(row.layout) || 1); setPreview(true); }}><span className="material-symbols-outlined">visibility</span>Xem trước</button>
-                <button type="button" className="mge-btn" onClick={() => save()} disabled={busy}><span className="material-symbols-outlined">save</span>{busy ? 'Đang lưu…' : dirty ? 'Lưu' : 'Đã lưu'}</button>
+                <button type="button" className="mge-btn" onClick={() => save()} disabled={busy}><span className="material-symbols-outlined">save</span>{busy ? 'Đang lưu…' : dirty ? 'Lưu ngay' : 'Đã lưu'}</button>
                 {row.status !== 'published' && <button type="button" className="mge-btn mint" onClick={() => save('published')} disabled={busy}><span className="material-symbols-outlined">rocket_launch</span>Phát hành ngay</button>}
                 {row.id && row.status === 'published' && <Link className="mge-btn gold" href={`/magazine?so=${row.id}`}><span className="material-symbols-outlined">menu_book</span>Mở trên sạp</Link>}
               </div>
@@ -404,20 +471,23 @@ function Editor() {
         </div>
       </div>
 
-      {preview && row && (
-        <div className="mge-modal" role="dialog" aria-modal="true" aria-label="Xem trước số báo">
+      {preview && row && mounted && createPortal(
+        <div className="mge-modal mge" role="dialog" aria-modal="true" aria-label="Xem trước số báo" onClick={(e) => { if (e.target === e.currentTarget) setPreview(false); }}>
           <div className="mge-modal-in">
             <div className="mgr-top" style={{ '--mg-top': '0px' }}>
               <div className="mg-wrap">
-                <button type="button" onClick={() => setPreview(false)}><span className="material-symbols-outlined">close</span>Đóng</button>
+                <button type="button" className="mge-back" onClick={() => setPreview(false)}><span className="material-symbols-outlined">arrow_back</span>Về tòa soạn</button>
                 <span className="t">Xem trước · Layout {pLayout}: {MAG_LAYOUTS[pLayout - 1]?.name}</span>
                 {pLayout !== Number(row.layout) && <button type="button" onClick={() => { set({ layout: pLayout }); }}>Dùng layout này</button>}
               </div>
               <div className="mgr-lpick">{MAG_LAYOUTS.map((L) => <button type="button" key={L.n} className={pLayout === L.n ? 'on' : ''} onClick={() => setPLayout(L.n)}>{L.n} · {L.name}</button>)}</div>
             </div>
             <MagReader issue={{ ...row, blocks: cleanBlocks(row.blocks), read_min: mins }} layout={pLayout} heart={{ on: false, count: row.hearts || 0, onToggle: () => {} }} />
+            <div className="mge-prev-end"><button type="button" className="mge-btn gold" onClick={() => setPreview(false)}><span className="material-symbols-outlined">edit_note</span>Quay lại tòa soạn để sửa tiếp</button></div>
           </div>
-        </div>
+          <button type="button" className="mge-fab" onClick={() => setPreview(false)} aria-label="Về tòa soạn"><span className="material-symbols-outlined">arrow_back</span><span>Tòa soạn</span></button>
+        </div>,
+        document.body,
       )}
     </main>
   );
