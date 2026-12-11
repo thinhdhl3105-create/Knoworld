@@ -4,6 +4,7 @@
 // Nhận một số báo (issue) gồm thông tin bìa + danh sách khối; tự gom khối thành mở bài và các chương.
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { MAG_NAME, magImg, magLayout, caseThumb, caseLink } from '@/lib/magazine';
+import { ChartView, DiagramView, DrawView } from './MagVisuals';
 
 // **đậm**, *nghiêng* — không dùng HTML thô để nội dung luôn an toàn.
 export function rich(s) {
@@ -238,6 +239,9 @@ function Block({ b, keep }) {
     case 'chips': return <div className="chips">{(b.items || []).filter(Boolean).map((x, i) => <span key={i}>{rich(x)}</span>)}</div>;
     case 'try': return <TryBlock b={b} />;
     case 'case': return (b.id || b.snap) ? <CaseBlock b={b} /> : null;
+    case 'chart': return (b.rows || []).length ? <ChartView b={b} /> : null;
+    case 'diag': return (b.items || []).length ? <DiagramView b={b} /> : null;
+    case 'draw': return <DrawView b={b} />;
     case 'take': return <Take b={b} keep={keep} />;
     case 'refs': return (b.items || []).length ? <section className="refs"><h3>Nguồn tham khảo</h3><ol>{b.items.map((x, i) => <li key={i}>{rich(x)}</li>)}</ol></section> : null;
     default: return null;
