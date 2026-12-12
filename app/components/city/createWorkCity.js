@@ -20,8 +20,9 @@ export const WS_DISTRICTS = [
     desc: 'Tải lên file PDF scan hoặc ảnh chụp phiếu. Máy đọc MSSV, mã đề, đáp án và cho điểm trong vài giây. Phiếu tô mờ, tô hai ô được đánh dấu để thầy duyệt lại.' },
   { id: 'report', name: 'Kho Điểm', short: 'Kho Điểm', color: '#c6bfff', cx: -34, cz: 34, size: 30, step: 3,
     desc: 'Bảng điểm, phổ điểm và phân tích từng câu: câu khó, câu dễ, câu phân loại kém, đáp án nhiễu nào hút sinh viên. Xuất Excel theo lớp.' },
-  { id: 'lotW', name: 'Giảng đường mới (Tây)', short: 'Sắp xây', color: '#8f97b8', cx: -86, cz: 0, size: 24, island: true, empty: true,
-    desc: 'Đất trống chờ xây trạm mới, ví dụ điểm danh bằng QR, lịch dạy trong ngày hoặc chấm tự luận theo rubric.' },
+  // v99: ốc đảo phía tây thành Phòng Hội Đồng (trước là công trường "Giảng đường mới (Tây)")
+  { id: 'council', name: 'Phòng Hội Đồng', short: 'Hội Đồng', color: '#ff9ec7', tag: '◆', cx: -86, cz: 0, size: 24, island: true,
+    desc: 'Hội trường chấm thuyết trình: soạn phiếu chấm dùng chung, nhập danh sách lớp, chấm điểm nhóm và cá nhân (có % đóng góp), in phiếu từng bạn / từng nhóm, và hồ sơ điểm cả lớp QT · GK · CK với thống kê A–F, xuất Excel.' },
   // v91: ốc đảo phía đông thành Kho Chứa Đề (trước là công trường "sắp xây")
   { id: 'archive', name: 'Kho Chứa Đề', short: 'Kho Đề', color: '#f2a65a', tag: '▤', cx: 86, cz: 0, size: 24, island: true,
     desc: 'Kho lưu trữ mọi đề thi, phiếu trả lời và đáp án đã xuất ở Xưởng In Phiếu, xếp theo ngày xuất và môn học. Tải lại đúng file đã in bất cứ lúc nào.' },
@@ -511,12 +512,13 @@ export function createWorkCity(root, opts = {}) {
   }
 
   // ---------- 2 ốc đảo: công trường giảng đường mới ----------
-  for (const id of ['lotW', 'archive']) {
+  for (const id of ['council', 'archive']) {
     const d = D[id], g = groups[id], x0 = d.cx, z0 = d.cz, hs = d.size / 2, sx = Math.sign(x0);
     const x1 = sx * (HALF + 1.5), x2 = x0 - sx * (hs + 0.5), xm = (x1 + x2) / 2, L = Math.abs(x2 - x1);
     box(xm, -0.25, 0, L, 0.35, 4.2, '#cfc5b0', g);
     for (const sz of [-1, 1]) { box(xm, 0.1, sz * 2.05, L, 0.7, 0.12, TRIM, g); for (let t = 0; t <= L; t += 3) cyl(x1 + sx * t, 0.1, sz * 2.05, 0.12, 1.0, CREAM, g, 6); }
     if (id === 'archive') { buildArchive(d, g); continue; }
+    if (id === 'council') { buildCouncil(d, g); continue; }
     for (let t = -9; t <= 9; t += 2) for (const zz of [-9.5, 9.5]) box(x0 + t, Y, z0 + zz, 1.8, 1.1, 0.15, (t / 2) % 2 ? '#ffd27a' : '#3d4048', g);
     box(x0 + sx * 2, Y, z0 + 1, 9, 0.5, 7, '#9a9aa5', g);
     for (let k = 0; k < 4; k++) box(x0 + sx * 2 - 3 + k * 2, Y + 0.5, z0 + 1, 0.3, 3 + (k % 2), 0.3, '#8b8aa6', g);
@@ -530,6 +532,54 @@ export function createWorkCity(root, opts = {}) {
     anims.push((t) => { jib.rotation.y = Math.sin(t * 0.25 + sx) * 0.9; });
     const sg = signPlane('GIẢNG ĐƯỜNG MỚI · SẮP XÂY', 7.4, 1, '#ffd27a', '#2b2f3a', g); sg.position.set(x0, Y + 2.1, z0 + 9.62);
     tree(x0 + 8, Y, z0 + 6, g, 1.1); tree(x0 - 8, Y, z0 + 6, g, 1.1);
+  }
+
+  // ---------- v99: Phòng Hội Đồng = hội trường cột cổ điển + sân khấu thuyết trình + bàn hội đồng giám khảo ----------
+  function person(x, z, col, parent) {
+    const p = new THREE.Group(); p.position.set(x, Y, z); parent.add(p);
+    cyl(0, 0, 0, 0.32, 1.05, col, p, 8, 0.26);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 8), mat('#f1c9a5')); head.position.y = 1.35; head.castShadow = true; p.add(head);
+    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.31, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), mat('#2b2230')); hair.position.y = 1.4; p.add(hair);
+    return p;
+  }
+  function buildCouncil(d, g) {
+    const x0 = d.cx, z0 = d.cz, c = d.color;
+    const hx = x0 - 1, hz = z0 - 4;
+    // bậc thềm + thân hội trường
+    box(hx, Y, hz + 0.5, 15, 0.45, 11.5, CREAM, g); box(hx, Y + 0.45, hz + 0.2, 14, 0.45, 10.6, TRIM, g);
+    box(hx, Y + 0.9, hz - 1, 12, 5.6, 7.2, '#eadfca', g); windows(hx, Y + 0.9, hz - 1, 12, 5.6, 7.2, 'warm', 0.5);
+    // hàng cột mặt tiền + diềm mái + trán tường tam giác
+    for (let k = 0; k < 6; k++) { cyl(hx - 5 + k * 2, Y + 0.9, hz + 3.6, 0.36, 5.6, TRIM, g, 12); box(hx - 5 + k * 2, Y + 0.9, hz + 3.6, 0.95, 0.25, 0.95, CREAM, g); }
+    box(hx, Y + 6.5, hz + 0.6, 13.4, 0.6, 9.6, TRIM, g);
+    nbox(hx, Y + 6.5, hz + 5.42, 13.4, 0.08, 0.04, c, g);
+    gable(hx, Y + 7.1, hz + 0.6, 13.4, 9.6, 2.3, '#9c4a6a', g);
+    const s = signPlane('PHÒNG HỘI ĐỒNG', 6.2, 0.62, '#4a1230', '#ffe3f0', g); s.position.set(hx, Y + 6.8, hz + 5.43);
+    box(hx, Y + 0.9, hz + 2.62, 3, 3.6, 0.2, '#5b3346', g, true); // cửa lớn
+    glow(hx, Y + 2.6, hz + 2.9, 3.2, c, g, 0.35);
+    // sân khấu ngoài trời: bục + màn chiếu slide + người đang thuyết trình
+    const sx = x0 + 4.5, sz = z0 + 6.2;
+    box(sx, Y, sz, 7, 0.55, 3.8, '#7a5a3c', g); box(sx, Y + 0.55, sz, 7.2, 0.08, 4, '#9a6b45', g, true);
+    box(sx, Y + 0.6, sz - 1.7, 5.6, 3.4, 0.2, '#2b2f3a', g);
+    const slide = canvasTex(320, 190, (x, w, h) => {
+      x.fillStyle = '#fff7fb'; x.fillRect(0, 0, w, h);
+      x.fillStyle = '#c2417e'; x.font = '700 22px sans-serif'; x.fillText('THUYẾT TRÌNH NHÓM', 18, 34);
+      x.fillStyle = '#7a6a78'; x.font = '15px sans-serif'; x.fillText('Chiến dịch & giải pháp', 18, 58);
+      [70, 110, 90, 140].forEach((v, i) => { x.fillStyle = ['#ff9ec7', '#7ee8ff', '#ffd27a', '#5ee0a0'][i]; x.fillRect(30 + i * 66, h - 18 - v, 44, v); });
+    });
+    const sp = new THREE.Mesh(planeG, new THREE.MeshBasicMaterial({ map: slide })); sp.scale.set(5.2, 3.05, 1); sp.position.set(sx, Y + 2.35, sz - 1.58); g.add(sp);
+    const presenter = person(sx, sz, c, g); presenter.position.y = Y + 0.63;
+    anims.push((t) => { presenter.position.x = sx + Math.sin(t * 0.55) * 2; presenter.rotation.y = Math.cos(t * 0.55) * 0.6; });
+    // bàn hội đồng + 3 giám khảo + điểm nổi
+    const jx = x0 - 5.5, jz = z0 + 7.4;
+    box(jx, Y, jz, 5.2, 0.9, 1.3, '#9a6b45', g); box(jx, Y + 0.9, jz, 5.4, 0.1, 1.5, '#b8875a', g, true);
+    nbox(jx, Y + 0.55, jz + 0.66, 5.2, 0.12, 0.04, c, g);
+    [-1.7, 0, 1.7].forEach((o, i) => { const j = person(jx + o, jz - 1.1, ['#5b6b8a', '#7a5a8c', '#3f6e6a'][i], g); j.rotation.y = 0.5; box(jx + o, Y + 1, jz - 0.2, 0.7, 0.05, 0.5, '#f4f1ea', g, true); });
+    const sc = textSprite('8,5 · A', c, 1.3, g); sc.position.set(jx, Y + 4.2, jz - 1); bobbers.push({ o: sc, y: Y + 4.2, amp: 0.3 });
+    // ghế khán giả (sinh viên)
+    for (let r = 0; r < 2; r++) for (let k = 0; k < 4; k++) box(sx - 2.6 + k * 1.75, Y, sz + 3.2 + r * 1.4, 1.2, 0.55, 0.6, r ? '#5b6b8a' : '#8fa0c4', g);
+    for (let k = 0; k < 3; k++) { const p = person(sx - 1.7 + k * 1.75, sz + 3.2, ['#ffd27a', '#7ee8ff', '#5ee0a0'][k], g); p.position.y = Y + 0.15; p.scale.setScalar(0.85); p.rotation.y = Math.PI; }
+    tree(x0 + 9.5, Y, z0 - 8.5, g, 1.1); tree(x0 - 9.6, Y, z0 - 8, g, 1.1); tree(x0 - 9.6, Y, z0 + 2.5, g, 0.9);
+    lamp(x0 + 0.5, Y, z0 + 9.8, null, g); bench(x0 + 9.5, Y, z0 + 1.5, Math.PI / 2, g);
   }
 
   // ---------- v91: Kho Chứa Đề = nhà kho lưu trữ mái vòm + kệ hồ sơ theo ngày + xe nâng chở thùng đề ----------
@@ -820,7 +870,7 @@ export function createWorkCity(root, opts = {}) {
 
   // ================= nhãn khu, chọn, bay tới =================
   const labelsEl = $('labels'), tip = $('tip');
-  const LBL_Y = { hub: 24, bank: 17, print: 10, grade: 10.5, report: 12.5, lotW: 18.5, archive: 12.5 };
+  const LBL_Y = { hub: 24, bank: 17, print: 10, grade: 10.5, report: 12.5, council: 13.5, archive: 12.5 };
   const v3 = new THREE.Vector3();
   for (const d of DL) {
     const l = document.createElement('button'); l.type = 'button'; l.className = 'ccx-lbl' + (d.id === 'hub' ? ' hub' : '') + (d.empty ? ' empty' : '');
