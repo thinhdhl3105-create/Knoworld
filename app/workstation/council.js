@@ -221,7 +221,7 @@ $('#hd_main').addEventListener('click',e=>{
 function rClass(){
   const c=cls();syncDates(c);const gs=groups(c);const nG=gs.filter(g=>!g.solo).length;const multi=c.dates.length>1;
   $('#hd_main').innerHTML=`<div class="panel">
-  <div class="ph"><div><h2>Lớp & cột điểm</h2><p>Mỗi lớp là một hồ sơ: khai báo các cột điểm (QT, GK, CK…) với trọng số, cột nào thuyết trình thì chấm bằng phiếu, cột còn lại nhập/dán điểm ở Hồ sơ lớp. Danh sách nhập từ file Excel mẫu (MSSV, Họ tên, Nhóm, Ngày thuyết trình, Đề tài) hoặc dán thẳng.</p></div></div>
+  <div class="ph"><div><h2>Lớp & cột điểm</h2><p>Mỗi lớp là một hồ sơ: khai báo các cột điểm (QT, GK, CK…) với trọng số, cột nào thuyết trình thì chấm bằng phiếu, cột còn lại nhập/dán điểm ở Hồ sơ lớp. Danh sách nhập từ file Excel mẫu (MSSV, Họ tên, Nhóm) hoặc dán thẳng; ngày thuyết trình chọn ở cột “Ngày TT”, đề tài gõ khi chấm.</p></div></div>
   ${classChips('<button class="cchip" id="hd_kNew">+ Lớp mới</button>')}
   <div class="box"><h3>Thông tin lớp <span class="acts"><button class="btn sm danger" id="hd_kDel"${S.classes.length<2?' disabled':''}>Xoá lớp</button></span></h3>
     <div class="form">
@@ -247,9 +247,9 @@ function rClass(){
       ${c.students.length?`<div class="tw" style="max-height:520px;overflow:auto"><table><thead><tr><th>#</th><th>MSSV</th><th>Họ tên</th><th>Nhóm</th>${multi?'<th>Ngày TT</th>':''}<th></th></tr></thead><tbody>${c.students.map((s,i)=>`<tr data-sid="${s.id}" style="cursor:default"><td class="mono" style="color:var(--muted)">${i+1}</td><td><input class="cell-in mono" data-sf="mssv" value="${esc(s.mssv)}"></td><td><input class="cell-in" data-sf="name" value="${esc(s.name)}" style="min-width:170px"></td><td><input class="cell-in" data-sf="group" value="${esc(s.group)}" placeholder="—" style="min-width:80px"></td>${multi?`<td><select class="cell-in" data-sf="date" style="min-width:96px">${c.dates.map(d=>`<option value="${d}"${stDate(c,s)===d?' selected':''}>${dShort(d)}</option>`).join('')}</select></td>`:''}<td><button class="x" data-sdel aria-label="Xoá">✕</button></td></tr>`).join('')}</tbody></table></div>`:'<p class="hint">Chưa có sinh viên. Dán danh sách ở khung bên cạnh.</p>'}
     </div>
     <div class="box"><h3>Nhập danh sách <small>file Excel mẫu hoặc dán từ Excel</small></h3>
-      <div class="tplstep"><b>1</b><div><button class="btn pri sm" id="hd_pTpl">⬇ Tải file Excel mẫu</button><div class="hint" style="margin-top:4px">${c.students.length?'File có sẵn '+c.students.length+' bạn của lớp này — điền thêm nhóm, ngày, đề tài rồi nhập lại (chọn “Thay cả danh sách”).':'Cột: MSSV · Họ tên · Nhóm · Ngày thuyết trình (dd/mm/yyyy) · Đề tài.'}</div></div></div>
+      <div class="tplstep"><b>1</b><div><button class="btn pri sm" id="hd_pTpl">⬇ Tải file Excel mẫu</button><div class="hint" style="margin-top:4px">${c.students.length?'File có sẵn '+c.students.length+' bạn của lớp này — sửa/bổ sung rồi nhập lại (chọn “Thay cả danh sách”).':'Chỉ cần MSSV và Họ tên (cột Nhóm không bắt buộc). Ngày thuyết trình và đề tài chọn trên web sau.'}</div></div></div>
       <div class="tplstep"><b>2</b><div><label class="btn sm">Chọn file đã điền<input type="file" id="hd_pFile" accept=".xlsx,.xls,.csv" hidden></label> <span class="hint">hoặc dán vào ô dưới rồi bấm Phân tích</span></div></div>
-      <textarea class="in mono" id="hd_paste" rows="6" placeholder="MSSV&#9;Họ tên&#9;Nhóm&#9;Ngày thuyết trình&#9;Đề tài&#10;22191203&#9;Nguyễn Minh An&#9;1&#9;13/12/2026&#9;TikTok Shop&#10;22191210&#9;Trần Ngọc Vy&#9;2&#9;20/12/2026&#10;...">${UI.parsed?esc(UI.parsed.raw):''}</textarea>
+      <textarea class="in mono" id="hd_paste" rows="6" placeholder="MSSV&#9;Họ tên&#9;Nhóm&#10;22191203&#9;Nguyễn Minh An&#9;1&#10;22191210&#9;Trần Ngọc Vy&#9;2&#10;...">${UI.parsed?esc(UI.parsed.raw):''}</textarea>
       <div class="acts" style="margin-top:10px"><button class="btn" id="hd_pParse">Phân tích</button></div>
       <div id="hd_pPrev" style="margin-top:12px"></div>
     </div>
@@ -283,22 +283,19 @@ function pPreview(){
 }
 async function rosterTemplate(c){
   const X=await loadXLSX();const has=c.students.length;
-  const head=['STT','MSSV','Họ tên','Nhóm','Ngày thuyết trình','Đề tài'];
-  const rows=has?c.students.map((s,i)=>{const k=gkey(s);return [i+1,s.mssv||'',s.name,s.group||'',dmy(stDate(c,s)),rubricAsms(c).map(A=>A.topic&&A.topic[k]).find(Boolean)||'']}):[];
+  const head=['STT','MSSV','Họ tên','Nhóm'];
+  const rows=has?c.students.map((s,i)=>[i+1,s.mssv||'',s.name,s.group||'']):[];
   const N=Math.max(rows.length+40,80);
   const ws=X.utils.aoa_to_sheet([head,...rows]);
-  for(let r=1;r<=N;r++)[1,3,4,5].forEach(cc=>{const a=X.utils.encode_cell({r,c:cc});if(!ws[a])ws[a]={t:'s',v:''};ws[a].z='@';if(ws[a].t!=='s'){ws[a]={t:'s',v:String(ws[a].v),z:'@'}}});
-  ws['!ref']=X.utils.encode_range({s:{r:0,c:0},e:{r:N,c:5}});
-  ws['!cols']=[{wch:5},{wch:13},{wch:28},{wch:10},{wch:18},{wch:36}];ws['!autofilter']={ref:'A1:F1'};
-  const ds=c.dates.map(d=>`${dmy(d)} (${dShort(d).split(' ')[0]})`).join(', ');
+  for(let r=1;r<=N;r++)[1,3].forEach(cc=>{const a=X.utils.encode_cell({r,c:cc});if(!ws[a])ws[a]={t:'s',v:''};ws[a].z='@';if(ws[a].t!=='s'){ws[a]={t:'s',v:String(ws[a].v),z:'@'}}});
+  ws['!ref']=X.utils.encode_range({s:{r:0,c:0},e:{r:N,c:3}});
+  ws['!cols']=[{wch:5},{wch:13},{wch:30},{wch:10}];ws['!autofilter']={ref:'A1:D1'};
   const guide=[['HƯỚNG DẪN ĐIỀN DANH SÁCH — '+(c.name||'')+(c.course?' · '+c.course:'')],[],
     ['Cột','Bắt buộc','Cách điền'],
     ['MSSV','Nên có','Mã số sinh viên (cột đã để dạng chữ, giữ nguyên số 0 ở đầu).'],
     ['Họ tên','Có','Họ và tên đầy đủ. Dòng không có họ tên sẽ bị bỏ qua.'],
     ['Nhóm','Không','Ghi 1, 2, 3… hoặc “Nhóm 1”. Để trống cả cột = chấm cá nhân (web cho chia nhóm tự động khi nhập).'],
-    ['Ngày thuyết trình','Không','Ghi dạng dd/mm/yyyy, ví dụ 20/12/2026. Cả nhóm chung một ngày — chỉ cần ghi ở một dòng của nhóm. Để trống = buổi đầu tiên.'],
-    ['Đề tài','Không','Đề tài thuyết trình của nhóm (hoặc của bạn nếu chấm cá nhân). Chỉ cần ghi ở một dòng của nhóm.'],
-    [],['Các ngày lớp đang có',ds||'(chưa có)'],['Ngày mới trong file sẽ tự được thêm vào lớp khi nhập.'],[],
+    [],['Ngày thuyết trình và đề tài chọn/nhập trực tiếp trên web sau khi nhập danh sách (cột “Ngày TT” ở Lớp & cột điểm, ô Đề tài khi chấm).'],[],
     ['Nhập vào web: WorkStation → Phòng Hội Đồng → Lớp & cột điểm → “Chọn file đã điền” → Phân tích → Thêm vào lớp / Thay cả danh sách.']];
   const wg=X.utils.aoa_to_sheet(guide);wg['!cols']=[{wch:20},{wch:10},{wch:90}];
   const wb=X.utils.book_new();X.utils.book_append_sheet(wb,ws,'Danh sách');X.utils.book_append_sheet(wb,wg,'Hướng dẫn');

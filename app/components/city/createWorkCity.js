@@ -52,9 +52,12 @@ export function createWorkCity(root, opts = {}) {
   // ================= renderer / camera =================
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setClearColor(0x000000, 0);
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, small ? 1.5 : 2));
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, small ? 1.25 : 1.5)); // v101: bớt điểm ảnh cho mượt
   renderer.shadowMap.enabled = !small;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.autoUpdate = false; // v101: bóng tĩnh, chỉ vẽ lại khi mặt trời/mặt trăng đổi — hết giựt
+  renderer.shadowMap.needsUpdate = true;
+  let shadowKey = '';
   $('stage').appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
@@ -832,6 +835,8 @@ export function createWorkCity(root, opts = {}) {
     sun.castShadow = !small && e.si > 0.15;
     moon.intensity = 0.75 * e.n * (1 - 0.6 * rainNow);
     moon.castShadow = !small && !sun.castShadow;
+    const sk = (sun.castShadow ? 's' : 'm') + Math.round(a * 120);
+    if (sk !== shadowKey) { shadowKey = sk; renderer.shadowMap.needsUpdate = true; }
     const n = Math.max(e.n, rainNow * 0.45);
     if (Math.abs(n - N) > 0.004) {
       N = n;
@@ -981,6 +986,19 @@ export function createWorkCity(root, opts = {}) {
     placeLabels();
     renderer.render(scene, camera);
   }
+
+  // v101: vật đang chuyển động (xe, người, cần cẩu, máy bay, mây…) không đổ bóng, để bóng tĩnh chỉ cần vẽ một lần
+  (function freezeShadows() {
+    const objs = []; scene.traverse((o) => objs.push(o));
+    const snap = () => objs.map((o) => [o.position.x, o.position.y, o.position.z, o.rotation.x, o.rotation.y, o.rotation.z, o.scale.x, o.scale.y, o.scale.z, o.visible ? 1 : 0].join(','));
+    const a = snap(); for (const f of anims) f(3.7, 0.016); for (const f of anims) f(11.3, 0.016); const b = snap();
+    const dyn = new Set(); objs.forEach((o, i) => { if (a[i] !== b[i]) dyn.add(o); });
+    cars.forEach((c) => dyn.add(c.g)); walkers.forEach((w) => dyn.add(w.g)); clouds.forEach((c) => dyn.add(c.g));
+    spinners.forEach((x) => dyn.add(x.o)); bobbers.forEach((x) => dyn.add(x.o)); dyn.add(lumiPlane.g);
+    dyn.forEach((o) => o.traverse((x) => { x.castShadow = false; }));
+    for (const f of anims) f(0, 0);
+    renderer.shadowMap.needsUpdate = true;
+  })();
 
   fit();
   camera.zoom = homeZoom(); camera.updateProjectionMatrix();
