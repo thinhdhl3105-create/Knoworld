@@ -19,7 +19,8 @@ let LIVE = false;
 const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }));
 let EXAM = Object.assign({ id: null }, SAMPLE_EXAM);
 let BANK = SAMPLE_BANK.map((q) => ({ q: q.q, o: q.o.slice() }));
-const OPTS = { shuffleQ: true, shuffleO: true };
+const OPTS = { shuffleQ: true, shuffleO: true, count: 0, pickEach: false, sheet60: false };
+const BANK_MAX = 500; // v110: ngân hàng được nhiều câu, mỗi đề in tối đa SHEET.maxQ câu
 let VERSIONS = makeVersions(BANK, EXAM.versions, EXAM.seed, OPTS);
 let ROSTER = new Map(SAMPLE_ROSTER), rosterSample = true, EXAMS = [];
 let RESULTS = [], gFilter = 'all', rFilter = 'all', seq = 0, busy = false;
@@ -53,7 +54,10 @@ async function saveFile(filename, data, mime) {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   toast('Đã tải ' + filename);
 }
-const n = () => BANK.length;
+const n = () => (VERSIONS[0] && VERSIONS[0].items.length) || Math.min(BANK.length, SHEET.maxQ); // số câu in trên mỗi đề / phiếu
+const nb = () => BANK.length;
+const sheetN = () => (OPTS.sheet60 ? SHEET.maxQ : n()); // v111: số câu in trên phiếu trả lời (bằng số câu đề, hoặc phiếu chung 60 câu)
+const MAX_VER = 30;
 const versionOf = (code) => VERSIONS.find((v) => String(v.code) === String(code));
 const examMeta = () => ({ course: EXAM.course, title: EXAM.title, className: EXAM.className, date: EXAM.date });
 
@@ -106,11 +110,14 @@ $('chips').addEventListener('click', (e) => { const b = e.target.closest('.chip'
 $('startBtn').addEventListener('click', () => openPanel('grade'));
 
 /* ---------- 1. Xưởng Ra Đề ---------- */
-const VER_OPTIONS = [2, 3, 4, 6, 8];
+const VER_OPTIONS = [2, 4, 6, 8, 10];
 function renderBank() {
   $('fCourse').value = EXAM.course; $('fTitle').value = EXAM.title; $('fClass').value = EXAM.className; $('fDate').value = EXAM.date; $('fMin').value = EXAM.minutes;
+  $('fVerN').value = EXAM.versions.length; pendingVer = null;
   $('fVer').innerHTML = VER_OPTIONS.map((k) => `<button type="button" data-k="${k}" class="${k === EXAM.versions.length ? 'on' : ''}">${k}</button>`).join('');
+  $('fSheet60').checked = OPTS.sheet60; sheetHint();
   $('fShQ').checked = OPTS.shuffleQ; $('fShO').checked = OPTS.shuffleO;
+  $('fCount').value = n(); $('fCount').max = Math.min(nb(), SHEET.maxQ); $('fPickEach').checked = OPTS.pickEach; countHint();
   $('fLang').innerHTML = EXAM_LANGS.map((l) => `<button type="button" data-lang="${l.k}" class="${l.k === (EXAM.lang || 'vi') ? 'on' : ''}">${l.name}</button>`).join('');
   renderBankList();
   renderVersions();
@@ -118,6 +125,13 @@ function renderBank() {
 /* v108: đề song ngữ — mỗi câu có q/o[4] (TV) và/hoặc qe/oe[4] (TA), cùng thứ tự: o[0]/oe[0] là đáp án đúng.
    Câu chỉ có TV hoặc chỉ có TA thì in đúng ngôn ngữ đó; câu đủ cả hai in theo chế độ ngôn ngữ đề. */
 let enEdit = -1;
+const usedQ = () => new Set(VERSIONS.flatMap((v) => v.items.map((it) => it.qi)));
+function countHint() {
+  const want = Math.max(1, Math.min(nb(), SHEET.maxQ, +$('fCount').value || n())), cur = n(), each = $('fPickEach').checked;
+  $('fCountOf').textContent = `/ ${nb()} câu trong ngân hàng${nb() > SHEET.maxQ ? ` · tối đa ${SHEET.maxQ}/đề` : ''}`;
+  const changed = want !== cur || (want < nb() && each !== (VERSIONS[0]?.pick === 'each'));
+  $('fCountHint').innerHTML = changed ? `<b style="color:var(--lamp)">Bấm “Tạo mã đề” để áp dụng ${want} câu.</b>` : want >= nb() ? 'Đang in toàn bộ ngân hàng.' : each ? `Mỗi mã đề ${cur} câu, bốc riêng — các mã đề có thể khác câu.` : `Mọi mã đề cùng ${cur} câu (bốc ngẫu nhiên), ${nb() - cur} câu còn lại không in.`;
+}
 const filled = (t) => !!(t && String(t).trim());
 const hasVi = (q) => filled(q.q) && Array.isArray(q.o) && q.o.filter(filled).length === 4;
 const hasEnQ = (q) => filled(q.qe) && Array.isArray(q.oe) && q.oe.filter(filled).length === 4;
@@ -126,12 +140,13 @@ const oText = (q, k) => (filled(q.o && q.o[k]) ? q.o[k] : (q.oe && q.oe[k]) || '
 function bankMix() { let both = 0, vi = 0, en = 0; BANK.forEach((q) => { const a = hasVi(q), b = hasEnQ(q); if (a && b) both++; else if (b) en++; else vi++; }); return { both, vi, en }; }
 function langHint() {
   const m = bankMix(), L = EXAM.lang || 'vi';
-  $('bankCount').textContent = `${n()} câu · tối đa ${SHEET.maxQ} · ${[m.both && `${m.both} song ngữ`, m.vi && `${m.vi} chỉ TV`, m.en && `${m.en} chỉ TA`].filter(Boolean).join(' · ')}`;
+  $('bankCount').textContent = `${nb()} câu${n() < nb() ? ` · in ${n()} câu/đề` : ''} · ${[m.both && `${m.both} song ngữ`, m.vi && `${m.vi} chỉ TV`, m.en && `${m.en} chỉ TA`].filter(Boolean).join(' · ')}`;
   const mode = L === 'vi' ? 'Câu song ngữ in phần tiếng Việt' : L === 'en' ? 'Câu song ngữ in phần tiếng Anh' : L === 'en-vi' ? 'Câu song ngữ in tiếng Anh, bên dưới tiếng Việt' : 'Câu song ngữ in tiếng Việt, bên dưới tiếng Anh';
   const only = [m.vi && `${m.vi} câu chỉ có TV in tiếng Việt`, m.en && `${m.en} câu chỉ có TA in tiếng Anh`].filter(Boolean).join(', ');
   $('fLangHint').textContent = `${m.both ? mode : 'Chưa có câu song ngữ'}${only ? ' · ' + only : ''}. Xem trước ở Xưởng In Phiếu.`;
 }
 function renderBankList() {
+  const U = usedQ(), part = n() < nb();
   $('qlist').innerHTML = BANK.map((q, i) => {
     const o = Array.isArray(q.o) ? q.o : [], oe = Array.isArray(q.oe) ? q.oe : [];
     const vi = hasVi(q), en = hasEnQ(q);
@@ -143,7 +158,7 @@ function renderBankList() {
       ${[0, 1, 2, 3].map((k) => `<div class="bil ${k ? 'no' : 'ok'}"><input class="in" data-vi="${k}" value="${esc(o[k] || '')}" placeholder="${k ? 'Đáp án sai ' + k : '✓ Đáp án đúng'}"><input class="in" data-en="${k}" value="${esc(oe[k] || '')}" placeholder="${k ? 'Wrong answer ' + k : '✓ Correct answer'}"></div>`).join('')}
       <p class="hint" style="font-weight:400;margin:6px 0 0">Để trống hẳn một bên = câu đó chỉ in bằng ngôn ngữ còn lại.</p>
       <div class="enacts"><button type="button" class="btn sm pri" data-endone>Xong</button><button type="button" class="btn sm" data-ennext>Lưu & câu tiếp →</button></div></div></div>`;
-    return `<div class="qrow" data-qi="${i}"><b>${i + 1}</b><div><p>${tag}${esc(qText(q))}${sub(q.qe)}</p><div class="ok">${esc(oText(q, 0))}${sub(oe[0])}</div>${[1, 2, 3].map((k) => `<div class="no">${esc(oText(q, k))}${sub(oe[k])}</div>`).join('')}<button type="button" class="enbtn" data-enopen title="Sửa câu này (TV / TA)">✎ TV/TA</button></div></div>`;
+    return `<div class="qrow${part && !U.has(i) ? ' unused' : ''}" data-qi="${i}"${part && !U.has(i) ? ' title="Câu này không có trong mã đề nào"' : ''}><b>${i + 1}</b><div><p>${tag}${esc(qText(q))}${sub(q.qe)}</p><div class="ok">${esc(oText(q, 0))}${sub(oe[0])}</div>${[1, 2, 3].map((k) => `<div class="no">${esc(oText(q, k))}${sub(oe[k])}</div>`).join('')}<button type="button" class="enbtn" data-enopen title="Sửa câu này (TV / TA)">✎ TV/TA</button></div></div>`;
   }).join('');
   langHint();
 }
@@ -173,17 +188,30 @@ function renderVersions() {
   saveExamSoon(); renderExamSel();
 }));
 let pendingVer = null;
-$('fVer').addEventListener('click', (e) => { const b = e.target.closest('[data-k]'); if (!b) return; pendingVer = +b.dataset.k; [...$('fVer').children].forEach((x) => x.classList.toggle('on', x === b)); });
+$('fVer').addEventListener('click', (e) => { const b = e.target.closest('[data-k]'); if (!b) return; pendingVer = +b.dataset.k; $('fVerN').value = pendingVer; [...$('fVer').children].forEach((x) => x.classList.toggle('on', x === b)); });
+$('fVerN').addEventListener('input', () => { const k = Math.round(+$('fVerN').value); pendingVer = k >= 1 ? Math.min(MAX_VER, k) : null; [...$('fVer').children].forEach((x) => x.classList.toggle('on', +x.dataset.k === pendingVer)); });
+function sheetHint() {
+  const el = $('fSheetHint'); if (!el) return;
+  el.textContent = OPTS.sheet60 && n() < SHEET.maxQ ? `Phiếu in ${SHEET.maxQ} câu, máy chỉ chấm câu 1–${n()}; ô tô ở câu ${n() + 1}–${SHEET.maxQ} bị bỏ qua.` : `Phiếu in đúng ${n()} câu theo đề.`;
+}
+$('fSheet60').addEventListener('change', (e) => {
+  if (RESULTS.some((r) => !r.sim)) { e.target.checked = OPTS.sheet60; return toast('Bài này đã chấm phiếu theo kiểu phiếu hiện tại — tạo bài mới nếu muốn đổi kiểu phiếu.'); }
+  OPTS.sheet60 = e.target.checked; RESULTS = RESULTS.filter((r) => !r.sim); sheetHint(); saveExamSoon(0);
+  toast(OPTS.sheet60 ? `Dùng phiếu chung ${SHEET.maxQ} câu — in lại phiếu ở Xưởng In Phiếu nếu đã in phiếu ${n()} câu.` : `Phiếu trả lời in đúng ${n()} câu.`);
+});
 $('genBtn').addEventListener('click', () => {
   if (RESULTS.some((r) => !r.sim)) return toast('Bài này đã có phiếu chấm. Xoá tất cả phiếu ở Phòng Chấm Thi trước, hoặc tạo bài kiểm tra mới.');
-  const k = pendingVer || EXAM.versions.length;
+  const k = Math.max(1, Math.min(MAX_VER, pendingVer || Math.round(+$('fVerN').value) || EXAM.versions.length));
   EXAM.versions = Array.from({ length: k }, (_, i) => 101 + i); EXAM.seed = (EXAM.seed + 1) % 100000;
   OPTS.shuffleQ = $('fShQ').checked; OPTS.shuffleO = $('fShO').checked;
+  OPTS.count = Math.max(1, Math.min(nb(), SHEET.maxQ, +$('fCount').value || nb())); OPTS.pickEach = $('fPickEach').checked; if (OPTS.count >= nb()) OPTS.count = 0;
   VERSIONS = makeVersions(BANK, EXAM.versions, EXAM.seed, OPTS);
-  const had = RESULTS.length; RESULTS = []; renderVersions(); renderSteps('bank'); saveExamSoon(0);
-  toast(`Đã tạo ${k} mã đề mới${had ? ', kết quả chấm cũ đã được xoá' : ''}.`);
+  const had = RESULTS.length; RESULTS = []; renderVersions(); renderBankList(); countHint(); sheetHint(); $('fVerN').value = k; renderSteps('bank'); saveExamSoon(0);
+  toast(`Đã tạo ${k} mã đề mới · ${n()} câu/đề${had ? ', kết quả chấm cũ đã được xoá' : ''}.`);
 });
 $('toPrint').addEventListener('click', () => openPanel('print'));
+['fCount', 'fPickEach'].forEach((id) => $(id).addEventListener('input', countHint));
+$('fCountAll').addEventListener('click', () => { $('fCount').value = Math.min(nb(), SHEET.maxQ); countHint(); });
 $('bankTpl').addEventListener('click', async () => {
   try {
     await loadLib('xlsx');
@@ -208,18 +236,18 @@ $('bankFile').addEventListener('change', async (e) => {
       return q;
     }).filter(Boolean);
     if (!qs.length) return toast('Không thấy câu hỏi nào. Mỗi dòng cần đủ 5 cột tiếng Việt (A–E) hoặc đủ 5 cột tiếng Anh (F–J), hoặc cả hai.');
-    BANK = qs.slice(0, SHEET.maxQ); VERSIONS = makeVersions(BANK, EXAM.versions, EXAM.seed, OPTS); RESULTS = [];
+    if (OPTS.count >= Math.min(qs.length, BANK_MAX)) OPTS.count = 0; BANK = qs.slice(0, BANK_MAX); VERSIONS = makeVersions(BANK, EXAM.versions, EXAM.seed, OPTS); RESULTS = [];
     enEdit = -1; const m = bankMix();
     if (m.both && (EXAM.lang || 'vi') !== 'en-vi' && EXAM.lang !== 'vi-en') EXAM.lang = 'vi-en'; else if (!m.both && !m.vi && m.en) EXAM.lang = 'en'; else if (!m.both && !m.en) EXAM.lang = 'vi';
     renderBank(); renderSteps('bank'); saveExamSoon(0);
-    toast(`Đã nhập ${BANK.length} câu: ${[m.both && m.both + ' song ngữ', m.vi && m.vi + ' chỉ TV', m.en && m.en + ' chỉ TA'].filter(Boolean).join(', ')}${skipped ? ` · bỏ qua ${skipped} dòng thiếu ô` : ''}${qs.length > SHEET.maxQ ? ` (cắt còn ${SHEET.maxQ} câu)` : ''}.`);
+    toast(`Đã nhập ${BANK.length} câu: ${[m.both && m.both + ' song ngữ', m.vi && m.vi + ' chỉ TV', m.en && m.en + ' chỉ TA'].filter(Boolean).join(', ')}${skipped ? ` · bỏ qua ${skipped} dòng thiếu ô` : ''}${qs.length > BANK_MAX ? ` (cắt còn ${BANK_MAX} câu)` : ''}${nb() > SHEET.maxQ && !OPTS.count ? ` · mỗi đề in tối đa ${SHEET.maxQ} câu` : n() < nb() ? ` · mỗi đề in ${n()} câu` : ''}.`);
   } catch (err) { toast('Không đọc được file: ' + err.message); }
 });
 
 /* ---------- 2. Xưởng In Phiếu ---------- */
 let pv = 'sheet';
 function renderPrint() {
-  $('dlList').innerHTML = `<button class="btn pri" type="button" data-dl="sheet">Phiếu trả lời (PDF)<span>A4 · ${n()} câu · in theo số SV</span></button>`
+  $('dlList').innerHTML = `<button class="btn pri" type="button" data-dl="sheet">Phiếu trả lời (PDF)<span>A4 · ${sheetN()} câu · in theo số SV</span></button>`
     + VERSIONS.map((v) => `<button class="btn" type="button" data-dl="exam" data-code="${v.code}">Đề thi mã ${v.code} (PDF)<span>${v.items.length} câu</span></button>`).join('')
     + `<button class="btn" type="button" data-dl="keys">Đáp án tất cả mã đề (Excel)<span>để lưu hồ sơ</span></button>`;
   $('dlHint').textContent = `Gợi ý chia đề: ${VERSIONS.length} mã đề xen kẽ theo hàng ghế, ví dụ ${VERSIONS.map((v) => v.code).join(' → ')} rồi lặp lại.`;
@@ -228,7 +256,7 @@ function renderPrint() {
 }
 function renderPreview() {
   const box = $('pvBox');
-  if (pv === 'sheet' || !versionOf(pv)) { pv = 'sheet'; box.innerHTML = sheetSVG(n(), examMeta()); return; }
+  if (pv === 'sheet' || !versionOf(pv)) { pv = 'sheet'; box.innerHTML = sheetSVG(sheetN(), examMeta()); return; }
   box.innerHTML = '<div class="xp-wrap" id="xpWrap"></div>';
   const wrap = $('xpWrap'), pages = buildExamPages(versionOf(pv), BANK, EXAM, wrap);
   pages.slice(1).forEach((p) => p.remove());
@@ -273,7 +301,7 @@ async function archiveFile(f, say) {
 }
 async function makeSheetPdf() {
   await loadLib('jspdf');
-  const c = await svgToCanvas(sheetSVG(n(), examMeta()), 11.81);
+  const c = await svgToCanvas(sheetSVG(sheetN(), examMeta()), 11.81);
   const pdf = new jspdf.jsPDF({ unit: 'mm', format: 'a4', compress: true });
   pdf.addImage(c.toDataURL('image/png'), 'PNG', 0, 0, 210, 297);
   return { name: `Phieu tra loi ${n()} cau.pdf`, data: pdf.output('arraybuffer'), ext: 'pdf', kind: 'sheet' };
@@ -319,7 +347,7 @@ function thumbOf(src) { const c = document.createElement('canvas'), w = 120, h =
 function setProg(i, total, txt) { $('prog').hidden = !total; $('prog').firstElementChild.style.width = total ? (100 * i / total) + '%' : '0'; $('progTxt').textContent = txt || ''; }
 
 async function gradeSource(src, label, truth) {
-  const t0 = performance.now(); const r = await OMR.grade(src, n()); const ms = performance.now() - t0;
+  const t0 = performance.now(); const r = await OMR.grade(src, sheetN()); if (r.ok && r.answers.length > n()) r.answers = r.answers.slice(0, n()); const ms = performance.now() - t0;
   const res = { id: ++seq, uuid: uuid(), exam_id: EXAM.id, label, thumb: thumbOf(src), ms, manual: {}, reviewed: false, truth, sim: !!truth };
   if (!r.ok) { res.error = r.error; res.preview = src; }
   else { res.omr = r; res.mssv = r.mssv.value; res.code = r.code.value; }
@@ -337,7 +365,7 @@ async function runSimulation() {
     setProg(0, 1, 'Đang in và tô 24 phiếu mô phỏng…');
     const roster = [...ROSTER.entries()].slice(0, 24);
     $('simNote').hidden = false;
-    const cls = await simulateClass(VERSIONS, BANK, roster.length >= 24 ? roster : SAMPLE_ROSTER, EXAM, (i, t) => setProg(i, t * 2, `Đang tạo phiếu mô phỏng ${i}/${t}…`));
+    const cls = await simulateClass(VERSIONS, BANK, roster.length >= 24 ? roster : SAMPLE_ROSTER, { ...EXAM, sheetN: sheetN() }, (i, t) => setProg(i, t * 2, `Đang tạo phiếu mô phỏng ${i}/${t}…`));
     for (let i = 0; i < cls.length; i++) {
       await gradeSource(cls[i].canvas, `Phiếu mô phỏng ${i + 1}`, cls[i].s);
       setProg(cls.length + i + 1, cls.length * 2, `Đang chấm ${i + 1}/${cls.length}…`); renderGrade();
@@ -456,9 +484,10 @@ function drawReview() {
         .catch((e) => { r.loading = false; toast(e.message); });
     }
   } else { cv.width = src.width; cv.height = src.height; x.drawImage(src, 0, 0); }
-  const L = sheetLayout(n()), v = versionOf(r.code), picks = picksOf(r), flagQ = new Set(r.flags.filter((f) => f.q != null).map((f) => f.q));
+  const L = sheetLayout(sheetN()), v = versionOf(r.code), picks = picksOf(r), flagQ = new Set(r.flags.filter((f) => f.q != null).map((f) => f.q));
   const circ = (b, stroke, fill, lw, grow) => { x.beginPath(); x.arc(b.x * K, b.y * K, (b.r + (grow || 0)) * K, 0, Math.PI * 2); if (fill) { x.fillStyle = fill; x.fill(); } if (stroke) { x.strokeStyle = stroke; x.lineWidth = lw || 3; x.stroke(); } };
   L.q.forEach((q, i) => {
+    if (i >= n()) return;
     if (v) circ(q.opts[v.items[i].key], '#12b76a', null, 3, 0.9);
     const p = picks[i];
     if (p != null && v) circ(q.opts[p], null, p === v.items[i].key ? 'rgba(18,183,106,.45)' : 'rgba(240,68,92,.5)');
@@ -521,7 +550,7 @@ function analysis() {
     if (tot >= 30 && [1, 2, 3].some((k) => dist[k] === 0)) notes.push(['warn', 'Đáp án nhiễu yếu']);
     if (!notes.length) notes.push(['ok', 'Tốt']);
     return { qi, q, p, D, tot, dk, dPct: tot ? dist[dk] / tot : 0, notes };
-  });
+  }).filter((a) => a.tot > 0 || !S.length);
 }
 function renderReport() {
   const S = RESULTS.filter((r) => r.score != null);
@@ -536,7 +565,7 @@ function renderReport() {
   $('rHist').innerHTML = bins.map((c, i) => `<div><em>${c || ''}</em><i class="${i < 5 ? 'low' : ''}" style="--h:${c / mx}"></i><span>${i}</span></div>`).join('');
   const A = analysis().filter((a) => rFilter === 'all' || a.notes.some((nn) => nn[1] !== 'Tốt'));
   const nBad = analysis().filter((a) => a.notes.some((nn) => nn[1] !== 'Tốt')).length;
-  $('rSeg').innerHTML = `<button type="button" data-f="all" class="${rFilter === 'all' ? 'on' : ''}">Tất cả ${n()}</button><button type="button" data-f="bad" class="${rFilter === 'bad' ? 'on' : ''}">Nên xem lại ${nBad}</button>`;
+  $('rSeg').innerHTML = `<button type="button" data-f="all" class="${rFilter === 'all' ? 'on' : ''}">Tất cả ${analysis().length}</button><button type="button" data-f="bad" class="${rFilter === 'bad' ? 'on' : ''}">Nên xem lại ${nBad}</button>`;
   $('rBody').innerHTML = A.map((a) => `<tr><td class="num">${a.qi + 1}</td><td class="qtext">${esc(qText(a.q))}</td>
     <td><span class="bar"><i style="width:${a.p * 100}%;background:${a.p < 0.3 ? 'var(--bad)' : a.p > 0.9 ? 'var(--info)' : 'var(--ok)'}"></i></span><span class="mono">${Math.round(a.p * 100)}%</span></td>
     <td class="num">${fmt(a.D)}</td><td class="qtext" style="min-width:180px">${esc(oText(a.q, a.dk))} <span class="hint mono">${Math.round(a.dPct * 100)}%</span></td>
@@ -631,7 +660,7 @@ function examToRow() {
   return {
     id: EXAM.id, title: EXAM.title, course: EXAM.course, class_name: EXAM.className, exam_date: EXAM.date || null, minutes: EXAM.minutes,
     codes: EXAM.versions, seed: EXAM.seed, shuffle_q: OPTS.shuffleQ, shuffle_o: OPTS.shuffleO,
-    bank: BANK, versions: VERSIONS.map((v) => ({ ...v, lang: EXAM.lang || 'vi' })), roster: [...ROSTER.entries()],
+    bank: BANK, versions: VERSIONS.map((v) => ({ ...v, lang: EXAM.lang || 'vi', sheet: sheetN() })), roster: [...ROSTER.entries()],
   };
 }
 function examFromRow(row) {
@@ -642,7 +671,10 @@ function examFromRow(row) {
   };
   OPTS.shuffleQ = row.shuffle_q !== false; OPTS.shuffleO = row.shuffle_o !== false;
   BANK = Array.isArray(row.bank) && row.bank.length ? row.bank : SAMPLE_BANK.map((q) => ({ q: q.q, o: q.o.slice() }));
-  VERSIONS = Array.isArray(row.versions) && row.versions.length && row.versions[0].items?.length === BANK.length ? row.versions : makeVersions(BANK, EXAM.versions, EXAM.seed, OPTS);
+  const okV = Array.isArray(row.versions) && row.versions.length && row.versions[0].items?.length && row.versions.every((v) => v.items?.length === row.versions[0].items.length && v.items.every((it) => it.qi < BANK.length));
+  OPTS.count = okV && row.versions[0].items.length < BANK.length ? row.versions[0].items.length : 0; OPTS.pickEach = okV && row.versions[0].pick === 'each';
+  OPTS.sheet60 = okV && row.versions[0].sheet === SHEET.maxQ && row.versions[0].items.length < SHEET.maxQ;
+  VERSIONS = okV ? row.versions : makeVersions(BANK, EXAM.versions, EXAM.seed, OPTS);
   ROSTER = new Map(Array.isArray(row.roster) ? row.roster : []); rosterSample = false; enEdit = -1;
 }
 function saveExamSoon(delay = 700) {

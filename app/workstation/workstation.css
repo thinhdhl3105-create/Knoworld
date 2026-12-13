@@ -626,3 +626,8 @@
 .wsx .qrow .bil .in { font-size: 13px; padding: 6px 8px; }
 .wsx .qrow .bil.ok .in { border-color: color-mix(in srgb, var(--ok) 55%, var(--rule)); }
 @media (max-width: 560px) { .wsx .qrow .bil { grid-template-columns: 1fr; } }
+/* v110: chọn số câu in mỗi đề */
+.wsx .qcount { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+.wsx .qcount .in { width: 90px; }
+.wsx .qrow.unused { opacity: .45; }
+.wsx .qrow.unused > b::after { content: " ·"; }
