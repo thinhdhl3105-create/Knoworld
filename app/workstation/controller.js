@@ -1,6 +1,6 @@
 // v88: WorkStation — điều khiển 4 trạm (Ra Đề, In Phiếu, Chấm Thi, Kho Điểm) + lưu Supabase.
 // mountWorkStation(host) dựng giao diện trong host và trả về hàm dọn dẹp.
-import { SHEET, LETTERS, sheetLayout, sheetSVG, esc, makeVersions, OMR, svgToCanvas, simulateClass, buildExamPages, EXAM_LANGS, bankEnCount } from '@/lib/workstation/engine';
+import { SHEET, LETTERS, sheetLayout, sheetSVG, esc, makeVersions, OMR, svgToCanvas, simulateClass, buildExamPages, EXAM_LANGS } from '@/lib/workstation/engine';
 import { SAMPLE_EXAM, SAMPLE_BANK, SAMPLE_ROSTER } from '@/lib/workstation/sample';
 import * as store from '@/lib/workstation/store';
 import { createWorkCity, WS_DISTRICTS } from '../components/city/createWorkCity';
@@ -115,40 +115,53 @@ function renderBank() {
   renderBankList();
   renderVersions();
 }
-/* v108: đề song ngữ — mỗi câu có thể thêm qe (câu hỏi TA) và oe[4] (đáp án TA, cùng thứ tự o: oe[0] là đáp án đúng) */
+/* v108: đề song ngữ — mỗi câu có q/o[4] (TV) và/hoặc qe/oe[4] (TA), cùng thứ tự: o[0]/oe[0] là đáp án đúng.
+   Câu chỉ có TV hoặc chỉ có TA thì in đúng ngôn ngữ đó; câu đủ cả hai in theo chế độ ngôn ngữ đề. */
 let enEdit = -1;
+const filled = (t) => !!(t && String(t).trim());
+const hasVi = (q) => filled(q.q) && Array.isArray(q.o) && q.o.filter(filled).length === 4;
+const hasEnQ = (q) => filled(q.qe) && Array.isArray(q.oe) && q.oe.filter(filled).length === 4;
+const qText = (q) => (filled(q.q) ? q.q : q.qe || '');
+const oText = (q, k) => (filled(q.o && q.o[k]) ? q.o[k] : (q.oe && q.oe[k]) || '');
+function bankMix() { let both = 0, vi = 0, en = 0; BANK.forEach((q) => { const a = hasVi(q), b = hasEnQ(q); if (a && b) both++; else if (b) en++; else vi++; }); return { both, vi, en }; }
 function langHint() {
-  const k = bankEnCount(BANK), L = EXAM.lang || 'vi';
-  $('bankCount').textContent = `${n()} câu · tối đa ${SHEET.maxQ} · có bản TA ${k}/${n()}`;
-  $('fLangHint').textContent = L === 'vi' ? 'Đề in tiếng Việt.' : k === 0 ? 'Chưa câu nào có bản tiếng Anh — bấm ✎ TA ở từng câu hoặc nhập file Excel mẫu (5 cột Việt + 5 cột Anh). Câu thiếu TA sẽ in tiếng Việt.'
-    : `${L === 'en' ? 'Đề in tiếng Anh' : L === 'en-vi' ? 'Mỗi câu hỏi và đáp án in tiếng Anh, bên dưới là tiếng Việt' : 'Mỗi câu hỏi và đáp án in tiếng Việt, bên dưới là tiếng Anh'}${k < n() ? ` · ${n() - k} câu chưa đủ bản TA sẽ in tiếng Việt` : ''}. Xem trước ở Xưởng In Phiếu.`;
+  const m = bankMix(), L = EXAM.lang || 'vi';
+  $('bankCount').textContent = `${n()} câu · tối đa ${SHEET.maxQ} · ${[m.both && `${m.both} song ngữ`, m.vi && `${m.vi} chỉ TV`, m.en && `${m.en} chỉ TA`].filter(Boolean).join(' · ')}`;
+  const mode = L === 'vi' ? 'Câu song ngữ in phần tiếng Việt' : L === 'en' ? 'Câu song ngữ in phần tiếng Anh' : L === 'en-vi' ? 'Câu song ngữ in tiếng Anh, bên dưới tiếng Việt' : 'Câu song ngữ in tiếng Việt, bên dưới tiếng Anh';
+  const only = [m.vi && `${m.vi} câu chỉ có TV in tiếng Việt`, m.en && `${m.en} câu chỉ có TA in tiếng Anh`].filter(Boolean).join(', ');
+  $('fLangHint').textContent = `${m.both ? mode : 'Chưa có câu song ngữ'}${only ? ' · ' + only : ''}. Xem trước ở Xưởng In Phiếu.`;
 }
 function renderBankList() {
   $('qlist').innerHTML = BANK.map((q, i) => {
-    const oe = Array.isArray(q.oe) ? q.oe : [];
-    const en = (t) => (t && String(t).trim() ? `<span class="en">${esc(t)}</span>` : '');
-    if (i === enEdit) return `<div class="qrow editing" data-qi="${i}"><b>${i + 1}</b><div><p>${esc(q.q)}</p>
-      <label class="enl">Question (TA)<textarea class="in" rows="2" data-en="q" placeholder="English question">${esc(q.qe || '')}</textarea></label>
-      ${q.o.map((t, k) => `<label class="enl ${k ? 'no' : 'ok'}">${esc(t)}<input class="in" data-en="${k}" value="${esc(oe[k] || '')}" placeholder="${k ? 'Wrong answer ' + k : 'Correct answer'} (TA)"></label>`).join('')}
+    const o = Array.isArray(q.o) ? q.o : [], oe = Array.isArray(q.oe) ? q.oe : [];
+    const vi = hasVi(q), en = hasEnQ(q);
+    const tag = vi && en ? '<i class="lt bi">TV + TA</i>' : en ? '<i class="lt en">TA</i>' : '<i class="lt">TV</i>';
+    const sub = (t) => (vi && en && filled(t) ? `<span class="en">${esc(t)}</span>` : '');
+    if (i === enEdit) return `<div class="qrow editing" data-qi="${i}"><b>${i + 1}</b><div>
+      <div class="bil"><span>Tiếng Việt</span><span>English</span></div>
+      <div class="bil"><textarea class="in" rows="2" data-vi="q" placeholder="Câu hỏi (TV)">${esc(q.q || '')}</textarea><textarea class="in" rows="2" data-en="q" placeholder="Question (TA)">${esc(q.qe || '')}</textarea></div>
+      ${[0, 1, 2, 3].map((k) => `<div class="bil ${k ? 'no' : 'ok'}"><input class="in" data-vi="${k}" value="${esc(o[k] || '')}" placeholder="${k ? 'Đáp án sai ' + k : '✓ Đáp án đúng'}"><input class="in" data-en="${k}" value="${esc(oe[k] || '')}" placeholder="${k ? 'Wrong answer ' + k : '✓ Correct answer'}"></div>`).join('')}
+      <p class="hint" style="font-weight:400;margin:6px 0 0">Để trống hẳn một bên = câu đó chỉ in bằng ngôn ngữ còn lại.</p>
       <div class="enacts"><button type="button" class="btn sm pri" data-endone>Xong</button><button type="button" class="btn sm" data-ennext>Lưu & câu tiếp →</button></div></div></div>`;
-    return `<div class="qrow" data-qi="${i}"><b>${i + 1}</b><div><p>${esc(q.q)}${en(q.qe)}</p><div class="ok">${esc(q.o[0])}${en(oe[0])}</div>${q.o.slice(1).map((t, k) => `<div class="no">${esc(t)}${en(oe[k + 1])}</div>`).join('')}<button type="button" class="enbtn" data-enopen title="Gõ bản tiếng Anh cho câu này">✎ TA</button></div></div>`;
+    return `<div class="qrow" data-qi="${i}"><b>${i + 1}</b><div><p>${tag}${esc(qText(q))}${sub(q.qe)}</p><div class="ok">${esc(oText(q, 0))}${sub(oe[0])}</div>${[1, 2, 3].map((k) => `<div class="no">${esc(oText(q, k))}${sub(oe[k])}</div>`).join('')}<button type="button" class="enbtn" data-enopen title="Sửa câu này (TV / TA)">✎ TV/TA</button></div></div>`;
   }).join('');
   langHint();
 }
 $('fLang').addEventListener('click', (e) => {
   const b = e.target.closest('[data-lang]'); if (!b) return;
   EXAM.lang = b.dataset.lang; [...$('fLang').children].forEach((x) => x.classList.toggle('on', x === b)); langHint(); saveExamSoon(0);
-  if (EXAM.lang !== 'vi' && !bankEnCount(BANK)) toast('Chưa có câu nào có bản tiếng Anh — bấm ✎ TA ở từng câu hoặc nhập file Excel mẫu.');
 });
 $('qlist').addEventListener('click', (e) => {
   const row = e.target.closest('[data-qi]'); if (!row) return; const i = +row.dataset.qi;
-  if (e.target.closest('[data-enopen]')) { enEdit = i; renderBankList(); const t = $('qlist').querySelector('[data-en="q"]'); if (t) t.focus(); return; }
-  if (e.target.closest('[data-endone]')) { enEdit = -1; renderBankList(); return; }
-  if (e.target.closest('[data-ennext]')) { enEdit = i + 1 < BANK.length ? i + 1 : -1; renderBankList(); const r = $('qlist').querySelector('.editing'); if (r) { r.scrollIntoView({ block: 'nearest' }); r.querySelector('[data-en="q"]').focus(); } }
+  const leave = () => { const q = BANK[i]; if (q && !hasVi(q) && !hasEnQ(q)) toast(`Câu ${i + 1} chưa đủ câu hỏi + 4 đáp án ở bên nào — nhớ điền đủ một bên.`); };
+  if (e.target.closest('[data-enopen]')) { enEdit = i; renderBankList(); const t = $('qlist').querySelector('.editing textarea'); if (t) t.focus(); return; }
+  if (e.target.closest('[data-endone]')) { leave(); enEdit = -1; renderBankList(); return; }
+  if (e.target.closest('[data-ennext]')) { leave(); enEdit = i + 1 < BANK.length ? i + 1 : -1; renderBankList(); const r = $('qlist').querySelector('.editing'); if (r) { r.scrollIntoView({ block: 'nearest' }); r.querySelector('textarea').focus(); } }
 });
 $('qlist').addEventListener('input', (e) => {
-  const f = e.target.dataset.en; if (f == null) return; const q = BANK[+e.target.closest('[data-qi]').dataset.qi]; if (!q) return;
-  if (f === 'q') q.qe = e.target.value; else { q.oe = Array.isArray(q.oe) ? q.oe.slice(0, 4) : []; while (q.oe.length < 4) q.oe.push(''); q.oe[+f] = e.target.value; }
+  const fe = e.target.dataset.en, fv = e.target.dataset.vi; if (fe == null && fv == null) return; const q = BANK[+e.target.closest('[data-qi]').dataset.qi]; if (!q) return;
+  const set = (qk, ok, f) => { if (f === 'q') q[qk] = e.target.value; else { q[ok] = Array.isArray(q[ok]) ? q[ok].slice(0, 4) : []; while (q[ok].length < 4) q[ok].push(''); q[ok][+f] = e.target.value; } };
+  if (fe != null) set('qe', 'oe', fe); else set('q', 'o', fv);
   saveExamSoon(); langHint();
 });
 function renderVersions() {
@@ -186,15 +199,20 @@ $('bankFile').addEventListener('change', async (e) => {
   try {
     await loadLib('xlsx');
     const wb = XLSX.read(await f.arrayBuffer()), rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' });
-    const qs = rows.map((r) => r.map((c) => String(c).trim())).filter((r) => r[0] && r[1] && r[2] && r[3] && r[4] && !/^câu hỏi$/i.test(r[0])).map((r) => {
-      const q = { q: r[0], o: r.slice(1, 5) };
-      if (r[5]) { q.qe = r[5]; q.oe = [6, 7, 8, 9].map((k) => r[k] || ''); }
+    let skipped = 0;
+    const qs = rows.map((r) => r.map((c) => String(c ?? '').trim())).filter((r) => r.some(Boolean) && !/^câu hỏi$|^question/i.test(r[0] || r[5] || '')).map((r) => {
+      const vi = r.slice(0, 5).every(Boolean), en = r.slice(5, 10).every(Boolean);
+      if (!vi && !en) { skipped++; return null; }
+      const q = vi ? { q: r[0], o: r.slice(1, 5) } : { q: '', o: ['', '', '', ''] };
+      if (en) { q.qe = r[5]; q.oe = r.slice(6, 10); }
       return q;
-    });
-    if (!qs.length) return toast('Không thấy câu hỏi nào. File cần 5 cột: Câu hỏi, Đáp án đúng, 3 đáp án sai.');
+    }).filter(Boolean);
+    if (!qs.length) return toast('Không thấy câu hỏi nào. Mỗi dòng cần đủ 5 cột tiếng Việt (A–E) hoặc đủ 5 cột tiếng Anh (F–J), hoặc cả hai.');
     BANK = qs.slice(0, SHEET.maxQ); VERSIONS = makeVersions(BANK, EXAM.versions, EXAM.seed, OPTS); RESULTS = [];
-    const ke = bankEnCount(BANK); enEdit = -1;
-    renderBank(); renderSteps('bank'); saveExamSoon(0); toast(`Đã nhập ${BANK.length} câu${ke ? ` (${ke} câu có bản TA)` : ''}${qs.length > SHEET.maxQ ? ` (cắt còn ${SHEET.maxQ} câu)` : ''}.`);
+    enEdit = -1; const m = bankMix();
+    if (m.both && (EXAM.lang || 'vi') !== 'en-vi' && EXAM.lang !== 'vi-en') EXAM.lang = 'vi-en'; else if (!m.both && !m.vi && m.en) EXAM.lang = 'en'; else if (!m.both && !m.en) EXAM.lang = 'vi';
+    renderBank(); renderSteps('bank'); saveExamSoon(0);
+    toast(`Đã nhập ${BANK.length} câu: ${[m.both && m.both + ' song ngữ', m.vi && m.vi + ' chỉ TV', m.en && m.en + ' chỉ TA'].filter(Boolean).join(', ')}${skipped ? ` · bỏ qua ${skipped} dòng thiếu ô` : ''}${qs.length > SHEET.maxQ ? ` (cắt còn ${SHEET.maxQ} câu)` : ''}.`);
   } catch (err) { toast('Không đọc được file: ' + err.message); }
 });
 
@@ -519,9 +537,9 @@ function renderReport() {
   const A = analysis().filter((a) => rFilter === 'all' || a.notes.some((nn) => nn[1] !== 'Tốt'));
   const nBad = analysis().filter((a) => a.notes.some((nn) => nn[1] !== 'Tốt')).length;
   $('rSeg').innerHTML = `<button type="button" data-f="all" class="${rFilter === 'all' ? 'on' : ''}">Tất cả ${n()}</button><button type="button" data-f="bad" class="${rFilter === 'bad' ? 'on' : ''}">Nên xem lại ${nBad}</button>`;
-  $('rBody').innerHTML = A.map((a) => `<tr><td class="num">${a.qi + 1}</td><td class="qtext">${esc(a.q.q)}</td>
+  $('rBody').innerHTML = A.map((a) => `<tr><td class="num">${a.qi + 1}</td><td class="qtext">${esc(qText(a.q))}</td>
     <td><span class="bar"><i style="width:${a.p * 100}%;background:${a.p < 0.3 ? 'var(--bad)' : a.p > 0.9 ? 'var(--info)' : 'var(--ok)'}"></i></span><span class="mono">${Math.round(a.p * 100)}%</span></td>
-    <td class="num">${fmt(a.D)}</td><td class="qtext" style="min-width:180px">${esc(a.q.o[a.dk])} <span class="hint mono">${Math.round(a.dPct * 100)}%</span></td>
+    <td class="num">${fmt(a.D)}</td><td class="qtext" style="min-width:180px">${esc(oText(a.q, a.dk))} <span class="hint mono">${Math.round(a.dPct * 100)}%</span></td>
     <td>${a.notes.map(([c, t]) => `<span class="pill ${c}">${t}</span>`).join(' ')}</td></tr>`).join('');
 }
 $('rSeg').addEventListener('click', (e) => { const b = e.target.closest('[data-f]'); if (b) { rFilter = b.dataset.f; renderReport(); } });
@@ -536,7 +554,7 @@ $('xlsBtn').addEventListener('click', async () => {
     const t2 = [['MSSV', 'Mã đề', ...Array.from({ length: n() }, (_, i) => 'C' + (i + 1))]];
     S.forEach((r) => t2.push([r.mssv, +r.code, ...picksOf(r).map((p) => (p == null ? '' : LETTERS[p]))]));
     const t3 = [['Câu gốc', 'Nội dung', 'Tỷ lệ đúng', 'Độ phân biệt', 'Đáp án nhiễu hút nhất', 'Nhận xét']];
-    analysis().forEach((a) => t3.push([a.qi + 1, a.q.q, Math.round(a.p * 100) / 100, Math.round(a.D * 100) / 100, a.q.o[a.dk], a.notes.map((x) => x[1]).join(', ')]));
+    analysis().forEach((a) => t3.push([a.qi + 1, qText(a.q), Math.round(a.p * 100) / 100, Math.round(a.D * 100) / 100, oText(a.q, a.dk), a.notes.map((x) => x[1]).join(', ')]));
     const wb = XLSX.utils.book_new();
     const s1 = XLSX.utils.aoa_to_sheet(t1); s1['!cols'] = [{ wch: 5 }, { wch: 10 }, { wch: 24 }, { wch: 7 }, { wch: 11 }, { wch: 14 }, { wch: 16 }];
     XLSX.utils.book_append_sheet(wb, s1, 'Bảng điểm');

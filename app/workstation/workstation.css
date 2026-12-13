@@ -618,3 +618,11 @@
 .wsx .qrow .enacts { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
 .wsx #fLang { flex-wrap: wrap; }
 .wsx #fLang button { font-family: inherit; }
+.wsx .qrow .lt { font-style: normal; font-family: var(--f-mono); font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 5px; margin-right: 6px; border: 1px solid var(--rule); color: var(--muted); vertical-align: 1px; }
+.wsx .qrow .lt.bi { color: var(--lamp); border-color: color-mix(in srgb, var(--lamp) 50%, transparent); }
+.wsx .qrow .lt.en { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 50%, transparent); }
+.wsx .qrow .bil { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
+.wsx .qrow .bil > span { font-size: 11.5px; font-weight: 700; color: var(--muted); }
+.wsx .qrow .bil .in { font-size: 13px; padding: 6px 8px; }
+.wsx .qrow .bil.ok .in { border-color: color-mix(in srgb, var(--ok) 55%, var(--rule)); }
+@media (max-width: 560px) { .wsx .qrow .bil { grid-template-columns: 1fr; } }
