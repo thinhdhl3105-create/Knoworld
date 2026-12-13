@@ -233,7 +233,7 @@ export function createWorkCity(root, opts = {}) {
   // ================= khối đất lơ lửng: thảm cỏ khuôn viên =================
   const HALF = 58, Y0 = 0.35;
   const LAB_Y = -14;
-  box(0, -3.2, 0, HALF * 2, 3.2, HALF * 2, '#8a6a4a');
+  box(0, -3.25, 0, HALF * 2, 3.2, HALF * 2, '#8a6a4a'); // v102: hạ đất 0,05 để không trùng mặt với thảm cỏ (hết chớp/giựt)
   box(0, -0.05, 0, HALF * 2, 0.05, HALF * 2, '#79ad5f', null);
   box(0, -4.6, 0, HALF * 2 + 3, 1.6, HALF * 2 + 3, '#6e5238');
   box(0, -7.2, 0, HALF * 2 - 10, 2.6, HALF * 2 - 10, '#5a4330');
