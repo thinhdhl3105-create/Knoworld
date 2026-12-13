@@ -553,3 +553,6 @@
 .wsx .hdx .gmeta{display:flex;gap:8px;flex:1;justify-content:flex-end;min-width:240px}
 .wsx .hdx .gmeta select{max-width:150px;flex:none}
 .wsx .hdx .gmeta input{max-width:420px}
+/* v103: thêm sinh viên thủ công */
+.wsx .hdx .addst{display:grid;grid-template-columns:110px minmax(0,1.6fr) minmax(0,.8fr) auto;gap:8px;margin-bottom:10px}
+@media (max-width:640px){.wsx .hdx .addst{grid-template-columns:1fr 1fr}.wsx .hdx .addst #hd_nName{grid-column:1/-1;order:-1}}

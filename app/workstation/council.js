@@ -244,6 +244,8 @@ function rClass(){
   </div>
   <div class="two">
     <div class="box"><h3>Danh sách <small>${c.students.length} sinh viên · ${nG?nG+' nhóm':'chấm cá nhân'}</small></h3>
+      <div class="addst"><input class="in mono" id="hd_nMssv" placeholder="MSSV" autocomplete="off"><input class="in" id="hd_nName" placeholder="Họ tên sinh viên" autocomplete="off"><input class="in" id="hd_nGroup" placeholder="Nhóm" list="hd_gList" value="${esc(UI.lastG||'')}" autocomplete="off"><datalist id="hd_gList">${gs.filter(g=>!g.solo).map(g=>`<option value="${esc(g.label)}">`).join('')}</datalist><button class="btn pri sm" id="hd_nAdd">+ Thêm</button></div>
+      <div class="hint" style="margin:-4px 0 10px">Gõ từng bạn rồi Enter — ô Nhóm được giữ lại để nhập tiếp cả nhóm. Để trống Nhóm = chấm cá nhân.</div>
       ${c.students.length?`<div class="tw" style="max-height:520px;overflow:auto"><table><thead><tr><th>#</th><th>MSSV</th><th>Họ tên</th><th>Nhóm</th>${multi?'<th>Ngày TT</th>':''}<th></th></tr></thead><tbody>${c.students.map((s,i)=>`<tr data-sid="${s.id}" style="cursor:default"><td class="mono" style="color:var(--muted)">${i+1}</td><td><input class="cell-in mono" data-sf="mssv" value="${esc(s.mssv)}"></td><td><input class="cell-in" data-sf="name" value="${esc(s.name)}" style="min-width:170px"></td><td><input class="cell-in" data-sf="group" value="${esc(s.group)}" placeholder="—" style="min-width:80px"></td>${multi?`<td><select class="cell-in" data-sf="date" style="min-width:96px">${c.dates.map(d=>`<option value="${d}"${stDate(c,s)===d?' selected':''}>${dShort(d)}</option>`).join('')}</select></td>`:''}<td><button class="x" data-sdel aria-label="Xoá">✕</button></td></tr>`).join('')}</tbody></table></div>`:'<p class="hint">Chưa có sinh viên. Dán danh sách ở khung bên cạnh.</p>'}
     </div>
     <div class="box"><h3>Nhập danh sách <small>file Excel mẫu hoặc dán từ Excel</small></h3>
@@ -281,6 +283,15 @@ function pPreview(){
     <label class="radio"><input type="radio" name="gm" value="rnd"> Chia ngẫu nhiên thành cùng số nhóm</label></div>`}
   <div class="acts"><button class="btn pri" data-imp="add">Thêm vào lớp ${esc(cls().name)}</button>${cls().students.length?'<button class="btn danger" data-imp="replace">Thay cả danh sách</button>':''}</div>`;
 }
+function addOne(){const c=cls(),mssv=$('#hd_nMssv').value.trim(),name=$('#hd_nName').value.trim().replace(/\s+/g,' ');let g=$('#hd_nGroup').value.trim();
+  if(!name){toast('Nhập họ tên sinh viên');$('#hd_nName').focus();return}
+  if(mssv&&c.students.some(s=>s.mssv===mssv)){toast('MSSV '+mssv+' đã có trong lớp');$('#hd_nMssv').select();return}
+  if(/^\d{1,2}[a-z]?$/i.test(g))g='Nhóm '+g;
+  const mate=g&&c.students.find(s=>s.group&&s.group.trim()===g&&s.date);
+  c.students.push({id:uid(),mssv,name,group:g,date:mate?mate.date:''});UI.lastG=g;save();rClass();
+  const f=$('#hd_nMssv');if(f)f.focus();const box=f&&f.closest('.box').querySelector('.tw');if(box)box.scrollTop=box.scrollHeight;
+  toast('Đã thêm '+name+(g?' · '+g:''))}
+$('#hd_main').addEventListener('keydown',e=>{if(UI.tab==='class'&&e.key==='Enter'&&['hd_nMssv','hd_nName','hd_nGroup'].includes(e.target.id)){e.preventDefault();if(e.target.id==='hd_nMssv'&&!$('#hd_nName').value.trim()){$('#hd_nName').focus();return}addOne()}});
 async function rosterTemplate(c){
   const X=await loadXLSX();const has=c.students.length;
   const head=['STT','MSSV','Họ tên','Nhóm'];
@@ -327,6 +338,7 @@ $('#hd_main').addEventListener('click',e=>{
   if(ar&&e.target.closest('[data-adel]')){c.asm.splice(+ar.dataset.ai,1);save();rClass();return}
   if(e.target.id==='hd_kDel'){if(!confirmDel(e.target,'Bấm lần nữa để xoá lớp '+c.name))return;S.classes=S.classes.filter(x=>x!==c);removeDoc('c',c.id);UI.cid=S.classes[0].id;save();rClass();return}
   if(e.target.id==='hd_pParse'){UI.parsed=parseRoster($('#hd_paste').value);pPreview();return}
+  if(e.target.id==='hd_nAdd'){addOne();return}
   if(e.target.id==='hd_pTpl'){rosterTemplate(c).catch(err=>toast(err.message));return}
   const dd=e.target.closest('[data-ddel]');if(dd){const d=dd.dataset.ddel;if(c.dates.length<2)return;if(!confirmDel(dd,'Bỏ?'))return;let n=0;c.students.forEach(s=>{if(s.date===d){s.date='';n++}});c.dates=c.dates.filter(x=>x!==d);syncDates(c);save();rClass();toast('Đã bỏ ngày '+dmy(d)+(n?' · '+n+' bạn chuyển về '+dShort(c.date):''));return}
   if(e.target.closest('[data-sdel]')){const id=e.target.closest('[data-sid]').dataset.sid;c.students=c.students.filter(s=>s.id!==id);save();rClass();return}
