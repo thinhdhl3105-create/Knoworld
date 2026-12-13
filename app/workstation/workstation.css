@@ -556,3 +556,8 @@
 /* v103: thêm sinh viên thủ công */
 .wsx .hdx .addst{display:grid;grid-template-columns:110px minmax(0,1.6fr) minmax(0,.8fr) auto;gap:8px;margin-bottom:10px}
 @media (max-width:640px){.wsx .hdx .addst{grid-template-columns:1fr 1fr}.wsx .hdx .addst #hd_nName{grid-column:1/-1;order:-1}}
+/* v104: chọn ngôn ngữ thuyết trình TA/TV + nhập điểm */
+.wsx .hdx .seg.lang button{padding:4px 9px;font-size:12px}
+.wsx .hdx .gmeta .seg.lang{flex:none}
+.wsx .hdx .entry .ecard h4 small{font-weight:500}
+.wsx .hdx .entry input[data-ma]{text-align:right}
