@@ -631,3 +631,5 @@
 .wsx .qcount .in { width: 90px; }
 .wsx .qrow.unused { opacity: .45; }
 .wsx .qrow.unused > b::after { content: " ·"; }
+/* v112: in tất cả mã đề */
+.wsx #dlList .dlopt { font-size: 12.5px; font-weight: 400; color: var(--muted); }

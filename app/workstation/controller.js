@@ -245,9 +245,11 @@ $('bankFile').addEventListener('change', async (e) => {
 });
 
 /* ---------- 2. Xưởng In Phiếu ---------- */
-let pv = 'sheet';
+let pv = 'sheet', DUPLEX = false;
+$('dlList').addEventListener('change', (e) => { if (e.target.id === 'dlDuplex') DUPLEX = e.target.checked; });
 function renderPrint() {
   $('dlList').innerHTML = `<button class="btn pri" type="button" data-dl="sheet">Phiếu trả lời (PDF)<span>A4 · ${sheetN()} câu · in theo số SV</span></button>`
+    + (VERSIONS.length > 1 ? `<button class="btn pri" type="button" data-dl="all">In tất cả ${VERSIONS.length} mã đề (1 file PDF)<span>${VERSIONS.map((v) => v.code).join(' · ')}</span></button><label class="toggle dlopt"><input type="checkbox" id="dlDuplex"${DUPLEX ? ' checked' : ''}> In 2 mặt: mỗi mã đề bắt đầu ở trang mới (thêm trang trắng nếu cần)</label>` : '')
     + VERSIONS.map((v) => `<button class="btn" type="button" data-dl="exam" data-code="${v.code}">Đề thi mã ${v.code} (PDF)<span>${v.items.length} câu</span></button>`).join('')
     + `<button class="btn" type="button" data-dl="keys">Đáp án tất cả mã đề (Excel)<span>để lưu hồ sơ</span></button>`;
   $('dlHint').textContent = `Gợi ý chia đề: ${VERSIONS.length} mã đề xen kẽ theo hàng ghế, ví dụ ${VERSIONS.map((v) => v.code).join(' → ')} rồi lặp lại.`;
@@ -268,7 +270,7 @@ $('dlList').addEventListener('click', async (e) => {
   const b = e.target.closest('[data-dl]'); if (!b || b.disabled) return;
   const old = b.innerHTML; b.disabled = true; b.firstChild.textContent = 'Đang tạo file… ';
   try {
-    const f = b.dataset.dl === 'sheet' ? await makeSheetPdf() : b.dataset.dl === 'exam' ? await makeExamPdf(versionOf(b.dataset.code)) : await makeKeys();
+    const f = b.dataset.dl === 'all' ? await makeAllExamsPdf((i, t) => { b.firstChild.textContent = `Đang dựng mã đề ${i}/${t}… `; }) : b.dataset.dl === 'sheet' ? await makeSheetPdf() : b.dataset.dl === 'exam' ? await makeExamPdf(versionOf(b.dataset.code)) : await makeKeys();
     await saveFile(f.name, f.data);
     if ($('arcAuto').checked) await archiveFile(f, true);
   } catch (err) { toast(err.message || 'Không tạo được file.'); }
@@ -305,6 +307,25 @@ async function makeSheetPdf() {
   const pdf = new jspdf.jsPDF({ unit: 'mm', format: 'a4', compress: true });
   pdf.addImage(c.toDataURL('image/png'), 'PNG', 0, 0, 210, 297);
   return { name: `Phieu tra loi ${n()} cau.pdf`, data: pdf.output('arraybuffer'), ext: 'pdf', kind: 'sheet' };
+}
+/* v112: gộp mọi mã đề vào một file PDF để in một lần; DUPLEX: mỗi mã đề bắt đầu trang lẻ khi in 2 mặt */
+async function makeAllExamsPdf(onStep) {
+  await Promise.all([loadLib('jspdf'), loadLib('h2c')]);
+  try { await document.fonts.ready; } catch (e) { /* ignore */ }
+  const pdf = new jspdf.jsPDF({ unit: 'mm', format: 'a4', compress: true });
+  let total = 0;
+  for (let vi = 0; vi < VERSIONS.length; vi++) {
+    onStep && onStep(vi + 1, VERSIONS.length);
+    const pages = buildExamPages(VERSIONS[vi], BANK, EXAM, $('examPages'));
+    if (DUPLEX && total % 2) { pdf.addPage(); total++; }
+    for (let i = 0; i < pages.length; i++) {
+      const c = await html2canvas(pages[i], { scale: 2.2, backgroundColor: '#ffffff', logging: false });
+      if (total) pdf.addPage();
+      pdf.addImage(c.toDataURL('image/jpeg', 0.9), 'JPEG', 0, 0, 210, 297); total++;
+    }
+    $('examPages').innerHTML = '';
+  }
+  return { name: `De thi tat ca ${VERSIONS.length} ma de.pdf`, data: pdf.output('arraybuffer'), ext: 'pdf', kind: 'exam', code: 'tất cả' };
 }
 async function makeExamPdf(v) {
   await Promise.all([loadLib('jspdf'), loadLib('h2c')]);
