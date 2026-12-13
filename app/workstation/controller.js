@@ -1,6 +1,6 @@
 // v88: WorkStation — điều khiển 4 trạm (Ra Đề, In Phiếu, Chấm Thi, Kho Điểm) + lưu Supabase.
 // mountWorkStation(host) dựng giao diện trong host và trả về hàm dọn dẹp.
-import { SHEET, LETTERS, sheetLayout, sheetSVG, esc, makeVersions, OMR, svgToCanvas, simulateClass, buildExamPages, EXAM_LANGS } from '@/lib/workstation/engine';
+import { SHEET, LETTERS, sheetLayout, sheetSVG, esc, makeVersions, OMR, svgToCanvas, simulateClass, buildExamPages, EXAM_LANGS, EXAM_FONTS, EXAM_SIZES, printOpts } from '@/lib/workstation/engine';
 import { SAMPLE_EXAM, SAMPLE_BANK, SAMPLE_ROSTER } from '@/lib/workstation/sample';
 import * as store from '@/lib/workstation/store';
 import { createWorkCity, WS_DISTRICTS } from '../components/city/createWorkCity';
@@ -248,7 +248,22 @@ $('bankFile').addEventListener('change', async (e) => {
 /* ---------- 2. Xưởng In Phiếu ---------- */
 let pv = 'sheet', DUPLEX = false;
 $('dlList').addEventListener('change', (e) => { if (e.target.id === 'dlDuplex') DUPLEX = e.target.checked; });
+function renderFmt() {
+  const P = printOpts(EXAM), seg = (key, list) => `<div class="seg" data-pf="${key}">${list.map(([v, t]) => `<button type="button" data-v="${v}" class="${String(P[key]) === String(v) ? 'on' : ''}">${t}</button>`).join('')}</div>`;
+  $('pFmt').innerHTML = `<div class="pfrow"><span>Bố cục đề</span>${seg('cols', [[1, '1 cột'], [2, '2 cột (tiết kiệm giấy)']])}</div>
+    <div class="pfrow"><span>Cỡ chữ</span>${seg('fs', EXAM_SIZES.map((x) => [x, String(x).replace('.', ',') + (x === 10 ? ' pt' : '')]))}</div>
+    <div class="pfrow"><span>Font chữ</span>${seg('ff', EXAM_FONTS.map((f) => [f.k, f.name]))}</div>
+    <div class="pfrow"><span>Lề trang</span>${seg('margin', [['normal', 'Thường'], ['narrow', 'Hẹp']])}</div>`;
+}
+$('pFmt').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-v]'), g = e.target.closest('[data-pf]'); if (!b || !g) return;
+  const k = g.dataset.pf, v = b.dataset.v;
+  EXAM.print = { ...printOpts(EXAM), [k]: k === 'cols' || k === 'fs' ? +v : v };
+  renderFmt(); if (pv === 'sheet' && VERSIONS[0]) pv = String(VERSIONS[0].code);
+  [...$('pvSeg').children].forEach((x) => x.classList.toggle('on', x.dataset.pv == pv)); renderPreview(); saveExamSoon();
+});
 function renderPrint() {
+  renderFmt();
   $('dlList').innerHTML = `<button class="btn pri" type="button" data-dl="sheet">Phiếu trả lời (PDF)<span>A4 · ${sheetN()} câu · in theo số SV</span></button>`
     + (VERSIONS.length > 1 ? `<button class="btn pri" type="button" data-dl="all">In tất cả ${VERSIONS.length} mã đề (1 file PDF)<span>${VERSIONS.map((v) => v.code).join(' · ')}</span></button><button class="btn" type="button" data-dl="zip">Tải tất cả dạng file nén (.zip)<span>${VERSIONS.length} đề PDF + phiếu trả lời + đáp án</span></button><label class="toggle dlopt"><input type="checkbox" id="dlDuplex"${DUPLEX ? ' checked' : ''}> In 2 mặt: mỗi mã đề bắt đầu ở trang mới (thêm trang trắng nếu cần)</label>` : '')
     + VERSIONS.map((v) => `<button class="btn" type="button" data-dl="exam" data-code="${v.code}">Đề thi mã ${v.code} (PDF)<span>${v.items.length} câu</span></button>`).join('')
@@ -259,9 +274,10 @@ function renderPrint() {
 }
 function renderPreview() {
   const box = $('pvBox');
-  if (pv === 'sheet' || !versionOf(pv)) { pv = 'sheet'; box.innerHTML = sheetSVG(sheetN(), examMeta()); return; }
+  if (pv === 'sheet' || !versionOf(pv)) { pv = 'sheet'; box.innerHTML = sheetSVG(sheetN(), examMeta()); $('pvInfo').textContent = `Phiếu trả lời ${sheetN()} câu · 1 trang A4.`; return; }
   box.innerHTML = '<div class="xp-wrap" id="xpWrap"></div>';
   const wrap = $('xpWrap'), pages = buildExamPages(versionOf(pv), BANK, EXAM, wrap);
+  { const P = printOpts(EXAM); $('pvInfo').textContent = `Mã ${pv}: ${pages.length} trang A4 · ${P.cols} cột · cỡ chữ ${String(P.fs).replace('.', ',')} pt${pages.length > 1 ? ' — xem trước trang 1' : ''}. In 2 mặt thì mỗi đề tốn ${Math.ceil(pages.length / 2)} tờ.`; }
   pages.slice(1).forEach((p) => p.remove());
   const fitPv = () => { const p = wrap.querySelector('.xp'); if (p) p.style.transform = `scale(${wrap.clientWidth / p.offsetWidth})`; };
   fitPv(); new ResizeObserver(fitPv).observe(wrap);
@@ -694,14 +710,15 @@ function examToRow() {
   return {
     id: EXAM.id, title: EXAM.title, course: EXAM.course, class_name: EXAM.className, exam_date: EXAM.date || null, minutes: EXAM.minutes,
     codes: EXAM.versions, seed: EXAM.seed, shuffle_q: OPTS.shuffleQ, shuffle_o: OPTS.shuffleO,
-    bank: BANK, versions: VERSIONS.map((v) => ({ ...v, lang: EXAM.lang || 'vi', sheet: sheetN() })), roster: [...ROSTER.entries()],
+    bank: BANK, versions: VERSIONS.map((v) => ({ ...v, lang: EXAM.lang || 'vi', sheet: sheetN(), print: printOpts(EXAM) })), roster: [...ROSTER.entries()],
   };
 }
 function examFromRow(row) {
   EXAM = {
     id: row.id, title: row.title || 'Bài kiểm tra', course: row.course || '', className: row.class_name || '', date: row.exam_date || '',
     minutes: row.minutes || 45, versions: row.codes?.length ? row.codes : [101, 102, 103, 104], seed: row.seed ?? 2026,
-    lang: (Array.isArray(row.versions) && row.versions[0]?.lang) || 'vi', // v108: ngôn ngữ đề lưu kèm trong versions (không cần thêm cột)
+    lang: (Array.isArray(row.versions) && row.versions[0]?.lang) || 'vi',
+    print: (Array.isArray(row.versions) && row.versions[0]?.print) || null, // v114: bố cục / cỡ chữ / font đề // v108: ngôn ngữ đề lưu kèm trong versions (không cần thêm cột)
   };
   OPTS.shuffleQ = row.shuffle_q !== false; OPTS.shuffleO = row.shuffle_o !== false;
   BANK = Array.isArray(row.bank) && row.bank.length ? row.bank : SAMPLE_BANK.map((q) => ({ q: q.q, o: q.o.slice() }));

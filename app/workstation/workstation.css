@@ -633,3 +633,9 @@
 .wsx .qrow.unused > b::after { content: " ·"; }
 /* v112: in tất cả mã đề */
 .wsx #dlList .dlopt { font-size: 12.5px; font-weight: 400; color: var(--muted); }
+/* v114: trình bày đề */
+.wsx .pfmt { display: grid; gap: 8px; margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--rule); }
+.wsx .pfrow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.wsx .pfrow > span { font-size: 12.5px; font-weight: 700; color: var(--muted); min-width: 74px; }
+.wsx .pfrow .seg { flex-wrap: wrap; }
+.wsx .pfrow .seg button { font-family: inherit; padding: 6px 10px; font-size: 12.5px; }
