@@ -561,3 +561,18 @@
 .wsx .hdx .gmeta .seg.lang{flex:none}
 .wsx .hdx .entry .ecard h4 small{font-weight:500}
 .wsx .hdx .entry input[data-ma]{text-align:right}
+/* v105: nút xoá tiêu chí nằm đúng hàng (trước đây bị .wsx .x absolute đẩy lên góc) + phần / mục con trong phiếu */
+.wsx .hdx .x{position:static;flex:none;display:grid;place-items:center;padding:0}
+.wsx .hdx .crit-row.head{grid-template-columns:28px auto minmax(0,1fr) auto auto 34px;background:color-mix(in srgb,var(--lamp) 7%,transparent)}
+.wsx .hdx .crit-row.head .c-nm{font-weight:700}
+.wsx .hdx .crit-row.head.lv2{background:color-mix(in srgb,var(--info) 6%,transparent);padding-left:18px}
+.wsx .hdx .crit-row.head .hsum b{color:var(--fg)}
+.wsx .hdx .crit-row.in1{padding-left:14px}
+.wsx .hdx .crit-row.in2{padding-left:32px}
+.wsx .hdx .crhead{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:10px 0 2px;padding:5px 8px;border-radius:6px;background:color-mix(in srgb,var(--lamp) 9%,transparent);font-size:13px}
+.wsx .hdx .crhead.lv2{margin-left:12px;background:color-mix(in srgb,var(--info) 8%,transparent)}
+.wsx .hdx .crhead small{color:var(--muted);font-family:var(--f-mono)}
+.wsx .hdx .sheet tr.hrow td,#hd-print .sheet tr.hrow td{font-weight:700;background:#f3f1ea}
+.wsx .hdx .sheet tr.hrow.lv2 td,#hd-print .sheet tr.hrow.lv2 td{font-weight:600;font-style:italic;background:#f7f7f9}
+.wsx .hdx .sheet tr.hrow.lv2 td:nth-child(2),#hd-print .sheet tr.hrow.lv2 td:nth-child(2){padding-left:14px}
+@media (max-width:900px){.wsx .hdx .crit-row.head{grid-template-columns:24px minmax(0,1fr) auto 34px;grid-template-areas:none}.wsx .hdx .crit-row.head .seg{grid-column:2/-1}.wsx .hdx .crit-row.head .c-nm{grid-column:2/3}}
