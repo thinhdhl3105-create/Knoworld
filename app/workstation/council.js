@@ -187,21 +187,21 @@ function rTpl(){
         <label class="lab">Tiêu đề in trên phiếu<input class="in" data-tf="title" value="${esc(t.title)}"></label>
         ${isPts(t)?`<label class="lab">Tổng tối đa<input class="in mono" value="${fmt(outOf(t))}" disabled title="Tự tính = nội dung + thuyết trình"></label>`:`<label class="lab">Quy đổi về thang<input class="in mono" data-tf="scale" inputmode="decimal" value="${fmt(t.scale)}"></label>`}
       </div>
-      <div>${(()=>{const hm=headMap(t);return t.criteria.map((c,i)=>isHead(c)?`<div class="crit-row head lv${c.lv===2?2:1}" data-ci="${i}">
-        <div class="mv"><button data-mv="-1" aria-label="Lên">▲</button><button data-mv="1" aria-label="Xuống">▼</button></div>
+      <div id="hd_crits">${(()=>{const hm=headMap(t);return t.criteria.map((c,i)=>isHead(c)?`<div class="crit-row head lv${c.lv===2?2:1}" data-ci="${i}">
+        <div class="mv"><span class="drag" title="Giữ và kéo để sắp xếp" aria-label="Kéo">⠿</span><button data-mv="-1" aria-label="Lên">▲</button><button data-mv="1" aria-label="Xuống">▼</button></div>
         <div class="seg"><button class="${c.lv===2?'':'on'}" data-hlv="1">Phần</button><button class="${c.lv===2?'on':''}" data-hlv="2">Mục con</button></div>
         <input class="in c-nm" data-cf="name" value="${esc(c.name)}" placeholder="${c.lv===2?'Tên mục con, vd Thiết kế':'Tên phần, vd Nội dung'}">
         <span class="hint mono hsum">tối đa <b>${fmt(sumMax(secCrits(t,c,null,hm)))}</b></span>
         <button class="btn sm" data-hadd title="Thêm tiêu chí vào cuối ${c.lv===2?'mục con':'phần'} này">+ tiêu chí</button>
         <button class="x" data-cdel aria-label="Xoá ${c.lv===2?'mục con':'phần'} (giữ các tiêu chí)">✕</button></div>`:`<div class="crit-row${(hm.get(c.id)||{}).h2?' in2':(hm.get(c.id)||{}).h1?' in1':''}" data-ci="${i}">
-        <div class="mv"><button data-mv="-1" aria-label="Lên">▲</button><button data-mv="1" aria-label="Xuống">▼</button></div>
+        <div class="mv"><span class="drag" title="Giữ và kéo để sắp xếp" aria-label="Kéo">⠿</span><button data-mv="-1" aria-label="Lên">▲</button><button data-mv="1" aria-label="Xuống">▼</button></div>
         <input class="in c-nm" data-cf="name" value="${esc(c.name)}" placeholder="Tên tiêu chí">
         <input class="in c-ds" data-cf="desc" value="${esc(c.desc)}" placeholder="Mô tả ngắn (in trên phiếu)">
         <input class="in mono c-mx" data-cf="max" inputmode="decimal" value="${fmt(c.max)}" title="Điểm tối đa">
         <div class="seg"><button class="${c.scope==='group'?'on':''}" data-scope="group">Nhóm</button><button class="${c.scope==='indiv'?'on':''}" data-scope="indiv">Cá nhân</button></div>
         <button class="x" data-cdel aria-label="Xoá tiêu chí" title="Xoá tiêu chí">✕</button></div>`).join('')})()}</div>
-      <div class="sumbar"><span class="acts"><button class="btn sm" id="hd_cAdd">+ Thêm tiêu chí</button><button class="btn sm" data-hnew="1">+ Thêm phần</button><button class="btn sm" data-hnew="2">+ Thêm mục con</button></span><span id="hd_tSum"></span></div>
-      <p class="hint" style="margin:6px 0 0">Phần (vd <b>Nội dung</b>) gom nhiều tiêu chí; trong phần có thể chia <b>mục con</b> (vd <b>Thiết kế</b> gồm bố cục, màu sắc, hình ảnh…). Điểm tối đa của phần = tổng các tiêu chí bên trong. Dùng ▲▼ để sắp xếp, ✕ để xoá.</p>
+      <div class="sumbar"><span class="acts"><button class="btn sm dnew" id="hd_cAdd" data-dnew="c" title="Bấm để thêm ở cuối, hoặc giữ và kéo vào đúng vị trí">+ Thêm tiêu chí</button><button class="btn sm dnew" data-hnew="1" data-dnew="1" title="Bấm để thêm ở cuối, hoặc giữ và kéo vào đúng vị trí">+ Thêm phần</button><button class="btn sm dnew" data-hnew="2" data-dnew="2" title="Bấm để thêm ở cuối, hoặc giữ và kéo vào đúng vị trí">+ Thêm mục con</button></span><span id="hd_tSum"></span></div>
+      <p class="hint" style="margin:6px 0 0">Phần (vd <b>Nội dung</b>) gom nhiều tiêu chí; trong phần có thể chia <b>mục con</b> (vd <b>Thiết kế</b> gồm bố cục, màu sắc, hình ảnh…). Điểm tối đa của phần = tổng các tiêu chí bên trong. Giữ <b>⠿</b> rồi kéo để sắp xếp (kéo tiêu đề phần sẽ mang theo cả phần), hoặc kéo nút <b>+ Thêm…</b> thả vào đúng chỗ. ✕ để xoá.</p>
       <div class="wbox" id="hd_wBox"></div>
       <label class="lab" style="margin-top:16px">Nhận xét nhanh (mỗi dòng một câu, bấm để chèn khi chấm)<textarea class="in" data-tf="quick" rows="5">${esc(t.quick.join('\n'))}</textarea></label>
     </div>`:''}
@@ -241,8 +241,37 @@ $('#hd_main').addEventListener('input',e=>{
   if(cf==='max'){const hm=headMap(t);host.querySelectorAll('.crit-row.head[data-ci]').forEach(r=>{const h=t.criteria[+r.dataset.ci];const b=r.querySelector('.hsum b');if(b&&h)b.textContent=fmt(sumMax(secCrits(t,h,null,hm)))})}
   save();tSum();
 });
+/* v106: kéo thả sắp xếp tiêu chí / phần / mục con, và kéo nút "+ Thêm…" vào đúng vị trí (pointer events — chạy cả cảm ứng) */
+let DR=null,skipClick=false;
+function blockEnd(a,i){if(!isHead(a[i]))return i+1;const h=a[i];let j=i+1;while(j<a.length&&!(isHead(a[j])&&(h.lv===2||a[j].lv!==2)))j++;return j}
+function drClear(){host.querySelectorAll('.drop-before,.drop-after,.dragsrc').forEach(x=>x.classList.remove('drop-before','drop-after','dragsrc'))}
+$('#hd_main').addEventListener('pointerdown',e=>{
+  if(UI.tab!=='tpl'||e.button>0)return;const hd=e.target.closest('.drag'),nw=e.target.closest('[data-dnew]');if(!hd&&!nw)return;
+  const t=S.templates.find(x=>x.id===UI.tid);if(!t)return;
+  if(hd){const i=+hd.closest('[data-ci]').dataset.ci;DR={t,from:i,to:blockEnd(t.criteria,i),x:e.clientX,y:e.clientY,on:false,label:(hd.closest('.crit-row').querySelector('.c-nm').value||'Tiêu chí')};e.preventDefault()}
+  else DR={t,nw:nw.dataset.dnew,x:e.clientX,y:e.clientY,on:false,label:nw.textContent.replace('+ Thêm ','+ ')};
+  window.addEventListener('pointermove',drMove,{passive:false});window.addEventListener('pointerup',drUp);window.addEventListener('pointercancel',drUp);
+});
+function drMove(e){const d=DR;if(!d)return;
+  if(!d.on){if(Math.hypot(e.clientX-d.x,e.clientY-d.y)<6)return;d.on=true;host.classList.add('hd-dragging');
+    if(d.nw==null)for(let k=d.from;k<d.to;k++){const r=host.querySelector(`.crit-row[data-ci="${k}"]`);if(r)r.classList.add('dragsrc')}
+    d.ghost=document.createElement('div');d.ghost.className='hd-ghost';d.ghost.textContent=(d.nw==null&&d.to-d.from>1?'⠿ '+d.label+' (+'+(d.to-d.from-1)+')':'⠿ '+d.label);document.body.appendChild(d.ghost)}
+  e.preventDefault();d.ghost.style.left=(e.clientX+14)+'px';d.ghost.style.top=(e.clientY+10)+'px';
+  const rows=[...host.querySelectorAll('#hd_crits .crit-row')];let idx=d.t.criteria.length;
+  for(const r of rows){const b=r.getBoundingClientRect();if(e.clientY<b.top+b.height/2){idx=+r.dataset.ci;break}}
+  if(d.nw==null&&idx>=d.from&&idx<=d.to)idx=null;d.idx=idx;
+  host.querySelectorAll('.drop-before,.drop-after').forEach(x=>x.classList.remove('drop-before','drop-after'));
+  if(idx!=null){const r=host.querySelector(`#hd_crits .crit-row[data-ci="${idx}"]`);if(r)r.classList.add('drop-before');else if(rows.length)rows[rows.length-1].classList.add('drop-after')}
+  const sc=opts.scroller;if(sc){if(e.clientY<90)sc.scrollTop-=14;else if(e.clientY>window.innerHeight-90)sc.scrollTop+=14}
+}
+function drUp(){window.removeEventListener('pointermove',drMove);window.removeEventListener('pointerup',drUp);window.removeEventListener('pointercancel',drUp);
+  const d=DR;DR=null;host.classList.remove('hd-dragging');if(!d)return;if(d.ghost)d.ghost.remove();drClear();
+  if(!d.on)return;skipClick=true;setTimeout(()=>{skipClick=false},60);if(d.idx==null)return;const a=d.t.criteria;
+  if(d.nw!=null){const prev=a.slice(0,d.idx).filter(x=>!isHead(x)).pop();const it=d.nw==='c'?{id:uid(),name:'',desc:'',max:1,scope:prev?prev.scope:'group'}:{id:uid(),kind:'head',lv:+d.nw,name:''};a.splice(d.idx,0,it);save();rTpl();const r=host.querySelector(`.crit-row[data-ci="${d.idx}"] .c-nm`);if(r)r.focus();return}
+  const blk=a.splice(d.from,d.to-d.from);const at=d.idx>d.from?d.idx-blk.length:d.idx;a.splice(at,0,...blk);save();rTpl();
+  const r=host.querySelector(`.crit-row[data-ci="${at}"]`);if(r){r.classList.add('dropped');setTimeout(()=>r.classList.remove('dropped'),700)}}
 $('#hd_main').addEventListener('click',e=>{
-  if(UI.tab!=='tpl')return;
+  if(UI.tab!=='tpl')return;if(skipClick){e.preventDefault();return}
   const tc=e.target.closest('[data-tid]');if(tc){UI.tid=tc.dataset.tid;rTpl();return}
   const t=S.templates.find(x=>x.id===UI.tid);
   if(e.target.id==='hd_tNew'){const n=normTpl({id:uid(),name:'Mẫu mới',title:'PHIẾU CHẤM ĐIỂM THUYẾT TRÌNH',scale:10,wG:70,useContrib:true,criteria:[{id:uid(),name:'Nội dung',desc:'',max:5,scope:'group'},{id:uid(),name:'Phong thái',desc:'',max:5,scope:'indiv'}],quick:[]});S.templates.push(n);UI.tid=n.id;save();rTpl();return}
@@ -266,7 +295,7 @@ function rClass(){
   $('#hd_main').innerHTML=`<div class="panel">
   <div class="ph"><div><h2>Lớp & cột điểm</h2><p>Mỗi lớp là một hồ sơ: khai báo các cột điểm (QT, GK, CK…) với trọng số, cột nào thuyết trình thì chấm bằng phiếu, cột còn lại nhập/dán điểm ở Hồ sơ lớp. Danh sách nhập từ file Excel mẫu (MSSV, Họ tên, Nhóm) hoặc dán thẳng; ngày thuyết trình chọn ở cột “Ngày TT”, đề tài gõ khi chấm.</p></div></div>
   ${classChips('<button class="cchip" id="hd_kNew">+ Lớp mới</button>')}
-  <div class="box"><h3>Thông tin lớp <span class="acts"><button class="btn sm danger" id="hd_kDel"${S.classes.length<2?' disabled':''}>Xoá lớp</button></span></h3>
+  <div class="box"><h3>Thông tin lớp <span class="acts"><button class="btn sm" id="hd_kDup" title="Tạo lớp mới cùng môn: giữ cột điểm, trọng số, mẫu phiếu; bỏ danh sách và ngày thuyết trình">⧉ Nhân đôi lớp</button><button class="btn sm danger" id="hd_kDel"${S.classes.length<2?' disabled':''}>Xoá lớp</button></span></h3>
     <div class="form">
       <label class="lab">Tên lớp<input class="in" data-kf="name" value="${esc(c.name)}"></label>
       <label class="lab">Môn học<input class="in" data-kf="course" value="${esc(c.course)}"></label>
@@ -379,6 +408,8 @@ $('#hd_main').addEventListener('click',e=>{
   const ar=e.target.closest('[data-ai]');
   if(ar&&e.target.closest('[data-at]')){c.asm[+ar.dataset.ai].type=e.target.closest('[data-at]').dataset.at;save();rClass();return}
   if(ar&&e.target.closest('[data-adel]')){c.asm.splice(+ar.dataset.ai,1);save();rClass();return}
+  if(e.target.id==='hd_kDup'){const d=todayISO();const k={id:uid(),name:c.name+' (bản sao)',course:c.course,lecturer:c.lecturer,date:d,dates:[d],students:[],asm:c.asm.map(A=>newAsm(A.name,A.short,A.weight,A.type,A.tpl))};
+    S.classes.push(k);UI.cid=k.id;UI.parsed=null;UI.day='auto';UI.lastG='';save();rClass();const ni=host.querySelector('[data-kf=name]');if(ni){ni.focus();ni.select()}toast('Đã nhân đôi: giữ '+k.asm.length+' cột điểm & mẫu phiếu, danh sách và ngày để trống — đổi tên lớp mới');return}
   if(e.target.id==='hd_kDel'){if(!confirmDel(e.target,'Bấm lần nữa để xoá lớp '+c.name))return;S.classes=S.classes.filter(x=>x!==c);removeDoc('c',c.id);UI.cid=S.classes[0].id;save();rClass();return}
   if(e.target.id==='hd_pParse'){UI.parsed=parseRoster($('#hd_paste').value);pPreview();return}
   if(e.target.id==='hd_nAdd'){addOne();return}
