@@ -588,3 +588,12 @@
 .wsx .hdx .crit-row.dropped{animation:hdDrop .7s ease}
 @keyframes hdDrop{from{background:color-mix(in srgb,var(--lamp) 22%,transparent)}to{background:transparent}}
 .hd-ghost{position:fixed;z-index:9999;pointer-events:none;padding:6px 12px;border-radius:999px;background:#ffb547;color:#241500;font:600 13px/1.2 "Be Vietnam Pro",system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.35);max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* v107: ngày thuyết trình theo từng cột (GK, CK) + chuyển / tách nhóm */
+.wsx .hdx .daysbox{margin-top:14px;padding-top:12px;border-top:1px dashed var(--rule);display:grid;gap:8px}
+.wsx .hdx .dayrow{display:grid;grid-template-columns:auto minmax(120px,.35fr) minmax(0,1fr);gap:10px;align-items:center}
+.wsx .hdx .dayrow .ab{font-family:var(--f-mono);font-weight:700;font-size:12px;padding:3px 8px;border-radius:6px;border:1px solid var(--pink);color:var(--pink)}
+.wsx .hdx .dayrow .dname{font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:700px){.wsx .hdx .dayrow{grid-template-columns:auto minmax(0,1fr)}.wsx .hdx .dayrow .hd-days{grid-column:1/-1}}
+.wsx .hdx .grpcell{display:flex;gap:4px;align-items:center}
+.wsx .hdx .mvsel{width:auto;min-width:0;padding:2px 4px;font-size:12px;color:var(--muted);cursor:pointer}
+.wsx .hdx .mcard header .mvsel{margin-top:4px;display:block}
