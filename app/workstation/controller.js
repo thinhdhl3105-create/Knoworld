@@ -1,6 +1,6 @@
 // v88: WorkStation — điều khiển 4 trạm (Ra Đề, In Phiếu, Chấm Thi, Kho Điểm) + lưu Supabase.
 // mountWorkStation(host) dựng giao diện trong host và trả về hàm dọn dẹp.
-import { SHEET, LETTERS, sheetLayout, sheetSVG, esc, makeVersions, OMR, svgToCanvas, simulateClass, buildExamPages } from '@/lib/workstation/engine';
+import { SHEET, LETTERS, sheetLayout, sheetSVG, esc, makeVersions, OMR, svgToCanvas, simulateClass, buildExamPages, EXAM_LANGS, bankEnCount } from '@/lib/workstation/engine';
 import { SAMPLE_EXAM, SAMPLE_BANK, SAMPLE_ROSTER } from '@/lib/workstation/sample';
 import * as store from '@/lib/workstation/store';
 import { createWorkCity, WS_DISTRICTS } from '../components/city/createWorkCity';
@@ -111,10 +111,46 @@ function renderBank() {
   $('fCourse').value = EXAM.course; $('fTitle').value = EXAM.title; $('fClass').value = EXAM.className; $('fDate').value = EXAM.date; $('fMin').value = EXAM.minutes;
   $('fVer').innerHTML = VER_OPTIONS.map((k) => `<button type="button" data-k="${k}" class="${k === EXAM.versions.length ? 'on' : ''}">${k}</button>`).join('');
   $('fShQ').checked = OPTS.shuffleQ; $('fShO').checked = OPTS.shuffleO;
-  $('bankCount').textContent = `${n()} câu · tối đa ${SHEET.maxQ}`;
-  $('qlist').innerHTML = BANK.map((q, i) => `<div class="qrow"><b>${i + 1}</b><div><p>${esc(q.q)}</p><div class="ok">${esc(q.o[0])}</div>${q.o.slice(1).map((t) => `<div class="no">${esc(t)}</div>`).join('')}</div></div>`).join('');
+  $('fLang').innerHTML = EXAM_LANGS.map((l) => `<button type="button" data-lang="${l.k}" class="${l.k === (EXAM.lang || 'vi') ? 'on' : ''}">${l.name}</button>`).join('');
+  renderBankList();
   renderVersions();
 }
+/* v108: đề song ngữ — mỗi câu có thể thêm qe (câu hỏi TA) và oe[4] (đáp án TA, cùng thứ tự o: oe[0] là đáp án đúng) */
+let enEdit = -1;
+function langHint() {
+  const k = bankEnCount(BANK), L = EXAM.lang || 'vi';
+  $('bankCount').textContent = `${n()} câu · tối đa ${SHEET.maxQ} · có bản TA ${k}/${n()}`;
+  $('fLangHint').textContent = L === 'vi' ? 'Đề in tiếng Việt.' : k === 0 ? 'Chưa câu nào có bản tiếng Anh — bấm ✎ TA ở từng câu hoặc nhập file Excel mẫu (5 cột Việt + 5 cột Anh). Câu thiếu TA sẽ in tiếng Việt.'
+    : `${L === 'en' ? 'Đề in tiếng Anh' : L === 'en-vi' ? 'Mỗi câu hỏi và đáp án in tiếng Anh, bên dưới là tiếng Việt' : 'Mỗi câu hỏi và đáp án in tiếng Việt, bên dưới là tiếng Anh'}${k < n() ? ` · ${n() - k} câu chưa đủ bản TA sẽ in tiếng Việt` : ''}. Xem trước ở Xưởng In Phiếu.`;
+}
+function renderBankList() {
+  $('qlist').innerHTML = BANK.map((q, i) => {
+    const oe = Array.isArray(q.oe) ? q.oe : [];
+    const en = (t) => (t && String(t).trim() ? `<span class="en">${esc(t)}</span>` : '');
+    if (i === enEdit) return `<div class="qrow editing" data-qi="${i}"><b>${i + 1}</b><div><p>${esc(q.q)}</p>
+      <label class="enl">Question (TA)<textarea class="in" rows="2" data-en="q" placeholder="English question">${esc(q.qe || '')}</textarea></label>
+      ${q.o.map((t, k) => `<label class="enl ${k ? 'no' : 'ok'}">${esc(t)}<input class="in" data-en="${k}" value="${esc(oe[k] || '')}" placeholder="${k ? 'Wrong answer ' + k : 'Correct answer'} (TA)"></label>`).join('')}
+      <div class="enacts"><button type="button" class="btn sm pri" data-endone>Xong</button><button type="button" class="btn sm" data-ennext>Lưu & câu tiếp →</button></div></div></div>`;
+    return `<div class="qrow" data-qi="${i}"><b>${i + 1}</b><div><p>${esc(q.q)}${en(q.qe)}</p><div class="ok">${esc(q.o[0])}${en(oe[0])}</div>${q.o.slice(1).map((t, k) => `<div class="no">${esc(t)}${en(oe[k + 1])}</div>`).join('')}<button type="button" class="enbtn" data-enopen title="Gõ bản tiếng Anh cho câu này">✎ TA</button></div></div>`;
+  }).join('');
+  langHint();
+}
+$('fLang').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-lang]'); if (!b) return;
+  EXAM.lang = b.dataset.lang; [...$('fLang').children].forEach((x) => x.classList.toggle('on', x === b)); langHint(); saveExamSoon(0);
+  if (EXAM.lang !== 'vi' && !bankEnCount(BANK)) toast('Chưa có câu nào có bản tiếng Anh — bấm ✎ TA ở từng câu hoặc nhập file Excel mẫu.');
+});
+$('qlist').addEventListener('click', (e) => {
+  const row = e.target.closest('[data-qi]'); if (!row) return; const i = +row.dataset.qi;
+  if (e.target.closest('[data-enopen]')) { enEdit = i; renderBankList(); const t = $('qlist').querySelector('[data-en="q"]'); if (t) t.focus(); return; }
+  if (e.target.closest('[data-endone]')) { enEdit = -1; renderBankList(); return; }
+  if (e.target.closest('[data-ennext]')) { enEdit = i + 1 < BANK.length ? i + 1 : -1; renderBankList(); const r = $('qlist').querySelector('.editing'); if (r) { r.scrollIntoView({ block: 'nearest' }); r.querySelector('[data-en="q"]').focus(); } }
+});
+$('qlist').addEventListener('input', (e) => {
+  const f = e.target.dataset.en; if (f == null) return; const q = BANK[+e.target.closest('[data-qi]').dataset.qi]; if (!q) return;
+  if (f === 'q') q.qe = e.target.value; else { q.oe = Array.isArray(q.oe) ? q.oe.slice(0, 4) : []; while (q.oe.length < 4) q.oe.push(''); q.oe[+f] = e.target.value; }
+  saveExamSoon(); langHint();
+});
 function renderVersions() {
   $('vcards').innerHTML = VERSIONS.map((v) => `<div class="vcard"><header><b>${v.code}</b><span>${v.items.length} câu</span></header><div class="keystrip">${v.items.map((it, i) => `<span><small>${i + 1}</small>${LETTERS[it.key]}</span>`).join('')}</div></div>`).join('');
 }
@@ -138,8 +174,8 @@ $('toPrint').addEventListener('click', () => openPanel('print'));
 $('bankTpl').addEventListener('click', async () => {
   try {
     await loadLib('xlsx');
-    const ws = XLSX.utils.aoa_to_sheet([['Câu hỏi', 'Đáp án đúng', 'Đáp án sai 1', 'Đáp án sai 2', 'Đáp án sai 3'], ...BANK.slice(0, 3).map((q) => [q.q, ...q.o])]);
-    ws['!cols'] = [{ wch: 60 }, { wch: 34 }, { wch: 30 }, { wch: 30 }, { wch: 30 }];
+    const ws = XLSX.utils.aoa_to_sheet([['Câu hỏi', 'Đáp án đúng', 'Đáp án sai 1', 'Đáp án sai 2', 'Đáp án sai 3', 'Question (TA)', 'Correct answer (TA)', 'Wrong answer 1 (TA)', 'Wrong answer 2 (TA)', 'Wrong answer 3 (TA)'], ...BANK.map((q) => [q.q, ...q.o, q.qe || '', ...[0, 1, 2, 3].map((k) => (Array.isArray(q.oe) && q.oe[k]) || '')])]);
+    ws['!cols'] = [{ wch: 60 }, { wch: 34 }, { wch: 30 }, { wch: 30 }, { wch: 30 }, { wch: 60 }, { wch: 34 }, { wch: 30 }, { wch: 30 }, { wch: 30 }];
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Ngân hàng câu hỏi');
     await saveFile('Mau ngan hang cau hoi.xlsx', XLSX.write(wb, { type: 'array', bookType: 'xlsx' }));
   } catch (e) { toast(e.message); }
@@ -150,10 +186,15 @@ $('bankFile').addEventListener('change', async (e) => {
   try {
     await loadLib('xlsx');
     const wb = XLSX.read(await f.arrayBuffer()), rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' });
-    const qs = rows.map((r) => r.map((c) => String(c).trim())).filter((r) => r[0] && r[1] && r[2] && r[3] && r[4] && !/^câu hỏi$/i.test(r[0])).map((r) => ({ q: r[0], o: r.slice(1, 5) }));
+    const qs = rows.map((r) => r.map((c) => String(c).trim())).filter((r) => r[0] && r[1] && r[2] && r[3] && r[4] && !/^câu hỏi$/i.test(r[0])).map((r) => {
+      const q = { q: r[0], o: r.slice(1, 5) };
+      if (r[5]) { q.qe = r[5]; q.oe = [6, 7, 8, 9].map((k) => r[k] || ''); }
+      return q;
+    });
     if (!qs.length) return toast('Không thấy câu hỏi nào. File cần 5 cột: Câu hỏi, Đáp án đúng, 3 đáp án sai.');
     BANK = qs.slice(0, SHEET.maxQ); VERSIONS = makeVersions(BANK, EXAM.versions, EXAM.seed, OPTS); RESULTS = [];
-    renderBank(); renderSteps('bank'); saveExamSoon(0); toast(`Đã nhập ${BANK.length} câu${qs.length > SHEET.maxQ ? ` (cắt còn ${SHEET.maxQ} câu)` : ''}.`);
+    const ke = bankEnCount(BANK); enEdit = -1;
+    renderBank(); renderSteps('bank'); saveExamSoon(0); toast(`Đã nhập ${BANK.length} câu${ke ? ` (${ke} câu có bản TA)` : ''}${qs.length > SHEET.maxQ ? ` (cắt còn ${SHEET.maxQ} câu)` : ''}.`);
   } catch (err) { toast('Không đọc được file: ' + err.message); }
 });
 
@@ -572,18 +613,19 @@ function examToRow() {
   return {
     id: EXAM.id, title: EXAM.title, course: EXAM.course, class_name: EXAM.className, exam_date: EXAM.date || null, minutes: EXAM.minutes,
     codes: EXAM.versions, seed: EXAM.seed, shuffle_q: OPTS.shuffleQ, shuffle_o: OPTS.shuffleO,
-    bank: BANK, versions: VERSIONS, roster: [...ROSTER.entries()],
+    bank: BANK, versions: VERSIONS.map((v) => ({ ...v, lang: EXAM.lang || 'vi' })), roster: [...ROSTER.entries()],
   };
 }
 function examFromRow(row) {
   EXAM = {
     id: row.id, title: row.title || 'Bài kiểm tra', course: row.course || '', className: row.class_name || '', date: row.exam_date || '',
     minutes: row.minutes || 45, versions: row.codes?.length ? row.codes : [101, 102, 103, 104], seed: row.seed ?? 2026,
+    lang: (Array.isArray(row.versions) && row.versions[0]?.lang) || 'vi', // v108: ngôn ngữ đề lưu kèm trong versions (không cần thêm cột)
   };
   OPTS.shuffleQ = row.shuffle_q !== false; OPTS.shuffleO = row.shuffle_o !== false;
   BANK = Array.isArray(row.bank) && row.bank.length ? row.bank : SAMPLE_BANK.map((q) => ({ q: q.q, o: q.o.slice() }));
   VERSIONS = Array.isArray(row.versions) && row.versions.length && row.versions[0].items?.length === BANK.length ? row.versions : makeVersions(BANK, EXAM.versions, EXAM.seed, OPTS);
-  ROSTER = new Map(Array.isArray(row.roster) ? row.roster : []); rosterSample = false;
+  ROSTER = new Map(Array.isArray(row.roster) ? row.roster : []); rosterSample = false; enEdit = -1;
 }
 function saveExamSoon(delay = 700) {
   if (!LIVE || !EXAM.id) return;

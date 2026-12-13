@@ -73,7 +73,7 @@ async function init(){
   let dirty=false;
   if(!S.templates.length){S.templates=sample().templates.map(normTpl);dirty=true}
   if(!S.classes.length){S.classes=[blankClass()];dirty=true;UI.tab='class'}
-  UI.cid=S.classes[0].id;UI.tid=S.templates[0].id;
+  UI.cid=S.classes[0].id;UI.tid=S.templates[0].id;if(!fClasses().length){UI.fs='';UI.ft='';saveFilter()}fitFilter();
   $('#hd_banner').hidden=!MISSING&&LIVE;
   $('#hd_banner').innerHTML=MISSING?'<b>Chưa chạy <code>migration_v99_hoi_dong.sql</code> trên Supabase.</b> Dữ liệu đang lưu tạm trên trình duyệt này; chạy SQL xong tải lại trang để lưu lên Supabase.':'<b>Chưa kết nối Supabase.</b> Dữ liệu đang lưu tạm trên trình duyệt này.';
   render();if(dirty)save();
@@ -174,7 +174,33 @@ const TABS=[['tpl','Mẫu phiếu'],['class','Lớp & cột điểm'],['grade','
 function renderSteps(){$('#hd_steps').innerHTML=TABS.map(([id,n],i)=>`<button type="button" class="hd-tab${UI.tab===id?' on':''}" data-tab="${id}"><i>${i+1}</i>${n}</button>`).join('')}
 $('#hd_steps').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b){UI.tab=b.dataset.tab;render();toTop()}});
 function render(){renderSteps();({tpl:rTpl,class:rClass,grade:rGrade,out:rOut,rec:rRec})[UI.tab]()}
-function classChips(extra){return `<div class="cls-chips">${S.classes.map(c=>`<button class="cchip${c.id===UI.cid?' on':''}" data-cid="${c.id}">${esc(c.name)}<small>${c.students.length} SV</small></button>`).join('')}${extra||''}</div>`}
+/* v108: lọc lớp theo Trường + Học kỳ (c.school, c.term) — bộ lọc nhớ trên trình duyệt */
+const FK='ws-hoidong-filter-v1';
+try{const f=JSON.parse(localStorage.getItem(FK)||'{}');UI.fs=f.fs||'';UI.ft=f.ft||''}catch(e){UI.fs='';UI.ft=''}
+const NOSCH='(Chưa gán trường)',NOTERM='(Chưa gán học kỳ)';
+const schOf=c=>(c.school||'').trim(),termOf=c=>(c.term||'').trim();
+const uniq=a=>[...new Set(a)].sort(natural);
+function termKey(t){const m=String(t).match(/(\d{4})\D*(\d{4})?/),y=m?+m[1]:0;const k=/hè|he|summer|3/i.test((t.match(/HK\s*\S+/i)||[t])[0])?3:/2/.test((t.match(/HK\s*\S+/i)||[''])[0])?2:1;return y*10+k}
+const sortTerms=a=>[...a].sort((x,y)=>termKey(y)-termKey(x)||natural(x,y));
+function inFilter(c){return (!UI.fs||(UI.fs===NOSCH?!schOf(c):schOf(c)===UI.fs))&&(!UI.ft||(UI.ft===NOTERM?!termOf(c):termOf(c)===UI.ft))}
+const fClasses=()=>S.classes.filter(inFilter);
+function saveFilter(){try{localStorage.setItem(FK,JSON.stringify({fs:UI.fs,ft:UI.ft}))}catch(e){/* ignore */}}
+function fitFilter(){const L=fClasses();if(L.length&&!L.some(c=>c.id===UI.cid))UI.cid=L[0].id}
+function termSuggest(){const y=new Date().getFullYear(),out=[];for(let a=y-1;a<=y+1;a++)['HK1','HK2','HK hè'].forEach(h=>out.push(`${h} ${a}–${a+1}`));return uniq([...out,...S.classes.map(termOf).filter(Boolean)])}
+function schSuggest(){return uniq(['Đại học Hoa Sen (HSU)','Đại học Văn Lang (VLU)',...S.classes.map(schOf).filter(Boolean)])}
+function filterBar(){const sch=uniq(S.classes.map(schOf).filter(Boolean)),hasNoS=S.classes.some(c=>!schOf(c));
+  const pool=S.classes.filter(c=>!UI.fs||(UI.fs===NOSCH?!schOf(c):schOf(c)===UI.fs));const terms=sortTerms(uniq(pool.map(termOf).filter(Boolean))),hasNoT=pool.some(c=>!termOf(c));
+  const n=fClasses().length;
+  return `<div class="cls-filter"><span class="hint">Lọc lớp:</span><select class="in sm" id="hd_fS" aria-label="Lọc theo trường"><option value="">Tất cả trường</option>${sch.map(x=>`<option${x===UI.fs?' selected':''}>${esc(x)}</option>`).join('')}${hasNoS?`<option value="${NOSCH}"${UI.fs===NOSCH?' selected':''}>${NOSCH}</option>`:''}</select><select class="in sm" id="hd_fT" aria-label="Lọc theo học kỳ"><option value="">Tất cả học kỳ</option>${terms.map(x=>`<option${x===UI.ft?' selected':''}>${esc(x)}</option>`).join('')}${hasNoT?`<option value="${NOTERM}"${UI.ft===NOTERM?' selected':''}>${NOTERM}</option>`:''}</select><span class="hint">${n}/${S.classes.length} lớp</span></div>`}
+function chip(c){return `<button class="cchip${c.id===UI.cid?' on':''}" data-cid="${c.id}">${esc(c.name)}<small>${c.students.length} SV</small></button>`}
+function classChips(extra){const L=fClasses();let body;
+  if(!L.length)body='<span class="hint">Không có lớp nào trong bộ lọc này.</span>';
+  else if(UI.fs&&UI.ft)body=L.map(chip).join('');
+  else{const m=new Map();L.forEach(c=>{const k=(UI.fs?'':(schOf(c)||NOSCH))+(UI.fs||UI.ft?'':' · ')+(UI.ft?'':(termOf(c)||NOTERM));if(!m.has(k))m.set(k,{k,t:termOf(c),s:schOf(c),l:[]});m.get(k).l.push(c)});
+    const gs=[...m.values()].sort((a,b)=>(!a.s)-(!b.s)||natural(a.s,b.s)||(!a.t)-(!b.t)||termKey(b.t)-termKey(a.t));
+    body=gs.length===1?gs[0].l.map(chip).join(''):gs.map(g=>`<span class="cgrp"><b>${esc(g.k)}</b>${g.l.map(chip).join('')}</span>`).join('')}
+  return `<div class="cls-wrap">${filterBar()}<div class="cls-chips">${body}${extra||''}</div></div>`}
+host.addEventListener('change',e=>{if(e.target.id==='hd_fS'){UI.fs=e.target.value;UI.ft='';}else if(e.target.id==='hd_fT'){UI.ft=e.target.value}else return;saveFilter();fitFilter();UI.gk=null;UI.sel=null;UI.parsed=null;UI.day='auto';render()});
 host.addEventListener('click',e=>{const b=e.target.closest('[data-cid]');if(b){UI.cid=b.dataset.cid;UI.gk=null;UI.sel=null;UI.parsed=null;UI.day='auto';render()}});
 host.addEventListener('click',e=>{const b=e.target.closest('[data-day]');if(b){UI.day=b.dataset.day;UI.gk=null;UI.sel=null;render()}});
 
@@ -306,6 +332,9 @@ function rClass(){
   <div class="box"><h3>Thông tin lớp <span class="acts"><button class="btn sm" id="hd_kDup" title="Tạo lớp mới cùng môn: giữ cột điểm, trọng số, mẫu phiếu; bỏ danh sách và ngày thuyết trình">⧉ Nhân đôi lớp</button><button class="btn sm danger" id="hd_kDel"${S.classes.length<2?' disabled':''}>Xoá lớp</button></span></h3>
     <div class="form">
       <label class="lab">Tên lớp<input class="in" data-kf="name" value="${esc(c.name)}"></label>
+      <label class="lab">Trường<input class="in" data-kf="school" value="${esc(c.school||'')}" list="hd_schList" placeholder="vd Đại học Hoa Sen (HSU)"></label>
+      <label class="lab">Học kỳ<input class="in" data-kf="term" value="${esc(c.term||'')}" list="hd_termList" placeholder="vd HK1 2026–2027"></label>
+      <datalist id="hd_schList">${schSuggest().map(x=>`<option value="${esc(x)}">`).join('')}</datalist><datalist id="hd_termList">${termSuggest().map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
       <label class="lab">Môn học<input class="in" data-kf="course" value="${esc(c.course)}"></label>
       <label class="lab">Giảng viên chấm<input class="in" data-kf="lecturer" value="${esc(c.lecturer)}"></label>
     </div>
@@ -403,6 +432,7 @@ async function rosterTemplate(c){
 }
 async function loadXLSX(){const m=await import('xlsx');return m.utils?m:(m.default||m)}
 $('#hd_main').addEventListener('change',async e=>{
+  if(UI.tab==='class'&&(e.target.dataset.kf==='school'||e.target.dataset.kf==='term')){const c=cls();c[e.target.dataset.kf]=e.target.value.trim();if(UI.fs&&!(UI.fs===NOSCH?!schOf(c):schOf(c)===UI.fs))UI.fs=schOf(c)||NOSCH;if(UI.ft&&!(UI.ft===NOTERM?!termOf(c):termOf(c)===UI.ft))UI.ft=termOf(c)||NOTERM;saveFilter();save();clearTimeout(UI.kfT);UI.kfT=setTimeout(()=>{if(UI.tab==='class')rClass()},0);return}
   if(UI.tab==='class'&&e.target.id==='hd_pFile'){const f=e.target.files[0];if(!f)return;try{const X=await loadXLSX();const wb=X.read(await f.arrayBuffer());const nm=wb.SheetNames.find(n=>/danh s|list/i.test(n))||wb.SheetNames[0];const aoa=X.utils.sheet_to_json(wb.Sheets[nm],{header:1,raw:true,defval:''});
     const hi=aoa.findIndex(r=>r.some(v=>/mssv|họ.*tên|ho.*ten/i.test(String(v))));const body=hi>0?aoa.slice(hi):aoa;const di=(body[0]||[]).findIndex(v=>/ngày|ngay|date|buổi/i.test(String(v)));
     const raw=body.map((r,ri)=>r.map((v,ci)=>{if(ri&&ci===di&&typeof v==='number'&&v>20000){const q=new Date(Date.UTC(1899,11,30)+Math.round(v)*864e5);return `${pad2(q.getUTCDate())}/${pad2(q.getUTCMonth()+1)}/${q.getUTCFullYear()}`}return String(v).replace(/[\t\r\n]+/g,' ').trim()}).join('\t')).filter(l=>l.replace(/\t/g,'').trim()).join('\n');
@@ -421,14 +451,14 @@ $('#hd_main').addEventListener('input',e=>{
 });
 $('#hd_main').addEventListener('click',e=>{
   if(UI.tab!=='class')return;const c=cls();
-  if(e.target.id==='hd_kNew'){const k=Object.assign(blankClass(),{lecturer:c.lecturer});S.classes.push(k);UI.cid=k.id;UI.parsed=null;save();rClass();return}
+  if(e.target.id==='hd_kNew'){const k=Object.assign(blankClass(),{lecturer:c.lecturer,school:UI.fs&&UI.fs!==NOSCH?UI.fs:(c.school||''),term:UI.ft&&UI.ft!==NOTERM?UI.ft:(c.term||'')});S.classes.push(k);UI.cid=k.id;UI.parsed=null;save();rClass();return}
   if(e.target.id==='hd_aAdd'){c.asm.push(newAsm('Cột điểm mới','',0,'manual'));save();rClass();return}
   const ar=e.target.closest('[data-ai]');
   if(ar&&e.target.closest('[data-at]')){c.asm[+ar.dataset.ai].type=e.target.closest('[data-at]').dataset.at;save();rClass();return}
   if(ar&&e.target.closest('[data-adel]')){c.asm.splice(+ar.dataset.ai,1);save();rClass();return}
-  if(e.target.id==='hd_kDup'){const d=todayISO();const k={id:uid(),name:c.name+' (bản sao)',course:c.course,lecturer:c.lecturer,date:d,students:[],asm:c.asm.map(A=>newAsm(A.name,A.short,A.weight,A.type,A.tpl))};
+  if(e.target.id==='hd_kDup'){const d=todayISO();const k={id:uid(),name:c.name+' (bản sao)',course:c.course,school:c.school||'',term:c.term||'',lecturer:c.lecturer,date:d,students:[],asm:c.asm.map(A=>newAsm(A.name,A.short,A.weight,A.type,A.tpl))};
     S.classes.push(k);UI.cid=k.id;UI.parsed=null;UI.day='auto';UI.lastG='';save();rClass();const ni=host.querySelector('[data-kf=name]');if(ni){ni.focus();ni.select()}toast('Đã nhân đôi: giữ '+k.asm.length+' cột điểm & mẫu phiếu, danh sách và ngày để trống — đổi tên lớp mới');return}
-  if(e.target.id==='hd_kDel'){if(!confirmDel(e.target,'Bấm lần nữa để xoá lớp '+c.name))return;S.classes=S.classes.filter(x=>x!==c);removeDoc('c',c.id);UI.cid=S.classes[0].id;save();rClass();return}
+  if(e.target.id==='hd_kDel'){if(!confirmDel(e.target,'Bấm lần nữa để xoá lớp '+c.name))return;S.classes=S.classes.filter(x=>x!==c);removeDoc('c',c.id);UI.cid=(fClasses()[0]||S.classes[0]).id;save();rClass();return}
   if(e.target.id==='hd_pParse'){UI.parsed=parseRoster($('#hd_paste').value);pPreview();return}
   if(e.target.id==='hd_nAdd'){addOne();return}
   if(e.target.id==='hd_pTpl'){rosterTemplate(c).catch(err=>toast(err.message));return}
@@ -739,7 +769,7 @@ $('#hd_main').addEventListener('keydown',e=>{if(UI.tab!=='rec'||e.key!=='Enter'|
 $('#hd_main').addEventListener('focusout',e=>{if(UI.tab==='rec'&&e.target.dataset.ma){const v=num(e.target.value);e.target.value=v==null?'':fmt(v)}});
 $('#hd_main').addEventListener('change',e=>{if(UI.tab==='rec'&&e.target.id==='hd_pSel'){UI.rsid=e.target.value;rRec()}
   if(UI.tab==='rec'&&e.target.id==='hd_eFile'){const f=e.target.files[0];e.target.value='';if(f)entryImport(cls(),f).catch(err=>toast(err.message))}});
-function recSheetHTML(c,s){return `<div class="sheet"><h1>HỒ SƠ ĐIỂM HỌC PHẦN</h1><div class="sub">Môn: ${esc(c.course)} · Lớp: ${esc(c.name)}</div><div class="psheet">${profHTML(c,s)}</div><div class="sign"><div><i>Ngày ..... tháng ..... năm ${(c.date||'').slice(0,4)||'......'}</i><b>Giảng viên</b><div style="margin-top:4px">${esc(c.lecturer||'')}</div></div></div></div>`}
+function recSheetHTML(c,s){return `<div class="sheet"><h1>HỒ SƠ ĐIỂM HỌC PHẦN</h1><div class="sub">Môn: ${esc(c.course)} · Lớp: ${esc(c.name)}${c.term?' · '+esc(c.term):''}</div><div class="psheet">${profHTML(c,s)}</div><div class="sign"><div><i>Ngày ..... tháng ..... năm ${(c.date||'').slice(0,4)||'......'}</i><b>Giảng viên</b><div style="margin-top:4px">${esc(c.lecturer||'')}</div></div></div></div>`}
 $('#hd_main').addEventListener('click',async e=>{
   if(UI.tab!=='rec')return;const c=cls();
   const rv=e.target.closest('[data-rv]');if(rv){UI.rv=rv.dataset.rv;rRec();return}

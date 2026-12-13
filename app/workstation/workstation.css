@@ -597,3 +597,24 @@
 .wsx .hdx .grpcell{display:flex;gap:4px;align-items:center}
 .wsx .hdx .mvsel{width:auto;min-width:0;padding:2px 4px;font-size:12px;color:var(--muted);cursor:pointer}
 .wsx .hdx .mcard header .mvsel{margin-top:4px;display:block}
+/* v108: lọc lớp theo trường + học kỳ */
+.wsx .hdx .cls-wrap{display:flex;flex-direction:column;gap:8px;min-width:0}
+.wsx .hdx .cls-filter{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.wsx .hdx .cls-filter .in.sm{padding:5px 10px;font-size:13px;width:auto;min-width:150px;max-width:100%}
+.wsx .hdx .cgrp{display:inline-flex;gap:6px;flex-wrap:wrap;align-items:center;padding:4px 8px 4px 10px;border:1px dashed var(--rule);border-radius:14px}
+.wsx .hdx .cgrp>b{font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);font-weight:700;margin-right:2px}
+/* v108: đề song ngữ Anh – Việt trong ngân hàng câu hỏi */
+.wsx .qrow > div { position: relative; min-width: 0; }
+.wsx .qrow .en { display: block; font-style: italic; font-weight: 400; color: var(--muted); font-size: 12px; margin-top: 1px; }
+.wsx .qrow .ok .en, .wsx .qrow .no .en { padding-left: 14px; }
+.wsx .qrow .enbtn { position: absolute; top: 0; right: 0; border: 1px solid var(--rule); background: var(--deck); color: var(--muted); border-radius: 7px; padding: 2px 8px; font-size: 11.5px; font-weight: 700; cursor: pointer; }
+.wsx .qrow .enbtn:hover { color: var(--fg); border-color: var(--lamp); }
+.wsx .qrow > div > p { padding-right: 48px; }
+.wsx .qrow.editing { background: color-mix(in srgb, var(--lamp) 7%, transparent); }
+.wsx .qrow .enl { display: block; font-size: 12px; margin: 6px 0 0; color: var(--muted); }
+.wsx .qrow .enl.ok { color: var(--ok); }
+.wsx .qrow .enl .in { margin-top: 3px; width: 100%; font-size: 13px; }
+.wsx .qrow .enl textarea.in { resize: vertical; }
+.wsx .qrow .enacts { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.wsx #fLang { flex-wrap: wrap; }
+.wsx #fLang button { font-family: inherit; }
