@@ -40,6 +40,7 @@ const LIBS = {
   pdf: ['https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js', 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'],
   jspdf: ['https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'],
   h2c: ['https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js'],
+  zip: ['https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'],
 };
 const loaded = {};
 function loadLib(k) {
@@ -249,7 +250,7 @@ let pv = 'sheet', DUPLEX = false;
 $('dlList').addEventListener('change', (e) => { if (e.target.id === 'dlDuplex') DUPLEX = e.target.checked; });
 function renderPrint() {
   $('dlList').innerHTML = `<button class="btn pri" type="button" data-dl="sheet">Phiếu trả lời (PDF)<span>A4 · ${sheetN()} câu · in theo số SV</span></button>`
-    + (VERSIONS.length > 1 ? `<button class="btn pri" type="button" data-dl="all">In tất cả ${VERSIONS.length} mã đề (1 file PDF)<span>${VERSIONS.map((v) => v.code).join(' · ')}</span></button><label class="toggle dlopt"><input type="checkbox" id="dlDuplex"${DUPLEX ? ' checked' : ''}> In 2 mặt: mỗi mã đề bắt đầu ở trang mới (thêm trang trắng nếu cần)</label>` : '')
+    + (VERSIONS.length > 1 ? `<button class="btn pri" type="button" data-dl="all">In tất cả ${VERSIONS.length} mã đề (1 file PDF)<span>${VERSIONS.map((v) => v.code).join(' · ')}</span></button><button class="btn" type="button" data-dl="zip">Tải tất cả dạng file nén (.zip)<span>${VERSIONS.length} đề PDF + phiếu trả lời + đáp án</span></button><label class="toggle dlopt"><input type="checkbox" id="dlDuplex"${DUPLEX ? ' checked' : ''}> In 2 mặt: mỗi mã đề bắt đầu ở trang mới (thêm trang trắng nếu cần)</label>` : '')
     + VERSIONS.map((v) => `<button class="btn" type="button" data-dl="exam" data-code="${v.code}">Đề thi mã ${v.code} (PDF)<span>${v.items.length} câu</span></button>`).join('')
     + `<button class="btn" type="button" data-dl="keys">Đáp án tất cả mã đề (Excel)<span>để lưu hồ sơ</span></button>`;
   $('dlHint').textContent = `Gợi ý chia đề: ${VERSIONS.length} mã đề xen kẽ theo hàng ghế, ví dụ ${VERSIONS.map((v) => v.code).join(' → ')} rồi lặp lại.`;
@@ -270,6 +271,7 @@ $('dlList').addEventListener('click', async (e) => {
   const b = e.target.closest('[data-dl]'); if (!b || b.disabled) return;
   const old = b.innerHTML; b.disabled = true; b.firstChild.textContent = 'Đang tạo file… ';
   try {
+    if (b.dataset.dl === 'zip') { await makeZip((t) => { b.firstChild.textContent = t + ' '; }); b.innerHTML = old; b.disabled = false; return; }
     const f = b.dataset.dl === 'all' ? await makeAllExamsPdf((i, t) => { b.firstChild.textContent = `Đang dựng mã đề ${i}/${t}… `; }) : b.dataset.dl === 'sheet' ? await makeSheetPdf() : b.dataset.dl === 'exam' ? await makeExamPdf(versionOf(b.dataset.code)) : await makeKeys();
     await saveFile(f.name, f.data);
     if ($('arcAuto').checked) await archiveFile(f, true);
@@ -307,6 +309,17 @@ async function makeSheetPdf() {
   const pdf = new jspdf.jsPDF({ unit: 'mm', format: 'a4', compress: true });
   pdf.addImage(c.toDataURL('image/png'), 'PNG', 0, 0, 210, 297);
   return { name: `Phieu tra loi ${n()} cau.pdf`, data: pdf.output('arraybuffer'), ext: 'pdf', kind: 'sheet' };
+}
+/* v113: nén mọi mã đề (mỗi mã 1 PDF) + phiếu trả lời + đáp án vào một file .zip (WinRAR / 7-Zip / Windows đều mở được) */
+async function makeZip(say) {
+  await loadLib('zip');
+  const z = new JSZip(), base = `${EXAM.course || 'De thi'} - ${EXAM.title || ''}`.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
+  for (let i = 0; i < VERSIONS.length; i++) { say(`Đang dựng mã đề ${i + 1}/${VERSIONS.length}…`); const f = await makeExamPdf(VERSIONS[i]); z.file(f.name, f.data); }
+  say('Đang thêm phiếu trả lời…'); const sh = await makeSheetPdf(); z.file(sh.name, sh.data);
+  try { const k = await makeKeys(); z.file(k.name, k.data); } catch (e) { /* bỏ qua nếu không tạo được đáp án */ }
+  say('Đang nén…');
+  const blob = await z.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } });
+  await saveFile(`${base || 'De thi'} (${VERSIONS.length} ma de).zip`, blob);
 }
 /* v112: gộp mọi mã đề vào một file PDF để in một lần; DUPLEX: mỗi mã đề bắt đầu trang lẻ khi in 2 mặt */
 async function makeAllExamsPdf(onStep) {
