@@ -12,6 +12,7 @@ import { lumiStaticSvg } from '../onboarding/lumiArt';
 import { isCameoOff, LUMI_CAMEO_EVENT } from '@/lib/lumiCameo';
 import { fetchLiveWeather } from '@/lib/liveWeather';
 import { loadMetroAds } from '@/lib/metroAds';
+import { createCityThanks } from './cityThanks'; // v117: Bảng tri ân
 
 const THREE = { ...THREE_NS, OrbitControls };
 
@@ -1349,6 +1350,9 @@ export function createCity(root, opts = {}) {
   const metro = createMetro({ THREE, box, cyl, sign, neonMat, neonBox, mat, HAS_ADMIN, islands: ISL });
   scene.add(metro.root);
   if (!backdrop) loadMetroAds().then((d) => { if (d) metro.setAds(d.list, d.every); }).catch(() => {}); // v50: Metro Ad Wall
+  // v117: Bảng tri ân — lời nhắn sinh viên thầy ghim trong Phòng Lưu Bút (tự ẩn khi chưa có câu nào)
+  const thanks = backdrop ? null : createCityThanks(root);
+  cleanups.push(() => thanks?.destroy());
   const holidayFx = opts.holiday ? createHolidayFx({ THREE, scene, box, cyl, sign, neonMat, neonBox, mat, glowTex, ROADS, onLand, nearCross, Y0, small, reduce, holiday: opts.holiday }) : null;
   if (holidayFx && billboard && holidayFx.ticker) billboard.text = holidayFx.ticker;
   // v59: Lumi đi dạo thập thò trong Main City (chỉ ở trang chủ, tắt được bằng "Tắt Lumi lấp ló").
