@@ -299,7 +299,10 @@
 /* ---------------------------------------------------------------------------
    v117 (+v118 gọn lại): Bảng tri ân — thanh nhỏ giữa đáy, trên thanh Levels
    --------------------------------------------------------------------------- */
-.kwc-thanks { position: absolute; left: 50%; bottom: 72px; transform: translateX(-50%); width: min(360px, calc(100% - 640px)); min-width: 280px; padding: 8px 10px 8px 12px; display: grid; gap: 4px; z-index: 4; border-radius: 14px; }
+.kwc-thanks { position: absolute; left: 16px; bottom: 16px; width: 288px; padding: 8px 10px 8px 12px; display: grid; gap: 4px; z-index: 4; border-radius: 14px; }
+/* v119: góc dưới trái, ngay dưới bảng Today's Schedule (bảng lịch tự ngắn lại chừa chỗ); thẻ khu mở thì nhường chỗ */
+.kwc-wrap:has(.kwc-thanks:not([hidden])) .kwb.kwa { max-height: calc(100% - var(--kwa-top, 124px) - 150px); }
+.kwc-card:not([hidden]) ~ .kwc-thanks { display: none; }
 .kwc-thanks .top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .kwc-thanks .ttl { font: 600 11px/1 Inter, sans-serif; letter-spacing: .06em; text-transform: uppercase; color: var(--kwc-muted); display: flex; align-items: center; gap: 5px; white-space: nowrap; }
 .kwc-thanks .ttl .h { color: #ff9bd2; font-size: 12px; }
@@ -324,9 +327,9 @@
 .kwc-thanks .yrs button { padding: 4px 8px; font-size: 10.5px; }
 .kwc-thanks [hidden] { display: none !important; }
 .kwc.kwc-backdrop .kwc-thanks { display: none !important; }
-@media (max-width: 1000px) and (min-width: 641px) { .kwc-thanks { width: 320px; bottom: 76px; } }
 @media (max-width: 640px) {
-  .kwc-thanks { left: 12px; right: 12px; bottom: 58px; transform: none; width: auto; min-width: 0; padding: 6px 8px 6px 10px; gap: 2px; border-radius: 12px; }
+  .kwc-thanks { left: 12px; right: 12px; bottom: 108px; width: auto; padding: 6px 8px 6px 10px; gap: 2px; border-radius: 12px; }
+  .kwc-wrap:has(.kwc-thanks:not([hidden])) .kwb.kwa { max-height: calc(100% - 116px - 160px); }
   .kwc-thanks .ttl { font-size: 10px; }
   .kwc-thanks .msg { font-size: 12px; -webkit-line-clamp: 1; min-height: 0; }
   .kwc-thanks .who { display: none; }

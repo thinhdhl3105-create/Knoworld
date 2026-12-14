@@ -1,6 +1,6 @@
 // v117 (+v118 gọn lại): Bảng tri ân ở Knoworld City — lời nhắn sinh viên được thầy ghim trong Phòng Lưu Bút.
 // Ai vào Knoworld City cũng thấy (sinh viên, khách). Chỉ đọc view ws_feedback_wall: lời nhắn + năm học + số tim.
-// v118: thanh nhỏ ở giữa đáy (trên thanh Levels) để không đè bảng Today's Schedule (trái) và bảng thông báo (phải).
+// v119: thẻ nhỏ góc dưới trái, dưới bảng Today's Schedule (city.css làm bảng lịch ngắn lại để chừa chỗ).
 import { loadWall, heartWall } from '@/lib/workstation/luubut';
 
 const THEME = {
