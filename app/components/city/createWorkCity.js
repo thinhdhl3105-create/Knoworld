@@ -26,6 +26,9 @@ export const WS_DISTRICTS = [
   // v91: ốc đảo phía đông thành Kho Chứa Đề (trước là công trường "sắp xây")
   { id: 'archive', name: 'Kho Chứa Đề', short: 'Kho Đề', color: '#f2a65a', tag: '▤', cx: 86, cz: 0, size: 24, island: true,
     desc: 'Kho lưu trữ mọi đề thi, phiếu trả lời và đáp án đã xuất ở Xưởng In Phiếu, xếp theo ngày xuất và môn học. Tải lại đúng file đã in bất cứ lúc nào.' },
+  // v116: ốc đảo phía nam — Phòng Lưu Bút (feedback sinh viên qua các kỳ → Teaching Wrapped)
+  { id: 'yearbook', name: 'Phòng Lưu Bút', short: 'Lưu Bút', color: '#ffb5d0', tag: '✦', cx: 0, cz: 86, size: 24, island: true,
+    desc: 'Ngôi nhà lưu bút giữ mọi lời nhắn sinh viên gửi qua Google Form ở các trường, các kỳ. Nhập file Excel một lần, xem Teaching Wrapped theo trường, theo kỳ hay cả hành trình, và ghim câu hay lên Bảng tri ân ở Knoworld City.' },
 ];
 
 export function createWorkCity(root, opts = {}) {
@@ -537,6 +540,53 @@ export function createWorkCity(root, opts = {}) {
     tree(x0 + 8, Y, z0 + 6, g, 1.1); tree(x0 - 8, Y, z0 + 6, g, 1.1);
   }
 
+  // ---------- v116: Phòng Lưu Bút = nhà gỗ mái hồng + cuốn sổ lưu bút khổng lồ + tường ảnh polaroid ----------
+  {
+    const d = D.yearbook, g = groups.yearbook, x0 = d.cx, z0 = d.cz, hs = d.size / 2, c = d.color;
+    // cầu nối từ cổng nam khuôn viên ra đảo
+    const z1 = HALF + 1.5, z2 = z0 - hs - 0.5, zm = (z1 + z2) / 2, L = z2 - z1;
+    box(0, -0.25, zm, 4.2, 0.35, L, '#cfc5b0', g);
+    for (const sx of [-1, 1]) { box(sx * 2.05, 0.1, zm, 0.12, 0.7, L, TRIM, g); for (let t = 0; t <= L; t += 3) cyl(sx * 2.05, 0.1, z1 + t, 0.12, 1.0, CREAM, g, 6); }
+    // nhà lưu bút: thân kem, mái hồng, cửa sổ ấm
+    const hx = x0 - 3.5, hz = z0 - 3.5;
+    box(hx, Y, hz, 11, 0.4, 8.5, CREAM, g);
+    box(hx, Y + 0.4, hz, 10, 4.6, 7.4, '#f6e7dc', g); windows(hx, Y + 0.4, hz, 10, 4.6, 7.4, 'warm', 0.55);
+    gable(hx, Y + 5, hz, 10.8, 8.2, 2.6, '#d9638f', g);
+    box(hx, Y + 0.4, hz + 3.72, 2.2, 3.2, 0.2, '#7a3a52', g, true);
+    glow(hx, Y + 2.2, hz + 4, 3, c, g, 0.4);
+    const sg = signPlane('PHÒNG LƯU BÚT', 5.6, 0.62, '#5a1230', '#ffe3ee', g); sg.position.set(hx, Y + 4.55, hz + 3.73);
+    // cuốn sổ lưu bút khổng lồ mở trên bục
+    const bx = x0 + 6, bz = z0 + 3;
+    box(bx, Y, bz, 4.6, 1.1, 3.4, '#9a6b45', g); box(bx, Y + 1.1, bz, 4.9, 0.12, 3.7, '#b8875a', g, true);
+    const page = canvasTex(256, 320, (x, w, h) => {
+      x.fillStyle = '#fffaf2'; x.fillRect(0, 0, w, h);
+      x.strokeStyle = '#f0c9d8'; x.lineWidth = 2; for (let yy = 40; yy < h; yy += 26) { x.beginPath(); x.moveTo(16, yy); x.lineTo(w - 16, yy); x.stroke(); }
+      x.fillStyle = '#c2417e'; x.font = 'italic 700 22px serif'; x.fillText('Cảm ơn thầy!', 22, 64);
+      x.fillStyle = '#6b5a66'; x.font = 'italic 17px serif'; ['Thầy dạy dễ hiểu', 'Lớp vui lắm ạ', 'Giảng chậm xíu', 'nha thầy :))'].forEach((t, i) => x.fillText(t, 22, 116 + i * 52));
+      x.fillStyle = '#ff6fa3'; x.font = '26px serif'; x.fillText('♥', w - 50, h - 30);
+    });
+    for (const sx of [-1, 1]) {
+      const leaf = new THREE.Mesh(planeG, new THREE.MeshBasicMaterial({ map: page, side: THREE.DoubleSide }));
+      leaf.scale.set(2, 2.6, 1); leaf.position.set(bx + sx * 1.02, Y + 1.55, bz); leaf.rotation.set(-Math.PI / 2 + 0.25, 0, sx * 0.18); g.add(leaf);
+    }
+    const flip = new THREE.Mesh(planeG, new THREE.MeshBasicMaterial({ map: page, side: THREE.DoubleSide })); flip.scale.set(2, 2.6, 1);
+    const hinge = new THREE.Group(); hinge.position.set(bx, Y + 1.6, bz); g.add(hinge); flip.position.set(1, 0, 0); flip.rotation.x = -Math.PI / 2; hinge.add(flip);
+    anims.push((t) => { hinge.rotation.z = (Math.sin(t * 0.7) + 1) * 0.5 * Math.PI * 0.92; });
+    // tường ảnh polaroid các lớp
+    const wx = x0 + 6.5, wz = z0 - 6.5;
+    box(wx, Y, wz, 7, 3.8, 0.3, '#7a5a3c', g);
+    const POL = ['#ff9ec7', '#7ee8ff', '#ffd27a', '#5ee0a0', '#c6bfff', '#f2a65a'];
+    for (let r = 0; r < 2; r++) for (let k = 0; k < 5; k++) { const p = box(wx - 2.6 + k * 1.3, Y + 0.6 + r * 1.55, wz + 0.2, 1, 1.15, 0.05, '#fbfaf6', g, true); p.rotation.z = ((k + r) % 3 - 1) * 0.08; box(wx - 2.6 + k * 1.3, Y + 0.82 + r * 1.55, wz + 0.24, 0.8, 0.78, 0.03, POL[(k + r * 2) % POL.length], g, true); }
+    // hòm thư góp ý + sinh viên đang viết lưu bút
+    box(x0 - 8.5, Y, z0 + 6.5, 0.25, 1.4, 0.25, '#5b5f68', g); box(x0 - 8.5, Y + 1.4, z0 + 6.5, 1.3, 0.9, 0.9, '#e8586e', g);
+    box(x0 - 2.5, Y, z0 + 6.5, 3.4, 0.85, 1.2, '#9a6b45', g); box(x0 - 2.5, Y + 0.85, z0 + 6.5, 3.6, 0.1, 1.4, '#b8875a', g, true);
+    [-1, 1].forEach((o, i) => { const p = person(x0 - 2.5 + o * 0.9, z0 + 7.6, ['#ffd27a', '#7ee8ff'][i], g); p.rotation.y = Math.PI; p.scale.setScalar(0.9); });
+    // lời nhắn bay lơ lửng
+    [['Cảm ơn thầy!', -1, 11.5], ['Iu thầy ♥', 5, 9.5], ['Chậm xíu nha', -7, 8.5]].forEach(([t, ox, oy], i) => { const sp = textSprite(t, ['#ff9ec7', '#ffd27a', '#7ee8ff'][i], 1.1, g); sp.position.set(x0 + ox, Y + oy, z0 + (i - 1) * 2); bobbers.push({ o: sp, y: Y + oy, amp: 0.35 + i * 0.1 }); });
+    tree(x0 + 9.5, Y, z0 + 8.5, g, 1.1); tree(x0 - 9.6, Y, z0 - 8.5, g, 1.1); tree(x0 + 1.5, Y, z0 - 9.5, g, 0.9);
+    lamp(x0 + 2.2, Y, z0 + 9.8, null, g); bench(x0 + 9.5, Y, z0 - 1.5, Math.PI / 2, g);
+  }
+
   // ---------- v99: Phòng Hội Đồng = hội trường cột cổ điển + sân khấu thuyết trình + bàn hội đồng giám khảo ----------
   function person(x, z, col, parent) {
     const p = new THREE.Group(); p.position.set(x, Y, z); parent.add(p);
@@ -875,7 +925,7 @@ export function createWorkCity(root, opts = {}) {
 
   // ================= nhãn khu, chọn, bay tới =================
   const labelsEl = $('labels'), tip = $('tip');
-  const LBL_Y = { hub: 24, bank: 17, print: 10, grade: 10.5, report: 12.5, council: 13.5, archive: 12.5 };
+  const LBL_Y = { hub: 24, bank: 17, print: 10, grade: 10.5, report: 12.5, council: 13.5, archive: 12.5, yearbook: 14 };
   const v3 = new THREE.Vector3();
   for (const d of DL) {
     const l = document.createElement('button'); l.type = 'button'; l.className = 'ccx-lbl' + (d.id === 'hub' ? ' hub' : '') + (d.empty ? ' empty' : '');

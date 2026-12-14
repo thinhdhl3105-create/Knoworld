@@ -6,6 +6,7 @@ import * as store from '@/lib/workstation/store';
 import { createWorkCity, WS_DISTRICTS } from '../components/city/createWorkCity';
 import { WS_HTML } from './view';
 import { mountCouncil } from './council'; // v99
+import { mountYearbook } from './yearbook'; // v116
 
 export function mountWorkStation(host) {
 host.innerHTML = WS_HTML;
@@ -35,7 +36,9 @@ const PANELS = [
   { id: 'grade', name: 'Phòng Chấm Thi', c: '#5ee0a0' }, { id: 'report', name: 'Kho Điểm', c: '#c6bfff' },
   { id: 'archive', name: 'Kho Chứa Đề', c: '#f2a65a', tag: '▤' }, // v91: kho cất các đề đã xuất, theo ngày + môn học
   { id: 'council', name: 'Phòng Hội Đồng', c: '#ff9ec7', tag: '◆' }, // v99: chấm thuyết trình + hồ sơ điểm lớp
+  { id: 'yearbook', name: 'Phòng Lưu Bút', c: '#ffb5d0', tag: '✦' }, // v116: feedback sinh viên → Teaching Wrapped
 ];
+let yearbook = null; // v116: Phòng Lưu Bút (dựng khi mở trạm)
 let ARC = null; // v91: danh sách file trong Kho Chứa Đề (null = chưa tải)
 const fmt = (x, d = 2) => (x == null || isNaN(x) ? '–' : (+x).toFixed(d).replace(/\.?0+$/, '').replace('.', ','));
 
@@ -74,7 +77,7 @@ let city;
 function openPanel(id) {
   $('ws').hidden = false; $('modal').hidden = true;
   qa('[data-panel]').forEach((p) => { p.hidden = p.dataset.panel !== id; });
-  { const ep = $('examSel')?.closest('.exampick'); if (ep) ep.hidden = id === 'council'; } // v99: Phòng Hội Đồng không dùng bài kiểm tra
+  { const ep = $('examSel')?.closest('.exampick'); if (ep) ep.hidden = id === 'council' || id === 'yearbook'; } // v99: Phòng Hội Đồng không dùng bài kiểm tra
   renderSteps(id); RENDER[id] && RENDER[id]();
   $('wsBody').scrollTop = 0;
   try { history.replaceState(null, '', '#' + id); } catch (e) { /* ignore */ }
@@ -82,7 +85,7 @@ function openPanel(id) {
 function closePanel() { $('ws').hidden = true; try { history.replaceState(null, '', '#city'); } catch (e) { /* ignore */ } }
 function renderSteps(active) {
   const flagged = RESULTS.filter((r) => r.status === 'warn').length;
-  const cnt = { bank: `${n()} câu`, print: `${VERSIONS.length} mã`, grade: RESULTS.length ? `${RESULTS.length} phiếu${flagged ? ' · ' + flagged + ' cần xem' : ''}` : '', report: '', archive: ARC?.length ? `${ARC.length} file` : '', council: '' };
+  const cnt = { bank: `${n()} câu`, print: `${VERSIONS.length} mã`, grade: RESULTS.length ? `${RESULTS.length} phiếu${flagged ? ' · ' + flagged + ' cần xem' : ''}` : '', report: '', archive: ARC?.length ? `${ARC.length} file` : '', council: '', yearbook: yearbook?.count?.() ? `${yearbook.count()} câu` : '' };
   $('steps').innerHTML = PANELS.map((p, i) => `<button type="button" class="step${p.id === active ? ' on' : ''}" data-go="${p.id}" style="--c:${p.c}"><i>${p.tag || i + 1}</i>${p.name}<span class="cnt">${cnt[p.id]}</span></button>`).join('');
   const on = $('steps').querySelector('.on'); if (on) $('steps').scrollLeft = on.offsetLeft - 8;
 }
@@ -753,7 +756,13 @@ function renderCouncil() {
   council = mountCouncil(root.querySelector('[data-panel="council"]'), { toast, setSave, scroller: $('wsBody') });
 }
 cleanups.push(() => { council?.destroy(); council = null; });
-const RENDER = { bank: renderBank, print: renderPrint, grade: renderGrade, report: renderReport, archive: renderArchive, council: renderCouncil };
+// v116: Phòng Lưu Bút — dựng lần đầu khi mở trạm
+function renderYearbook() {
+  if (yearbook) { yearbook.refresh(); return; }
+  yearbook = mountYearbook(root.querySelector('[data-panel="yearbook"]'), { toast, setSave, loadLib, scroller: $('wsBody') });
+}
+cleanups.push(() => { yearbook?.destroy(); yearbook = null; });
+const RENDER = { bank: renderBank, print: renderPrint, grade: renderGrade, report: renderReport, archive: renderArchive, council: renderCouncil, yearbook: renderYearbook };
 
 /* ---------- lưu Supabase ---------- */
 let saveT = null;
