@@ -1,0 +1,96 @@
+/* v121: thanh tab Knoworld (app cài trên máy tính). Thanh nằm trên thanh tiêu đề nhờ Window Controls Overlay;
+   khi không có (cửa sổ thường) thì là một dải 38px trên cùng. */
+html.kt-shell, html.kt-shell body { overflow: hidden; background: #0e0b1f; }
+.kt {
+  --kt-h: max(env(titlebar-area-height, 38px), 32px);
+  --kt-bg: #0e0b1f; --kt-tab: #1a1638; --kt-hover: #161230; --kt-rule: #2b2650; --kt-fg: #ece9f5; --kt-mute: #9d97b8;
+  position: fixed; inset: 0; z-index: 2147483000; background: var(--kt-bg); color: var(--kt-fg);
+  font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 13px;
+}
+.kt .material-symbols-outlined { font-size: 16px; line-height: 1; }
+.kt button { font: inherit; color: inherit; cursor: pointer; }
+.kt :focus-visible { outline: 2px solid #c6bfff; outline-offset: -2px; }
+
+.kt-bar {
+  position: absolute; top: 0; left: env(titlebar-area-x, 0); width: env(titlebar-area-width, 100%); height: var(--kt-h);
+  display: flex; align-items: flex-end; padding-left: 8px; user-select: none;
+  -webkit-app-region: drag; app-region: drag;
+}
+.kt-logo { width: 18px; height: 18px; border-radius: 5px; margin: 0 8px calc((var(--kt-h) - 18px) / 2) 2px; flex: none; }
+.kt-strip {
+  display: flex; align-items: flex-end; min-width: 0; flex: 0 1 auto; height: 100%;
+  overflow-x: auto; overflow-y: hidden; scrollbar-width: none; -webkit-app-region: no-drag; app-region: no-drag;
+}
+.kt-strip::-webkit-scrollbar { display: none; }
+.kt-tab {
+  position: relative; display: flex; align-items: center; gap: 8px; flex: 0 1 auto; width: 220px; min-width: 110px;
+  height: calc(var(--kt-h) - 5px); padding: 0 4px 0 11px; border-radius: 8px 8px 0 0; color: var(--kt-mute); cursor: default;
+  transition: background .12s, color .12s;
+}
+.kt-tab::after { content: ""; position: absolute; right: 0; top: 25%; bottom: 25%; width: 1px; background: var(--kt-rule); }
+.kt-tab:hover { background: var(--kt-hover); color: var(--kt-fg); }
+.kt-tab.on { background: var(--kt-tab); color: var(--kt-fg); }
+.kt-tab.on::after, .kt-tab:hover::after, .kt-tab:has(+ .kt-tab.on)::after, .kt-tab:has(+ .kt-tab:hover)::after { opacity: 0; }
+.kt-tab.on::before { content: ""; position: absolute; left: 10px; right: 10px; top: 0; height: 2px; border-radius: 0 0 2px 2px; background: var(--c); }
+.kt-tab.zz .kt-t { opacity: .62; font-style: italic; }
+.kt-tab.dragging { background: #221d47; opacity: .85; }
+.kt-tab .kt-ic { width: 18px; height: 18px; flex: none; overflow: hidden; display: grid; place-items: center; border-radius: 5px; color: var(--c); background: color-mix(in srgb, var(--c) 20%, transparent); }
+.kt-tab .kt-ic .material-symbols-outlined { font-size: 13px; }
+.kt-tab.busy .kt-ic { animation: kt-pulse 1s ease-in-out infinite; }
+@keyframes kt-pulse { 50% { opacity: .35; } }
+.kt-t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+.kt-x { width: 22px; height: 22px; flex: none; border: 0; background: transparent; border-radius: 6px; display: grid; place-items: center; color: var(--kt-mute); opacity: 0; }
+.kt-tab:hover .kt-x, .kt-tab.on .kt-x { opacity: 1; }
+.kt-x:hover { background: #2f2a58; color: var(--kt-fg); }
+.kt-x .material-symbols-outlined { font-size: 14px; }
+.kt-btn {
+  width: 30px; height: 28px; margin: 0 2px calc((var(--kt-h) - 28px) / 2); flex: none; border: 0; border-radius: 7px; background: transparent;
+  color: var(--kt-mute); display: grid; place-items: center; -webkit-app-region: no-drag; app-region: no-drag;
+}
+.kt-btn:hover { background: var(--kt-hover); color: var(--kt-fg); }
+.kt-btn .material-symbols-outlined { font-size: 18px; }
+.kt-drag { flex: 1 1 48px; min-width: 48px; align-self: stretch; }
+.kt-more { margin-right: 6px; }
+
+.kt-panes { position: absolute; left: 0; right: 0; bottom: 0; top: var(--kt-h); background: var(--kt-tab); }
+.kt-pane { position: absolute; inset: 0; visibility: hidden; pointer-events: none; overflow: hidden; }
+.kt-pane.on { visibility: visible; pointer-events: auto; }
+.kt-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; background: #0e0b1f; }
+.kt-loading { position: absolute; left: 0; right: 0; top: 0; height: 2px; z-index: 2; overflow: hidden; }
+.kt-loading::before { content: ""; position: absolute; top: 0; bottom: 0; width: 30%; background: linear-gradient(90deg, transparent, #c6bfff, transparent); animation: kt-load 1s linear infinite; }
+@keyframes kt-load { from { left: -30%; } to { left: 100%; } }
+
+/* Tab mới */
+.kt-home { position: absolute; inset: 0; overflow: auto; background: radial-gradient(1200px 500px at 50% -10%, #241d52 0%, transparent 60%), #0e0b1f; }
+.kt-home-in { max-width: 1080px; margin: 0 auto; padding: 36px 28px 80px; }
+.kt-home h1 { font-family: 'Space Grotesk', Inter, sans-serif; font-size: 30px; font-weight: 600; margin: 6px 0 4px; letter-spacing: -.02em; }
+.kt-sub { color: var(--kt-mute); margin: 0 0 22px; font-size: 14px; }
+.kt-sec { display: block; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--kt-mute); font-weight: 600; margin-top: 6px; }
+.kt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; margin: 10px 0 24px; }
+.kt-card { display: flex; gap: 12px; align-items: center; padding: 13px 14px; border-radius: 14px; border: 1px solid var(--kt-rule); background: #15122e; text-align: left; transition: border-color .15s, transform .15s, background .15s; }
+.kt-card:hover { border-color: var(--c); background: #1a1638; transform: translateY(-2px); }
+.kt-card .kt-ic { width: 38px; height: 38px; flex: none; overflow: hidden; border-radius: 10px; display: grid; place-items: center; color: var(--c); background: color-mix(in srgb, var(--c) 16%, transparent); }
+.kt-card .kt-ic .material-symbols-outlined { font-size: 21px; }
+.kt-card b { display: block; font-size: 14px; font-weight: 600; }
+.kt-card small { display: block; font-size: 12px; color: var(--kt-mute); }
+.kt-recent { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 24px; }
+.kt-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px 6px 10px; border-radius: 999px; border: 1px solid var(--kt-rule); background: #15122e; }
+.kt-chip .material-symbols-outlined { color: var(--c); }
+.kt-chip:hover { border-color: var(--c); }
+
+/* Menu, toast */
+.kt-menu { position: fixed; z-index: 5; min-width: 240px; max-width: 300px; padding: 6px; background: #17132f; border: 1px solid var(--kt-rule); border-radius: 10px; box-shadow: 0 18px 44px rgba(0,0,0,.55); }
+.kt-menu > button { display: flex; justify-content: space-between; gap: 18px; width: 100%; padding: 7px 10px; border: 0; background: transparent; border-radius: 6px; text-align: left; }
+.kt-menu > button:hover:not(:disabled) { background: #26214d; }
+.kt-menu > button:disabled { opacity: .4; cursor: default; }
+.kt-menu kbd { font-family: ui-monospace, Menlo, monospace; font-size: 11px; color: var(--kt-mute); }
+.kt-menu hr { border: 0; border-top: 1px solid var(--kt-rule); margin: 5px 4px; }
+.kt-mhead { padding: 6px 10px 4px; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--kt-mute); font-weight: 600; }
+.kt-seg { display: flex; flex-wrap: wrap; gap: 4px; padding: 2px 8px 6px; }
+.kt-seg button { border: 1px solid var(--kt-rule); background: transparent; border-radius: 6px; padding: 3px 9px; font-size: 12px; color: var(--kt-mute); }
+.kt-seg button:hover { color: var(--kt-fg); }
+.kt-seg button.on { border-color: #c6bfff; color: var(--kt-fg); background: #26214d; }
+.kt-toast { position: fixed; left: 50%; bottom: 22px; z-index: 6; transform: translate(-50%, 16px); opacity: 0; pointer-events: none; background: #1f1a42; border: 1px solid var(--kt-rule); padding: 9px 16px; border-radius: 999px; box-shadow: 0 10px 30px rgba(0,0,0,.4); transition: opacity .2s, transform .2s; white-space: nowrap; max-width: calc(100vw - 32px); overflow: hidden; text-overflow: ellipsis; }
+.kt-toast.on { opacity: 1; transform: translate(-50%, 0); }
+
+@media (prefers-reduced-motion: reduce) { .kt-card, .kt-toast, .kt-tab { transition: none; } .kt-tab.busy .kt-ic, .kt-loading::before { animation: none; } }

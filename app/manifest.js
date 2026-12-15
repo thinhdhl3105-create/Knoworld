@@ -7,6 +7,8 @@ export default function manifest() {
     start_url: '/',
     scope: '/',
     display: 'standalone',
+    // v121: trên máy tính, thanh tiêu đề nhường chỗ cho thanh tab của Knoworld (xem app/tabs)
+    display_override: ['window-controls-overlay', 'standalone'],
     background_color: '#0e0b1f',
     theme_color: '#0e0b1f',
     // v64: nhấn giữ biểu tượng Knoworld trên màn hình chính -> mở nhanh các khu

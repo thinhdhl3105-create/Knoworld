@@ -11,7 +11,7 @@ import { useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import './install.css';
 
-const QUIET = ['/login', '/admin', '/upload', '/party'];
+const QUIET = ['/login', '/admin', '/upload', '/party', '/tabs'];
 const SNOOZE_KEY = 'kw_install_snooze';
 const VISITS_KEY = 'kw_install_visits';
 const SHORTCUTS = ['Dashboard', 'Knowledge Hub', 'MetroGram', 'Medisland', 'Creative City'];
@@ -39,6 +39,7 @@ export default function InstallWidget() {
   const [installed, setInstalled] = useState(false);
   const [canPrompt, setCanPrompt] = useState(false);
   const [qr, setQr] = useState('');
+  const [tabsOff, setTabsOff] = useState(false);
   const promptRef = useRef(null);
 
   useEffect(() => {
@@ -52,7 +53,7 @@ export default function InstallWidget() {
       setInstalled(true); setCanPrompt(false); setNudge(false); promptRef.current = null;
       window.dispatchEvent(new CustomEvent('kw-toast', { detail: { message: 'Đã thêm Knoworld vào màn hình chính', icon: 'install_mobile' } }));
     };
-    const onOpen = () => { setNudge(false); setOpen(true); };
+    const onOpen = () => { setNudge(false); setTabsOff(store.get('kw-tabs-off') === '1'); setOpen(true); };
     window.addEventListener('beforeinstallprompt', onPrompt);
     window.addEventListener('appinstalled', onInstalled);
     window.addEventListener('kw-install-open', onOpen);
@@ -117,7 +118,21 @@ export default function InstallWidget() {
             </div>
 
             {installed ? (
-              <p className="kwi-p">Bạn đang mở Knoworld như một app. Nhấn giữ biểu tượng Knoworld trên màn hình chính để mở nhanh các khu.</p>
+              plat === 'desktop' ? (
+                <>
+                  <p className="kwi-p">Bạn đang mở Knoworld như một app trên máy tính.</p>
+                  {/* v121: bật / tắt thanh tab */}
+                  {tabsOff ? (
+                    <button type="button" className="kwi-btn" onClick={() => { store.set('kw-tabs-off', '0'); location.replace(`/tabs#open=${encodeURIComponent(location.pathname + location.search + location.hash)}`); }}>
+                      <span className="material-symbols-outlined">tab</span>Bật thanh tab
+                    </button>
+                  ) : (
+                    <p className="kwi-p">Đang dùng thanh tab: bấm <b>+</b> để mở thêm khu, <b>Ctrl+click</b> vào link để mở ở tab mới. Muốn tắt thì bấm nút <b>⋯</b> ở góc phải thanh tab.</p>
+                  )}
+                </>
+              ) : (
+                <p className="kwi-p">Bạn đang mở Knoworld như một app. Nhấn giữ biểu tượng Knoworld trên màn hình chính để mở nhanh các khu.</p>
+              )
             ) : plat === 'ios' ? (
               <>
                 <p className="kwi-p">Trên iPhone/iPad, thêm Knoworld vào màn hình chính bằng Safari:</p>
