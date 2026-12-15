@@ -22,12 +22,14 @@ const WS_ROOMS = {
   archive: ['Kho Chứa Đề', 'inventory_2'],
   council: ['Phòng Hội Đồng', 'gavel'],
   yearbook: ['Phòng Lưu Bút', 'favorite'],
+  giaovu: ['Phòng Giáo Vụ', 'how_to_reg'],
 };
 
 // [đường dẫn, tên, biểu tượng Material Symbols, màu]
 const LABELS = [
   ['/workstation', 'WorkStation', 'apartment', '#ffb547'],
   ['/creative/host', 'Màn chiếu Creative', 'cast', '#ff9ec7'],
+  ['/diem-danh', 'Điểm danh', 'how_to_reg', '#9fe870'],
   ['/creative', 'Creative City', 'palette', '#ff9ec7'],
   ['/characters', 'My Characters', 'face', '#c6bfff'],
   ['/dashboard', 'Dashboard', 'monitoring', '#4fe0a0'],
@@ -68,7 +70,8 @@ const HOME_GROUPS = [
     ['/workstation#bank', 'Xưởng Ra Đề', 'edit_document', '#7ee8ff', 'Ngân hàng câu hỏi'],
     ['/workstation#grade', 'Phòng Chấm Thi', 'fact_check', '#5ee0a0', 'Chấm phiếu scan'],
     ['/workstation#report', 'Kho Điểm', 'leaderboard', '#c6bfff', 'Phổ điểm, Excel'],
-    ['/workstation#yearbook', 'Phòng Lưu Bút', 'favorite', '#ff9ec7', 'Teaching Wrapped']]],
+    ['/workstation#yearbook', 'Phòng Lưu Bút', 'favorite', '#ff9ec7', 'Teaching Wrapped'],
+    ['/workstation#giaovu', 'Phòng Giáo Vụ', 'how_to_reg', '#9fe870', 'Điểm danh']]],
   ['Học tập', [['/dashboard', 'Dashboard', 'monitoring', '#4fe0a0', 'Số liệu & người dùng'],
     ['/knowledge-hub', 'Knowledge Hub', 'hub', '#7ee8ff', 'Kho khái niệm'],
     ['/magazine', 'Góc Nhìn', 'auto_stories', '#ffd27a', 'E-Magazine'],

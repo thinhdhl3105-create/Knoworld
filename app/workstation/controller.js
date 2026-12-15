@@ -7,6 +7,7 @@ import { createWorkCity, WS_DISTRICTS } from '../components/city/createWorkCity'
 import { WS_HTML } from './view';
 import { mountCouncil } from './council'; // v99
 import { mountYearbook } from './yearbook'; // v116
+import { mountGiaoVu } from './giaovu'; // v122
 
 export function mountWorkStation(host) {
 host.innerHTML = WS_HTML;
@@ -37,8 +38,10 @@ const PANELS = [
   { id: 'archive', name: 'Kho Chứa Đề', c: '#f2a65a', tag: '▤' }, // v91: kho cất các đề đã xuất, theo ngày + môn học
   { id: 'council', name: 'Phòng Hội Đồng', c: '#ff9ec7', tag: '◆' }, // v99: chấm thuyết trình + hồ sơ điểm lớp
   { id: 'yearbook', name: 'Phòng Lưu Bút', c: '#ffb5d0', tag: '✦' }, // v116: feedback sinh viên → Teaching Wrapped
+  { id: 'giaovu', name: 'Phòng Giáo Vụ', c: '#9fe870', tag: '✓' }, // v122: điểm danh + trang sinh viên /diem-danh
 ];
 let yearbook = null; // v116: Phòng Lưu Bút (dựng khi mở trạm)
+let giaovu = null; // v122: Phòng Giáo Vụ (dựng khi mở trạm)
 let ARC = null; // v91: danh sách file trong Kho Chứa Đề (null = chưa tải)
 const fmt = (x, d = 2) => (x == null || isNaN(x) ? '–' : (+x).toFixed(d).replace(/\.?0+$/, '').replace('.', ','));
 
@@ -77,7 +80,7 @@ let city;
 function openPanel(id) {
   $('ws').hidden = false; $('modal').hidden = true;
   qa('[data-panel]').forEach((p) => { p.hidden = p.dataset.panel !== id; });
-  { const ep = $('examSel')?.closest('.exampick'); if (ep) ep.hidden = id === 'council' || id === 'yearbook'; } // v99: Phòng Hội Đồng không dùng bài kiểm tra
+  { const ep = $('examSel')?.closest('.exampick'); if (ep) ep.hidden = id === 'council' || id === 'yearbook' || id === 'giaovu'; } // v99: Phòng Hội Đồng không dùng bài kiểm tra
   renderSteps(id); RENDER[id] && RENDER[id]();
   $('wsBody').scrollTop = 0;
   try { history.replaceState(null, '', '#' + id); } catch (e) { /* ignore */ }
@@ -85,7 +88,7 @@ function openPanel(id) {
 function closePanel() { $('ws').hidden = true; try { history.replaceState(null, '', '#city'); } catch (e) { /* ignore */ } }
 function renderSteps(active) {
   const flagged = RESULTS.filter((r) => r.status === 'warn').length;
-  const cnt = { bank: `${n()} câu`, print: `${VERSIONS.length} mã`, grade: RESULTS.length ? `${RESULTS.length} phiếu${flagged ? ' · ' + flagged + ' cần xem' : ''}` : '', report: '', archive: ARC?.length ? `${ARC.length} file` : '', council: '', yearbook: yearbook?.count?.() ? `${yearbook.count()} câu` : '' };
+  const cnt = { bank: `${n()} câu`, print: `${VERSIONS.length} mã`, grade: RESULTS.length ? `${RESULTS.length} phiếu${flagged ? ' · ' + flagged + ' cần xem' : ''}` : '', report: '', archive: ARC?.length ? `${ARC.length} file` : '', council: '', yearbook: yearbook?.count?.() ? `${yearbook.count()} câu` : '', giaovu: giaovu?.count?.() ? `${giaovu.count()} phiếu nghỉ` : '' };
   $('steps').innerHTML = PANELS.map((p, i) => `<button type="button" class="step${p.id === active ? ' on' : ''}" data-go="${p.id}" style="--c:${p.c}"><i>${p.tag || i + 1}</i>${p.name}<span class="cnt">${cnt[p.id]}</span></button>`).join('');
   const on = $('steps').querySelector('.on'); if (on) $('steps').scrollLeft = on.offsetLeft - 8;
 }
@@ -762,7 +765,13 @@ function renderYearbook() {
   yearbook = mountYearbook(root.querySelector('[data-panel="yearbook"]'), { toast, setSave, loadLib, scroller: $('wsBody') });
 }
 cleanups.push(() => { yearbook?.destroy(); yearbook = null; });
-const RENDER = { bank: renderBank, print: renderPrint, grade: renderGrade, report: renderReport, archive: renderArchive, council: renderCouncil, yearbook: renderYearbook };
+// v122: Phòng Giáo Vụ — điểm danh; đổi hồ sơ lớp thì dựng lại Phòng Hội Đồng lần mở sau để không ghi đè
+function renderGiaoVu() {
+  if (giaovu) { giaovu.refresh(); return; }
+  giaovu = mountGiaoVu(root.querySelector('[data-panel="giaovu"]'), { toast, setSave, scroller: $('wsBody'), openPanel, onGradebook: () => { council?.destroy(); council = null; } });
+}
+cleanups.push(() => { giaovu?.destroy(); giaovu = null; });
+const RENDER = { bank: renderBank, print: renderPrint, grade: renderGrade, report: renderReport, archive: renderArchive, council: renderCouncil, yearbook: renderYearbook, giaovu: renderGiaoVu };
 
 /* ---------- lưu Supabase ---------- */
 let saveT = null;

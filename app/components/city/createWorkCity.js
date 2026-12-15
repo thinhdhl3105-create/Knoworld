@@ -29,6 +29,9 @@ export const WS_DISTRICTS = [
   // v116: ốc đảo phía nam — Phòng Lưu Bút (feedback sinh viên qua các kỳ → Teaching Wrapped)
   { id: 'yearbook', name: 'Phòng Lưu Bút', short: 'Lưu Bút', color: '#ffb5d0', tag: '✦', cx: 0, cz: 86, size: 24, island: true,
     desc: 'Ngôi nhà lưu bút giữ mọi lời nhắn sinh viên gửi qua Google Form ở các trường, các kỳ. Nhập file Excel một lần, xem Teaching Wrapped theo trường, theo kỳ hay cả hành trình, và ghim câu hay lên Bảng tri ân ở Knoworld City.' },
+  // v122: ốc đảo phía bắc — Phòng Giáo Vụ (điểm danh, cổng chấm công, bảng đèn sĩ số)
+  { id: 'giaovu', name: 'Phòng Giáo Vụ', short: 'Giáo Vụ', color: '#9fe870', tag: '✓', cx: 0, cz: -86, size: 24, island: true,
+    desc: 'Văn phòng giáo vụ với cổng chấm công và bảng đèn sáng theo sĩ số. Điểm danh từng buổi (có phép, trễ, đầu giờ ★ để cộng điểm), duyệt phiếu xin nghỉ, chiếu QR đổi mã mỗi 20 giây, xem ai đã vào trang điểm danh và đổ điểm sang Phòng Hội Đồng. Sinh viên xem ở /diem-danh.' },
 ];
 
 export function createWorkCity(root, opts = {}) {
@@ -587,6 +590,50 @@ export function createWorkCity(root, opts = {}) {
     lamp(x0 + 2.2, Y, z0 + 9.8, null, g); bench(x0 + 9.5, Y, z0 - 1.5, Math.PI / 2, g);
   }
 
+  // ---------- v122: Phòng Giáo Vụ = văn phòng + bảng đèn sĩ số + cổng chấm công quẹt thẻ + màn chiếu QR ----------
+  {
+    const d = D.giaovu, g = groups.giaovu, x0 = d.cx, z0 = d.cz, hs = d.size / 2, c = d.color;
+    // cầu nối từ cổng bắc khuôn viên ra đảo
+    const z1 = -(HALF + 1.5), z2 = z0 + hs + 0.5, zm = (z1 + z2) / 2, L = z1 - z2;
+    box(0, -0.25, zm, 4.2, 0.35, L, '#cfc5b0', g);
+    for (const sx of [-1, 1]) { box(sx * 2.05, 0.1, zm, 0.12, 0.7, L, TRIM, g); for (let t = 0; t <= L; t += 3) cyl(sx * 2.05, 0.1, z1 - t, 0.12, 1.0, CREAM, g, 6); }
+    // văn phòng: thân xanh rêu nhạt, mái xanh, mặt tiền quay về khuôn viên (phía nam)
+    const hx = x0, hz = z0 - 4.5;
+    box(hx, Y, hz, 16, 0.4, 9, CREAM, g);
+    box(hx, Y + 0.4, hz, 15, 5.2, 7.6, '#e3ecd9', g); windows(hx, Y + 0.4, hz, 15, 5.2, 7.6, 'warm', 0.5);
+    gable(hx, Y + 5.6, hz, 15.8, 8.4, 2.4, '#3f7a4e', g);
+    box(hx - 4.5, Y + 0.4, hz + 3.82, 2, 3, 0.2, '#2f4a3a', g, true);
+    const sg = signPlane('PHÒNG GIÁO VỤ', 6, 0.62, '#0f2a18', '#e9ffd8', g); sg.position.set(hx - 3.6, Y + 5.15, hz + 3.83);
+    // bảng đèn sĩ số trên mặt tiền: ô xanh = có mặt, vàng = trễ, hồng = có phép, đỏ = vắng
+    const bx = hx + 3.2, by = Y + 1.2, bz = hz + 3.86, COLS = 8, ROWS = 4, PAL = ['#4fe0a0', '#4fe0a0', '#4fe0a0', '#4fe0a0', '#ffcf5a', '#ff9ec7', '#ff6b7a', '#20283f'];
+    box(bx, by - 0.25, bz - 0.06, 6.6, 3.6, 0.12, '#0b0f20', g, true);
+    nbox(bx, by + 3.32, bz, 6.6, 0.06, 0.04, c, g);
+    const tiles = [];
+    for (let r = 0; r < ROWS; r++) for (let k = 0; k < COLS; k++) { const t = box(bx - 2.8 + k * 0.8, by + r * 0.78, bz + 0.02, 0.6, 0.5, 0.04, neon(pick(PAL), {}), g, true); tiles.push(t); }
+    let nextFlip = 0;
+    anims.push((t) => { if (t < nextFlip) return; nextFlip = t + 0.7; const tl = pick(tiles); tl.material.color.set(pick(PAL)); });
+    glow(bx, by + 1.4, bz + 0.6, 7, c, g, 0.22);
+    // cổng chấm công (2 cửa xoay) + sinh viên xếp hàng quẹt thẻ
+    const gx = x0 - 4, gz = z0 + 5;
+    for (const o of [-1.6, 1.6]) { box(gx + o, Y, gz, 0.5, 1.1, 1.6, '#8b93a8', g); nbox(gx + o, Y + 1.1, gz + 0.55, 0.3, 0.06, 0.3, c, g); }
+    box(gx, Y, gz, 0.5, 1.1, 1.6, '#8b93a8', g);
+    const arms = [-0.8, 0.8].map((o) => { const a = new THREE.Group(); a.position.set(gx + o, Y + 0.85, gz); g.add(a); box(0, 0, 0, 0.08, 0.08, 1.2, '#d0d4e4', a, true); return a; });
+    anims.push((t) => { arms.forEach((a, i) => { a.rotation.y = Math.sin(t * 1.6 + i * 1.5) > 0.6 ? 1.2 : 0; }); });
+    const queue = [0, 1, 2].map((i) => { const p = person(gx - 0.8, gz + 1.6 + i * 1.2, pick(['#ffd27a', '#7ee8ff', '#ff9ec7', '#5ee0a0']), g); p.rotation.y = Math.PI; p.scale.setScalar(0.85); return p; });
+    anims.push((t) => { queue.forEach((p, i) => { const ph = (t * 0.35 + i / 3) % 1; p.position.z = gz + 3.8 - ph * 5.4; p.position.x = gx - 0.8; p.visible = ph < 0.95; }); });
+    // màn chiếu QR trên chân đứng
+    const qx = x0 + 6.5, qz = z0 + 5.5;
+    box(qx, Y, qz, 0.2, 2, 0.2, '#5b5f68', g); box(qx, Y + 2, qz, 3, 2.2, 0.16, '#1b2036', g);
+    const qr = canvasTex(128, 128, (x, w, h) => { x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.fillStyle = '#111'; let sd = 7; const r = () => { sd = (sd * 9301 + 49297) % 233280; return sd / 233280; };
+      for (let yy = 0; yy < 16; yy++) for (let xx = 0; xx < 16; xx++) if (r() < 0.45) x.fillRect(8 + xx * 7, 8 + yy * 7, 7, 7);
+      for (const [cx, cy] of [[8, 8], [85, 8], [8, 85]]) { x.fillStyle = '#111'; x.fillRect(cx, cy, 35, 35); x.fillStyle = '#fff'; x.fillRect(cx + 5, cy + 5, 25, 25); x.fillStyle = '#111'; x.fillRect(cx + 10, cy + 10, 15, 15); } });
+    const qm = new THREE.Mesh(planeG, new THREE.MeshBasicMaterial({ map: qr })); qm.scale.set(1.8, 1.8, 1); qm.position.set(qx, Y + 3.1, qz + 0.09); g.add(qm);
+    blinkers.push(nbox(qx + 1.2, Y + 4.05, qz + 0.09, 0.2, 0.2, 0.04, '#ffb547', g));
+    const sp = textSprite('✓ 24/25', c, 1.2, g); sp.position.set(bx, Y + 7.6, hz + 2); bobbers.push({ o: sp, y: Y + 7.6, amp: 0.3 });
+    tree(x0 + 9.5, Y, z0 + 9, g, 1.1); tree(x0 - 9.6, Y, z0 - 9.5, g, 1.1); tree(x0 + 9.6, Y, z0 - 9.5, g, 0.9);
+    lamp(x0 + 2.2, Y, z0 + 9.8, null, g); bench(x0 - 9.5, Y, z0 + 3.5, Math.PI / 2, g);
+  }
+
   // ---------- v99: Phòng Hội Đồng = hội trường cột cổ điển + sân khấu thuyết trình + bàn hội đồng giám khảo ----------
   function person(x, z, col, parent) {
     const p = new THREE.Group(); p.position.set(x, Y, z); parent.add(p);
@@ -925,7 +972,7 @@ export function createWorkCity(root, opts = {}) {
 
   // ================= nhãn khu, chọn, bay tới =================
   const labelsEl = $('labels'), tip = $('tip');
-  const LBL_Y = { hub: 24, bank: 17, print: 10, grade: 10.5, report: 12.5, council: 13.5, archive: 12.5, yearbook: 14 };
+  const LBL_Y = { hub: 24, bank: 17, print: 10, grade: 10.5, report: 12.5, council: 13.5, archive: 12.5, yearbook: 14, giaovu: 12 };
   const v3 = new THREE.Vector3();
   for (const d of DL) {
     const l = document.createElement('button'); l.type = 'button'; l.className = 'ccx-lbl' + (d.id === 'hub' ? ' hub' : '') + (d.empty ? ' empty' : '');
