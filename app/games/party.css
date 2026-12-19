@@ -273,3 +273,6 @@
 .kwpl .kwpl-shelf .it small { position: absolute; bottom: 2px; max-width: 100%; padding: 2px 7px; border-radius: 99px; color: #15131f; font-weight: 700; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .kwpl .env { cursor: default; }
 @media (max-width: 860px) { .kwpl .kwpl-lobby, .kwpl .kwpl-gacha { grid-template-columns: minmax(0,1fr); } .kwpl .qrbox { max-width: 320px; } .kwpl .kwpl-pin { margin-left: 0; } }
+
+/* v124: nút nhạc nền */
+.kwpi-ov .kw-music-btn.off { opacity: .6; }

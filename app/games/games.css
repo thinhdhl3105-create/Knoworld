@@ -151,3 +151,7 @@
 .kwgm .pub-card ol, .kwgm .pub-card ul { margin: 0; padding-left: 20px; font-size: 13px; color: #cfc9dd; display: grid; gap: 3px; }
 .kwgm .pub-card .when { font-size: 11.5px; color: var(--muted); margin-bottom: 6px; }
 .kwgm .pub-card b { color: var(--fg); font-weight: 600; }
+
+/* v124: nút nhạc nền */
+.kwgm .kw-music-btn.off, .kwpi-ov .kw-music-btn.off { opacity: .6; }
+.kwgm .kw-music-btn { white-space: nowrap; }

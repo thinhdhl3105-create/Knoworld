@@ -592,7 +592,9 @@ function drawReview() {
         .catch((e) => { r.loading = false; toast(e.message); });
     }
   } else { cv.width = src.width; cv.height = src.height; x.drawImage(src, 0, 0); }
-  const L = sheetLayout(sheetN()), v = versionOf(r.code), picks = picksOf(r), flagQ = new Set(r.flags.filter((f) => f.q != null).map((f) => f.q));
+  const L0 = sheetLayout(sheetN()), v = versionOf(r.code), picks = picksOf(r), flagQ = new Set(r.flags.filter((f) => f.q != null).map((f) => f.q));
+  // v124: vẽ tại vị trí máy đã dò lệch (nếu có) để khung/ô khớp đúng vết tô trên ảnh
+  const A = r.omr.adj, L = A ? { ...L0, id: A.id.length ? L0.id.map((b) => A.id.find((x) => x.c === b.c && x.d === b.d) || b) : L0.id, code: A.code.length ? A.code : L0.code, q: L0.q.map((q, i) => (A.q[i] ? { ...q, opts: A.q[i], y: A.q[i][0].y } : q)) } : L0;
   const circ = (b, stroke, fill, lw, grow) => { x.beginPath(); x.arc(b.x * K, b.y * K, (b.r + (grow || 0)) * K, 0, Math.PI * 2); if (fill) { x.fillStyle = fill; x.fill(); } if (stroke) { x.strokeStyle = stroke; x.lineWidth = lw || 3; x.stroke(); } };
   L.q.forEach((q, i) => {
     if (i >= n()) return;
@@ -602,7 +604,7 @@ function drawReview() {
     if (flagQ.has(i)) { x.strokeStyle = '#f5a300'; x.lineWidth = 4; x.strokeRect((q.opts[0].x - 4.5) * K, (q.y - 3.6) * K, 33.5 * K, 7.2 * K); }
   });
   const digits = (arr, val, cols) => { for (let c = 0; c < cols; c++) { const d = val[c]; if (d === '?' || d == null) { const b = arr.find((bb) => bb.c === c && bb.d === 0); x.strokeStyle = '#f5a300'; x.lineWidth = 4; x.strokeRect((b.x - 3) * K, (b.y - 3) * K, 6 * K, 48 * K); } else circ(arr.find((bb) => bb.c === c && bb.d === +d), '#2f7cf6', null, 3, 0.6); } };
-  digits(L.id, r.omr.mssv.value, 7); digits(L.code, r.omr.code.value, 3);
+  digits(L.id, r.omr.mssv.value, OPTS.idMode === 'stt' ? 3 : 7); digits(L.code, r.omr.code.value, 3);
   $('mMssv').value = r.mssv;
   $('mCode').innerHTML = (v ? '' : `<option value="${esc(r.code)}">${esc(r.code)} (không hợp lệ)</option>`) + VERSIONS.map((vv) => `<option value="${vv.code}"${String(vv.code) === String(r.code) ? ' selected' : ''}>${vv.code}</option>`).join('');
   const pickRow = (q) => `<span class="pickrow" data-q="${q}">${LETTERS.map((t, k) => `<button type="button" data-k="${k}" class="${picks[q] === k ? 'on' : ''}">${t}</button>`).join('')}<button type="button" data-k="-1" class="${picks[q] == null ? 'on' : ''}" title="Để trống">–</button></span>`;
@@ -808,10 +810,20 @@ function saveExamSoon(delay = 700) {
     try { await store.saveExam(row); setSave('Đã lưu'); } catch (e) { setSave('Lỗi lưu', true); toast(e.message); }
   }, delay);
 }
+/* v124: vị trí ô sau khi máy dò lệch — lưu gọn (độ lệch từng nhóm) để mở lại phiếu vẫn vẽ đúng chỗ */
+function adjPack(adj) {
+  const L = sheetLayout(sheetN()), r2 = (v) => Math.round(v * 100) / 100;
+  const off = (a, b) => (a && b ? [r2(a.x - b.x), r2(a.y - b.y)] : [0, 0]);
+  return { i: off(adj.id[0], L.id[0]), c: off(adj.code[0], L.code[0]), q: adj.q.map((o, i) => off(o && o[0], L.q[i] && L.q[i].opts[0])) };
+}
+function adjUnpack(j) {
+  const L = sheetLayout(sheetN()), mv = (b, o) => ({ ...b, x: b.x + (o?.[0] || 0), y: b.y + (o?.[1] || 0) });
+  return { id: L.id.map((b) => mv(b, j.i)), code: L.code.map((b) => mv(b, j.c)), q: L.q.map((q, i) => q.opts.map((b) => mv(b, j.q?.[i]))) };
+}
 function resultRow(r) {
   return {
     id: r.uuid, exam_id: r.exam_id || EXAM.id, label: r.label || '', mssv: r.mssv || null, code: r.code || null,
-    answers: r.omr ? { a: r.omr.answers.map((a) => ({ s: a.state, p: a.pick ?? null, m: a.marks || null })), m: r.omr.mssv.value, c: r.omr.code.value } : null,
+    answers: r.omr ? { a: r.omr.answers.map((a) => ({ s: a.state, p: a.pick ?? null, m: a.marks || null })), m: r.omr.mssv.value, c: r.omr.code.value, ...(r.omr.adj ? { j: adjPack(r.omr.adj) } : {}) } : null,
     manual: r.manual || {}, reviewed: !!r.reviewed, correct: r.correct ?? null, score: r.score ?? null, status: r.status || null,
     error: r.error || null, thumb: r.thumb || null, image_path: r.image_path || null, ms: r.ms ? Math.round(r.ms) : null,
   };
@@ -819,7 +831,7 @@ function resultRow(r) {
 function resultFromRow(row) {
   const res = { id: ++seq, uuid: row.id, exam_id: row.exam_id, label: row.label, thumb: row.thumb, ms: row.ms, manual: row.manual || {}, reviewed: !!row.reviewed, image_path: row.image_path, mssv: row.mssv || '', code: row.code || '' };
   if (row.error || !row.answers) res.error = row.error || 'Không đọc được phiếu.';
-  else res.omr = { answers: row.answers.a.map((a) => ({ state: a.s, pick: a.p, marks: a.m || [] })), mssv: { value: row.answers.m }, code: { value: row.answers.c }, canvas: null };
+  else res.omr = { answers: row.answers.a.map((a) => ({ state: a.s, pick: a.p, marks: a.m || [] })), mssv: { value: row.answers.m }, code: { value: row.answers.c }, canvas: null, adj: row.answers.j ? adjUnpack(row.answers.j) : null };
   return res;
 }
 const persistT = new Map();

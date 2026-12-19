@@ -546,6 +546,9 @@ export function createCity(root, opts = {}) {
     // v76: Sạp Báo Góc Nhìn — tạp chí bài học, cạnh Knowledge Hub
     { key: 'magazine', city: 'main', name: 'Góc Nhìn Newsstand', route: '/magazine', dot: '#ff4f8b', cx: -7.5, cz: -22.5,
       desc: 'The striped kiosk with the giant spinning magazine: Góc Nhìn, where every issue is one lesson laid out like a magazine.' },
+    // v123: Phòng Điểm Danh — sinh viên xem điểm danh lớp mình (mở /diem-danh, đăng nhập MSSV + họ tên)
+    { key: 'diemdanh', city: 'main', name: 'Phòng Điểm Danh', route: '/diem-danh', dot: '#5eead4', cx: 7.5, cz: -7.5,
+      desc: 'The roll-call office with the glowing check mark: enter your MSSV and full name to see attendance, late marks and leave forms for your own class.' },
     { key: 'discussion', city: 'main', name: 'Discussion', route: '/discussion', dot: '#ff9a7a', cx: 7.5, cz: 7.5,
       desc: 'The café on the central square: questions, answers and debate.' },
     { key: 'videos', city: 'main', name: 'Video Case Studies', route: '/videos', dot: '#ffcc4d', cx: -22.5, cz: 22.5,
@@ -889,6 +892,32 @@ export function createCity(root, opts = {}) {
       box(cx + 3.15, Y0 + 1.2, cz + 0.2, 0.25, 2.8, 0.9, '#1d1924', g);
       sign('VIDEO', cx + 3.29, Y0 + 2.6, cz + 0.2, 0.85, 2.4, 'x', g, { fg: '#ff9bd2', bg: '#120f18' });
       b.top = Y0 + 5;
+    },
+    // v123: Phòng Điểm Danh — văn phòng nhỏ, bảng đèn sĩ số, cổng quẹt thẻ, dấu ✓ neon xoay trên nóc
+    diemdanh(b, g, cx, cz) {
+      box(cx, Y0, cz, 7.4, 0.14, 6.6, '#55606a', g);
+      box(cx, Y0 + 0.14, cz - 0.9, 5.4, 3.4, 3.6, '#3f5f66', g);
+      windows(cx, Y0 + 0.14, cz - 0.9, 5.4, 3.4, 3.6, { pal: 'cool', p: 0.65, step: 1.2 });
+      box(cx, Y0 + 3.54, cz - 0.9, 5.8, 0.24, 4.0, '#2c4248', g);
+      neonBox(cx, Y0 + 3.78, cz - 0.9, 5.85, 0.07, 4.05, '#5eead4', g);
+      sign('ĐIỂM DANH', cx, Y0 + 2.7, cz + 0.92, 3.4, 0.62, 'z', g, { fg: '#c9fff4' });
+      // bảng đèn sĩ số: lưới ô xanh / vàng / đỏ
+      const pal = ['#5eead4', '#5eead4', '#5eead4', '#ffd27a', '#5eead4', '#ff7a7a'];
+      for (let r = 0; r < 3; r++) for (let c = 0; c < 6; c++) {
+        neonBox(cx - 1.5 + c * 0.6, Y0 + 0.65 + r * 0.45, cz + 0.93, 0.42, 0.3, 0.04, pal[(r * 7 + c * 5) % pal.length], g, '#3a4a50');
+      }
+      // cổng quẹt thẻ trước cửa
+      for (const sx of [-1.3, 0, 1.3]) {
+        box(cx + sx, Y0 + 0.14, cz + 2.3, 0.32, 1.0, 0.9, '#c9c4cc', g);
+        neonBox(cx + sx, Y0 + 1.14, cz + 2.3, 0.34, 0.06, 0.92, '#5eead4', g);
+      }
+      // dấu ✓ khổng lồ xoay trên nóc
+      const chk = new THREE.Group();
+      const m = neonMat('#5eead4', '#3f8f84');
+      const s1 = new THREE.Mesh(new THREE.BoxGeometry(0.34, 1.0, 0.34), m); s1.position.set(-0.42, -0.1, 0); s1.rotation.z = Math.PI / 4;
+      const s2 = new THREE.Mesh(new THREE.BoxGeometry(0.34, 2.0, 0.34), m); s2.position.set(0.38, 0.32, 0); s2.rotation.z = -Math.PI / 5.5;
+      chk.add(s1, s2); chk.position.set(cx, Y0 + 5.3, cz - 0.9); g.add(chk); spinners.push({ o: chk, ax: 'y', v: 0.8 });
+      b.top = Y0 + 6.6;
     },
     students(b, g, cx, cz) {
       box(cx, Y0, cz - 0.6, 6.2, 4.2, 3.8, '#8a6d5e', g);

@@ -42,6 +42,7 @@ const links = [
   { href: '/news', label: 'News', dot: '#ff8a8a' },
   { href: '/discussion', label: 'Discussion', dot: '#ff9bd2' },
   { href: '/magazine', label: 'Góc Nhìn', dot: '#ff4f8b' }, // v76: Sạp Báo — tạp chí bài học
+  { href: '/diem-danh', label: 'Điểm danh', dot: '#5eead4' }, // v123: trang điểm danh sinh viên
   { href: '/games', label: 'Game Island', dot: '#5ee0a0' },
   { href: '/temple', label: 'Temple', dot: '#ffb347' },
   { href: '/home', label: 'My Home', dot: '#e9a8ff' },
