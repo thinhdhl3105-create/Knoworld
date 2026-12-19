@@ -134,13 +134,15 @@
 .wsx .filters { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .wsx .modal { position: fixed; inset: 0; z-index: 40; background: rgba(5, 7, 16, .72); display: grid; place-items: center; padding: 16px; }
 .wsx .mbox { background: var(--deck); border: 1px solid var(--rule); border-radius: 16px; width: min(1100px, 100%); max-height: calc(100% - 16px); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 380px); overflow: hidden; }
+.wsx .mbox { height: calc(100% - 16px); grid-template-rows: minmax(0, 1fr); } /* v125: ảnh và cột bên tự cuộn, không bị cắt đầu/đáy */
+.wsx .mside > * { min-width: 0; }
 .wsx .mimg { background: #d9dce4; overflow: auto; padding: 12px; min-height: 0; }
 .wsx .mimg canvas { width: 100%; height: auto; display: block; border-radius: 4px; }
 .wsx .mside { padding: 18px; overflow-y: auto; display: grid; gap: 14px; align-content: start; min-height: 0; position: relative; }
 .wsx .mside h3 { font-family: var(--f-display); font-size: 20px; margin: 0; padding-right: 36px; }
 .wsx .flags { display: grid; gap: 6px; }
 .wsx .flag { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 9px; background: color-mix(in srgb, var(--warn) 9%, var(--ink)); border: 1px solid color-mix(in srgb, var(--warn) 30%, transparent); font-size: 13px; }
-.wsx .flag.fixed { background: var(--ink); border-color: var(--rule); color: var(--muted); }
+.wsx .flag.is-fixed { position: static; /* v125: không dùng tên 'fixed' — trùng lớp Tailwind position:fixed làm ô Sửa câu nổi đè lên nút */  background: var(--ink); border-color: var(--rule); color: var(--muted); }
 .wsx .pickrow { display: inline-flex; gap: 3px; }
 .wsx .pickrow button { width: 30px; height: 28px; border-radius: 7px; border: 1px solid var(--rule); background: var(--deck-2); font-family: var(--f-mono); font-weight: 700; font-size: 12px; }
 .wsx .pickrow button.on { background: var(--lamp); color: var(--lamp-ink); border-color: var(--lamp); }
@@ -167,6 +169,8 @@
 .wsx .exam-pages { position: fixed; left: -12000px; top: 0; }
 @media (max-width: 900px) {
 .wsx .grid2, .wsx .mbox { grid-template-columns: minmax(0, 1fr); }
+.wsx .mbox { height: auto; grid-template-rows: none; }
+.wsx .mside { overflow: visible; }
 .wsx .mbox { overflow-y: auto; }
 .wsx .mimg { max-height: 55vh; }
 .wsx .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }

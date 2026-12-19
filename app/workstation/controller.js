@@ -611,11 +611,11 @@ function drawReview() {
   const qFlags = r.omr.answers.map((a, i) => i).filter((i) => (['multi', 'unsure'].includes(r.omr.answers[i].state)));
   const other = r.flags.filter((f) => f.q == null);
   $('mFlags').innerHTML = other.map((f) => `<div class="flag"><span>${esc(f.text)}</span></div>`).join('')
-    + qFlags.map((i) => { const a = r.omr.answers[i], fixed = r.manual[i] !== undefined; return `<div class="flag${fixed ? ' fixed' : ''}"><span>Câu ${i + 1}: ${a.state === 'multi' ? 'tô ' + a.marks.map((k) => LETTERS[k]).join(' + ') : 'tô mờ'}${fixed ? ' → đã chọn ' + (picks[i] == null ? 'để trống' : LETTERS[picks[i]]) : ''}</span>${pickRow(i)}</div>`; }).join('')
+    + qFlags.map((i) => { const a = r.omr.answers[i], fixed = r.manual[i] !== undefined; return `<div class="flag${fixed ? ' is-fixed' : ''}"><span>Câu ${i + 1}: ${a.state === 'multi' ? 'tô ' + a.marks.map((k) => LETTERS[k]).join(' + ') : 'tô mờ'}${fixed ? ' → đã chọn ' + (picks[i] == null ? 'để trống' : LETTERS[picks[i]]) : ''}</span>${pickRow(i)}</div>`; }).join('')
     || '<div class="hint">Máy đọc rõ toàn bộ phiếu, không có gì cần xem.</div>';
   $('mGrid').innerHTML = picks.map((p, i) => { const right = v && p === v.items[i].key, cls = flagQ.has(i) ? 'f' : p == null ? '' : right ? 'r' : 'w'; return `<button type="button" data-q="${i}" class="${cls}"><small>${i + 1}</small>${p == null ? '–' : LETTERS[p]}</button>`; }).join('');
   $('mEdit').hidden = editQ == null;
-  if (editQ != null) $('mEdit').innerHTML = `<div class="flag fixed"><span>Sửa câu ${editQ + 1}${v ? ` (đáp án đúng ${LETTERS[v.items[editQ].key]})` : ''}</span>${pickRow(editQ)}</div>`;
+  if (editQ != null) $('mEdit').innerHTML = `<div class="flag is-fixed"><span>Sửa câu ${editQ + 1}${v ? ` (đáp án đúng ${LETTERS[v.items[editQ].key]})` : ''}</span>${pickRow(editQ)}</div>`;
   $('mNext').hidden = !RESULTS.some((o) => o !== r && o.status === 'warn');
 }
 function afterEdit() { RESULTS.forEach(evaluate); drawReview(); renderGrade(); if (cur) persistResult(cur); }
