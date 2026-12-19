@@ -106,6 +106,13 @@
 .wsx .dl .btn { justify-content: space-between; width: 100%; }
 .wsx .dl .btn span { color: var(--muted); font-weight: 500; font-size: 12px; }
 .wsx .dl .btn.pri span { color: var(--lamp-ink); opacity: .75; }
+/* v126: chọn lớp Phòng Hội Đồng ở Phòng Chấm Thi */
+.wsx .hdlink { border: 1px solid var(--rule); border-radius: var(--r); padding: 12px 14px; background: var(--deck); display: grid; gap: 6px; }
+.wsx .hdlink.on { border-color: color-mix(in srgb, var(--ok) 50%, var(--rule)); }
+.wsx .hdlink-row { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; }
+.wsx .hdlink .exampick .in { max-width: 320px; }
+.wsx .hdlink .hint { margin: 0; }
+@media (max-width: 900px) { .wsx .hdlink .exampick { order: 0; width: 100%; } }
 .wsx .drop { border: 1.5px dashed color-mix(in srgb, var(--ok) 55%, var(--rule)); border-radius: var(--r); padding: 22px; text-align: center; background: color-mix(in srgb, var(--ok) 5%, var(--deck)); display: grid; gap: 10px; justify-items: center; }
 .wsx .drop.over { background: color-mix(in srgb, var(--ok) 14%, var(--deck)); }
 .wsx .drop b { font-size: 16px; }

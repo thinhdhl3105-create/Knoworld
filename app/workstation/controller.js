@@ -8,6 +8,7 @@ import { WS_HTML } from './view';
 import { mountCouncil } from './council'; // v99
 import { mountYearbook } from './yearbook'; // v116
 import { mountGiaoVu } from './giaovu'; // v122
+import * as hd from '@/lib/workstation/hoidong'; // v126: lớp của Phòng Hội Đồng cho Phòng Chấm Thi
 
 export function mountWorkStation(host) {
 host.innerHTML = WS_HTML;
@@ -438,9 +439,96 @@ $('rosterFile').addEventListener('change', async (e) => {
     const m = new Map(), list = [];
     data.forEach((r) => { const id = (sttCol ? r[1] : r[0]).replace(/\s+/g, ''), nm = sttCol ? r[2] || '' : r[1] || ''; if (!id || m.has(id)) return; m.set(id, nm); list.push([id, nm, sttCol ? +r[0] : null]); });
     if (!m.size) return toast('Không thấy sinh viên nào. Mẫu: cột A MSSV, cột B Họ tên — hoặc cột A STT, cột B MSSV, cột C Họ tên.');
-    ROSTER = m; rebuildStt(list); rosterSample = false; rosterText(); RESULTS.forEach(evaluate); renderGrade(); saveExamSoon(0); RESULTS.forEach((r) => persistResult(r)); toast(`Đã nạp ${m.size} sinh viên.`);
+    if (EXAM.hdClass) { EXAM.hdClass = null; EXAM.hdAsm = null; toast('Đã bỏ liên kết lớp Phòng Hội Đồng, dùng danh sách từ file.'); }
+    ROSTER = m; rebuildStt(list); rosterSample = false; rosterText(); renderHdLink(); RESULTS.forEach(evaluate); renderGrade(); saveExamSoon(0); RESULTS.forEach((r) => persistResult(r)); toast(`Đã nạp ${m.size} sinh viên.`);
   } catch (err) { toast('Không đọc được file: ' + err.message); }
 });
+/* ---------- v126: chọn lớp từ Phòng Hội Đồng ----------
+   Danh sách SV lấy từ hồ sơ lớp (ws_gradebooks); phiếu MSSV ngoài lớp vào "Cần xem";
+   điểm phiếu máy chấm rõ / đã duyệt tự ghi vào một cột "Nhập điểm" của lớp. Lưu liên kết kèm trong versions (không thêm cột). */
+let HD = null, hdInfo = '', syncT = null, syncing = false, syncAgain = false;
+const keyM = (v) => String(v == null ? '' : v).replace(/\s+/g, '').replace(/^0+(?=\d)/, '');
+const hdManual = (c) => (c?.asm || []).filter((A) => A.type === 'manual');
+const hdCls = () => (HD || []).find((c) => c.id === EXAM.hdClass) || null;
+async function loadHD() {
+  if (!LIVE || !hd.hdReady()) { HD = HD || []; return HD; }
+  try { HD = (await hd.loadAll()).classes; } catch (e) { HD = HD || []; if (!e.missing) toast(e.message); }
+  return HD;
+}
+function rosterFromClass(c) {
+  const m = new Map(), list = [];
+  (c.students || []).forEach((s) => { const id = String(s.mssv || '').replace(/\s+/g, ''); if (!id || m.has(id)) return; m.set(id, s.name || ''); list.push([id, s.name || '', list.length + 1]); });
+  ROSTER = m; rebuildStt(list); rosterSample = false;
+}
+const hdBox = document.createElement('div');
+hdBox.className = 'hdlink';
+hdBox.innerHTML = '<div class="hdlink-row"><label class="exampick"><span>Lớp chấm (Phòng Hội Đồng)</span><select class="in" id="hdClassSel" aria-label="Chọn lớp từ Phòng Hội Đồng"></select></label>'
+  + '<label class="exampick"><span>Lưu điểm vào cột</span><select class="in" id="hdAsmSel" aria-label="Cột điểm của lớp"></select></label>'
+  + '<button class="btn sm ghost" type="button" id="hdReload" title="Tải lại danh sách lớp từ Phòng Hội Đồng">↻</button></div><p class="hint" id="hdInfo"></p>';
+$('drop').before(hdBox);
+function renderHdLink() {
+  const cs = $('hdClassSel'), as = $('hdAsmSel'); if (!cs) return;
+  const c = hdCls(), list = HD || [];
+  cs.innerHTML = `<option value="">${HD ? (list.length ? '— Chưa chọn lớp (dùng file Excel) —' : '— Phòng Hội Đồng chưa có lớp —') : 'Đang tải danh sách lớp…'}</option>`
+    + list.map((x) => `<option value="${esc(x.id)}"${x.id === EXAM.hdClass ? ' selected' : ''}>${esc(x.name || 'Lớp')}${x.course ? ' · ' + esc(x.course) : ''} · ${(x.students || []).length} SV</option>`).join('')
+    + (EXAM.hdClass && !c && HD ? `<option value="${esc(EXAM.hdClass)}" selected>${esc(EXAM.className || 'Lớp')} (không còn ở Phòng Hội Đồng)</option>` : '');
+  cs.disabled = !LIVE;
+  const man = hdManual(c);
+  as.innerHTML = `<option value="">${c ? (man.length ? '— Không tự lưu —' : '— Lớp chưa có cột nhập điểm —') : '— Chọn lớp trước —'}</option>`
+    + man.map((A) => `<option value="${esc(A.id)}"${A.id === EXAM.hdAsm ? ' selected' : ''}>${esc(A.short || '?')} · ${esc(A.name || '')} · ${A.weight ?? ''}%</option>`).join('');
+  as.disabled = !c || !man.length;
+  const A = man.find((x) => x.id === EXAM.hdAsm);
+  hdBox.classList.toggle('on', !!c);
+  $('hdInfo').textContent = !LIVE ? 'Cần kết nối Supabase để chọn lớp từ Phòng Hội Đồng.'
+    : !c ? (EXAM.hdClass && HD ? 'Lớp đã liên kết không còn ở Phòng Hội Đồng, máy đang dùng danh sách đã lưu kèm bài thi.' : 'Chọn lớp để máy đối chiếu phiếu với danh sách lớp và lưu điểm thẳng vào hồ sơ lớp.')
+    : `Đối chiếu ${ROSTER.size} SV của lớp ${c.name}. Phiếu có MSSV ngoài lớp sẽ vào mục "Cần xem".`
+      + (A ? ` Điểm của phiếu máy chấm rõ hoặc đã duyệt tự ghi vào cột ${A.short} (phiếu "Cần xem" ghi sau khi thầy duyệt).` : ' Chọn cột điểm để tự lưu điểm vào lớp.')
+      + (hdInfo ? ' ' + hdInfo : '');
+  const fc = $('fClass'); if (fc) { fc.readOnly = !!c; fc.title = c ? 'Lớp lấy từ Phòng Hội Đồng — đổi ở Phòng Chấm Thi' : ''; }
+}
+$('hdClassSel').addEventListener('change', (e) => {
+  const c = (HD || []).find((x) => x.id === e.target.value);
+  if (!c) { EXAM.hdClass = null; EXAM.hdAsm = null; hdInfo = ''; renderHdLink(); saveExamSoon(0); return toast('Đã bỏ liên kết lớp. Danh sách SV hiện tại vẫn giữ.'); }
+  EXAM.hdClass = c.id; EXAM.hdAsm = null; hdInfo = '';
+  rosterFromClass(c); EXAM.className = c.name || EXAM.className; if (!EXAM.course && c.course) EXAM.course = c.course;
+  if ($('fClass')) $('fClass').value = EXAM.className;
+  RESULTS.forEach(evaluate); renderGrade(); renderExamSel(); saveExamSoon(0); RESULTS.forEach((r) => persistResult(r));
+  const out = RESULTS.filter((r) => !r.sim && !r.error && r.mssv && !/\?|^STT /.test(r.mssv) && !ROSTER.has(r.mssv)).length;
+  toast(`Đã chọn lớp ${c.name}: ${ROSTER.size} SV.${out ? ` ${out} phiếu có MSSV ngoài lớp.` : ''}${hdManual(c).length ? ' Chọn cột để lưu điểm.' : ''}`);
+});
+$('hdAsmSel').addEventListener('change', (e) => {
+  EXAM.hdAsm = e.target.value || null; hdInfo = ''; renderHdLink(); saveExamSoon(0);
+  if (EXAM.hdAsm) syncSoon(0);
+});
+$('hdReload').addEventListener('click', async () => { await refreshHD(); toast('Đã tải lại danh sách lớp.'); });
+async function refreshHD() {
+  await loadHD(); const c = hdCls();
+  if (c) { rosterFromClass(c); RESULTS.forEach(evaluate); renderGrade(); } else renderHdLink();
+}
+function syncSoon(d = 1500) { if (!LIVE || !EXAM.hdClass || !EXAM.hdAsm) return; clearTimeout(syncT); syncT = setTimeout(syncScores, d); }
+async function syncScores() {
+  if (syncing) { syncAgain = true; return; }
+  const examId = EXAM.id, cid = EXAM.hdClass, aid = EXAM.hdAsm; if (!cid || !aid) return;
+  syncing = true; hdInfo = 'Đang lưu điểm vào Phòng Hội Đồng…'; renderHdLink();
+  try {
+    // Phòng Hội Đồng đang mở giữ bản cũ của lớp: đóng (ghi nốt thay đổi) rồi mới đọc lại, để không ghi đè lẫn nhau
+    if (council) { const vis = !root.querySelector('[data-panel="council"]').hidden; council.destroy(); council = null; await new Promise((r) => setTimeout(r, 1200)); if (vis) renderCouncil(); }
+    const c = await hd.getGradebook(cid); if (!c) throw new Error('không thấy lớp này ở Phòng Hội Đồng.');
+    const A = (c.asm || []).find((x) => x.id === aid && x.type === 'manual'); if (!A) throw new Error('cột điểm đã chọn không còn trong lớp.');
+    if (EXAM.id !== examId) return;
+    A.scores = A.scores || {};
+    const best = new Map();
+    RESULTS.forEach((r) => { if (r.sim || r.score == null || (r.status !== 'ok' && r.status !== 'done')) return; const k = keyM(r.mssv); if (!k) return; const b = best.get(k); if (!b || (r.reviewed && !b.reviewed)) best.set(k, r); });
+    let ok = 0, changed = 0;
+    (c.students || []).forEach((s) => { const r = best.get(keyM(s.mssv)); if (!r) return; const v = Math.max(0, Math.min(10, Math.round(+r.score * 100) / 100)); ok++; if (A.scores[s.id] !== v) { A.scores[s.id] = v; changed++; } });
+    if (changed) await hd.saveGradebook(c);
+    HD = (HD || []).map((x) => (x.id === c.id ? c : x));
+    const wait = RESULTS.filter((r) => !r.sim && r.status === 'warn').length;
+    const t = new Date(); hdInfo = `Đã lưu ${ok}/${(c.students || []).length} điểm vào cột ${A.short} lúc ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}${wait ? `, ${wait} phiếu chờ duyệt` : ''}.`;
+    if (changed) setSave('Đã lưu');
+  } catch (e) { hdInfo = 'Chưa lưu được điểm vào Phòng Hội Đồng: ' + e.message; setSave('Lỗi lưu', true); }
+  finally { syncing = false; renderHdLink(); if (syncAgain) { syncAgain = false; syncSoon(300); } }
+}
 function thumbOf(src) { const c = document.createElement('canvas'), w = 120, h = Math.round(w * src.height / src.width); c.width = w; c.height = h; c.getContext('2d').drawImage(src, 0, 0, w, h); return c.toDataURL('image/jpeg', 0.7); }
 function setProg(i, total, txt) { $('prog').hidden = !total; $('prog').firstElementChild.style.width = total ? (100 * i / total) + '%' : '0'; $('progTxt').textContent = txt || ''; }
 
@@ -453,7 +541,7 @@ async function gradeSource(src, label, truth) {
   if (LIVE && !res.sim) {
     try {
       if (res.omr) { const blob = await new Promise((ok) => res.omr.canvas.toBlob(ok, 'image/jpeg', 0.72)); res.image_path = await store.uploadImage(`${EXAM.id}/${res.uuid}.jpg`, blob); }
-      await store.saveResult(resultRow(res)); setSave('Đã lưu');
+      await store.saveResult(resultRow(res)); setSave('Đã lưu'); syncSoon();
     } catch (e) { setSave('Lỗi lưu', true); toast(e.message); }
   }
 }
@@ -539,7 +627,7 @@ function evaluate(res) {
 }
 const STATUS = { ok: ['ok', 'Máy chấm'], warn: ['warn', 'Cần xem'], done: ['done', 'Đã duyệt'], bad: ['bad', 'Không đọc được'] };
 function renderGrade() {
-  rosterText();
+  rosterText(); renderHdLink();
   const has = RESULTS.length > 0;
   ['gStats', 'gFilters', 'gTableWrap'].forEach((id) => { $(id).hidden = !has; });
   if (!has) return;
@@ -773,7 +861,7 @@ function renderGiaoVu() {
   giaovu = mountGiaoVu(root.querySelector('[data-panel="giaovu"]'), { toast, setSave, scroller: $('wsBody'), openPanel, onGradebook: () => { council?.destroy(); council = null; } });
 }
 cleanups.push(() => { giaovu?.destroy(); giaovu = null; });
-const RENDER = { bank: renderBank, print: renderPrint, grade: renderGrade, report: renderReport, archive: renderArchive, council: renderCouncil, yearbook: renderYearbook, giaovu: renderGiaoVu };
+const RENDER = { bank: renderBank, print: renderPrint, grade: () => { renderGrade(); refreshHD(); }, report: renderReport, archive: renderArchive, council: renderCouncil, yearbook: renderYearbook, giaovu: renderGiaoVu };
 
 /* ---------- lưu Supabase ---------- */
 let saveT = null;
@@ -782,7 +870,7 @@ function examToRow() {
   return {
     id: EXAM.id, title: EXAM.title, course: EXAM.course, class_name: EXAM.className, exam_date: EXAM.date || null, minutes: EXAM.minutes,
     codes: EXAM.versions, seed: EXAM.seed, shuffle_q: OPTS.shuffleQ, shuffle_o: OPTS.shuffleO,
-    bank: BANK, versions: VERSIONS.map((v) => ({ ...v, lang: EXAM.lang || 'vi', sheet: sheetN(), print: printOpts(EXAM), idMode: OPTS.idMode, note: EXAM.note ?? null, noteEn: EXAM.noteEn ?? null })), roster: rosterRows(),
+    bank: BANK, versions: VERSIONS.map((v) => ({ ...v, lang: EXAM.lang || 'vi', sheet: sheetN(), print: printOpts(EXAM), idMode: OPTS.idMode, note: EXAM.note ?? null, noteEn: EXAM.noteEn ?? null, hdClass: EXAM.hdClass || null, hdAsm: EXAM.hdAsm || null })), roster: rosterRows(),
   };
 }
 function examFromRow(row) {
@@ -790,6 +878,7 @@ function examFromRow(row) {
     id: row.id, title: row.title || 'Bài kiểm tra', course: row.course || '', className: row.class_name || '', date: row.exam_date || '',
     minutes: row.minutes || 45, versions: row.codes?.length ? row.codes : [101, 102, 103, 104], seed: row.seed ?? 2026,
     lang: (Array.isArray(row.versions) && row.versions[0]?.lang) || 'vi',
+    hdClass: (Array.isArray(row.versions) && row.versions[0]?.hdClass) || null, hdAsm: (Array.isArray(row.versions) && row.versions[0]?.hdAsm) || null, // v126: lớp + cột điểm Phòng Hội Đồng
     print: (Array.isArray(row.versions) && row.versions[0]?.print) || null,
     note: Array.isArray(row.versions) && row.versions[0]?.note != null ? row.versions[0].note : null, noteEn: Array.isArray(row.versions) && row.versions[0]?.noteEn != null ? row.versions[0].noteEn : null, // v114: bố cục / cỡ chữ / font đề // v108: ngôn ngữ đề lưu kèm trong versions (không cần thêm cột)
   };
@@ -840,7 +929,7 @@ function persistResult(r) {
   clearTimeout(persistT.get(r.uuid)); setSave('Đang lưu…');
   const row = resultRow(r);
   persistT.set(r.uuid, setTimeout(async () => {
-    try { await store.saveResult(row); setSave('Đã lưu'); } catch (e) { setSave('Lỗi lưu', true); toast(e.message); }
+    try { await store.saveResult(row); setSave('Đã lưu'); syncSoon(); } catch (e) { setSave('Lỗi lưu', true); toast(e.message); }
   }, 500));
 }
 // nút xoá: bấm lần đầu đổi thành "Bấm lần nữa…", bấm lần hai mới xoá
@@ -871,7 +960,8 @@ async function refreshExams() { if (LIVE) { EXAMS = await store.listExams(); } r
 async function loadExam(id) {
   setSave('Đang tải…');
   const row = await store.getExam(id);
-  examFromRow(row);
+  examFromRow(row); hdInfo = ''; clearTimeout(syncT);
+  if (EXAM.hdClass) { await loadHD(); const c = hdCls(); if (c) rosterFromClass(c); } else if (!HD) loadHD().then(renderHdLink);
   RESULTS = []; seq = 0; cur = null; pv = 'sheet'; $('modal').hidden = true; $('simNote').hidden = true; setProg(0, 0, '');
   RESULTS = (await store.listResults(id)).map(resultFromRow); RESULTS.forEach(evaluate);
   renderExamSel(); rosterText(); setSave('Đã lưu');
