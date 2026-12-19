@@ -897,3 +897,38 @@
 .wsx .gvx .gv-feed div span:last-child{color:var(--ok)}
 @media (max-width:760px){.wsx .gvx .gv-pj{grid-template-columns:1fr;justify-items:center;text-align:center;gap:18px}.wsx .gvx .gv-code{font-size:42px}.wsx .gvx .gv-pjn{justify-content:center}}
 .wsx .gvx .acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+
+/* v127: Hội Trường Tốt Nghiệp */
+.wsx .tnh{--tn:#e7c27a}
+.wsx .tnh .tn-root{display:grid;gap:16px}
+.wsx .tnh .tn-banner{border:1px solid color-mix(in srgb,var(--warn) 45%,transparent);background:color-mix(in srgb,var(--warn) 8%,transparent);color:var(--warn);border-radius:10px;padding:12px 14px;font-size:13.5px}
+.wsx .tnh .tn-banner code{font-family:var(--f-mono)}
+.wsx .tnh .tn-chips{display:flex;gap:6px;flex-wrap:wrap}
+.wsx .tnh .tn-chip{border:1px solid var(--rule);background:var(--deck-2);border-radius:10px;padding:7px 11px;text-align:left;display:grid;gap:1px;color:var(--fg)}
+.wsx .tnh .tn-chip b{font-size:13px}.wsx .tnh .tn-chip small{color:var(--muted);font-size:11px}
+.wsx .tnh .tn-chip.on{border-color:var(--tn);box-shadow:0 0 0 1px var(--tn) inset}
+.wsx .tnh .tn-dot{color:var(--ok);font-weight:600;font-size:11px}
+.wsx .tnh .tn-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px 14px;align-items:end}
+.wsx .tnh .tn-form .wide{grid-column:1/-1}
+.wsx .tnh .tn-top{display:grid;grid-template-columns:minmax(0,300px) 1fr;gap:16px;align-items:center}
+.wsx .tnh .tn-hall svg{display:block;width:100%;height:auto}
+.wsx .tnh .tn-stat{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}
+.wsx .tnh .tn-stat>div{background:var(--deck-2);border:1px solid var(--rule);border-radius:10px;padding:10px 12px}
+.wsx .tnh .tn-stat b{display:block;font-family:var(--f-display);font-size:26px;line-height:1.1;color:var(--tn)}
+.wsx .tnh .tn-stat span{color:var(--muted);font-size:12px}
+.wsx .tnh .tn-open{grid-column:1/-1;font-weight:600}
+.wsx .tnh .tn-tabs{flex-wrap:wrap}
+.wsx .tnh .tn-note{margin-top:12px}
+.wsx .tnh .tn-ok{color:var(--ok);font-weight:600;white-space:nowrap}
+.wsx .tnh .tn-lines textarea{width:100%;min-width:260px;resize:vertical}
+.wsx .tnh .tn-notes{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
+.wsx .tnh .tn-n{background:#fff8d6;color:#1d1d24;border-radius:10px;padding:12px;display:grid;gap:6px}
+.wsx .tnh .tn-n:nth-child(4n+2){background:#ffe1ea}.wsx .tnh .tn-n:nth-child(4n+3){background:#dcf3d8}.wsx .tnh .tn-n:nth-child(4n){background:#dde9ff}
+.wsx .tnh .tn-n p{margin:0;font-size:14px}.wsx .tnh .tn-n small{color:#55606a;font-size:11.5px}
+.wsx .tnh .tn-n.off{opacity:.5}
+.wsx .tnh .tn-n .btn{color:#1d1d24;border-color:#0002;background:#fff8}
+.wsx .tnh .tn-share{display:grid;grid-template-columns:auto 1fr;gap:16px;align-items:center}
+.wsx .tnh .tn-qr{background:#fff;padding:8px;border-radius:10px;min-width:166px;min-height:166px;display:grid;place-items:center;color:#000;font-size:11px}
+.wsx .tnh .tn-qr img{display:block}
+@media (max-width:640px){.wsx .tnh .tn-top,.wsx .tnh .tn-share{grid-template-columns:1fr}}
+.wsx .tnh .tn-tabs button{font-family:var(--f-body);font-weight:600}

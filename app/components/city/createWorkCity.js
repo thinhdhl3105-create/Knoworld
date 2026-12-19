@@ -32,6 +32,9 @@ export const WS_DISTRICTS = [
   // v122: ốc đảo phía bắc — Phòng Giáo Vụ (điểm danh, cổng chấm công, bảng đèn sĩ số)
   { id: 'giaovu', name: 'Phòng Giáo Vụ', short: 'Giáo Vụ', color: '#9fe870', tag: '✓', cx: 0, cz: -86, size: 24, island: true,
     desc: 'Văn phòng giáo vụ với cổng chấm công và bảng đèn sáng theo sĩ số. Điểm danh từng buổi (có phép, trễ, đầu giờ ★ để cộng điểm), duyệt phiếu xin nghỉ, chiếu QR đổi mã mỗi 20 giây, xem ai đã vào trang điểm danh và đổ điểm sang Phòng Hội Đồng. Sinh viên xem ở /diem-danh.' },
+  // v127: ốc đảo góc đông bắc — Hội Trường Tốt Nghiệp (quà tốt nghiệp: phim 3D hành trình đại học, sinh viên xem ở /tot-nghiep)
+  { id: 'gradhall', name: 'Hội Trường Tốt Nghiệp', short: 'Tốt Nghiệp', color: '#e7c27a', tag: '❖', cx: 74, cz: -74, size: 22, island: true,
+    desc: 'Hội trường đỏ thắm có chiếc mũ cử nhân khổng lồ trên mái. Món quà tốt nghiệp cho cả lớp: mỗi bạn quét QR kèm thư, tự đi qua cổng trường, hành lang các phòng học, vào phòng chiếu Graduation Ceremony chỉ có một ghế và xem bộ phim về hành trình đại học của chính mình. Viết lời riêng cho từng bạn, in thẻ QR, xem ai đã xem và bảng lời nhắn của lớp. Sinh viên vào ở /tot-nghiep.' },
 ];
 
 export function createWorkCity(root, opts = {}) {
@@ -72,7 +75,7 @@ export function createWorkCity(root, opts = {}) {
   const HOME_T = new THREE.Vector3(0, -2, 0);
   camera.position.copy(HOME_T).add(CAM_DIR);
   let vBase = 100, aspect = 1;
-  const homeZoom = () => Math.min(vBase * aspect / 232, vBase / 150) * (RW() < 500 ? 1.35 : 1);
+  const homeZoom = () => Math.min(vBase * aspect / 252, vBase / 150) * (RW() < 500 ? 1.35 : 1);
   function fit() {
     aspect = RW() / RH();
     vBase = Math.max(100, 170 / aspect);
@@ -634,6 +637,65 @@ export function createWorkCity(root, opts = {}) {
     lamp(x0 + 2.2, Y, z0 + 9.8, null, g); bench(x0 - 9.5, Y, z0 + 3.5, Math.PI / 2, g);
   }
 
+  // ---------- v127: Hội Trường Tốt Nghiệp = hội trường đỏ thắm + mũ cử nhân khổng lồ xoay trên mái + màn LED tân cử nhân + thảm đỏ ----------
+  {
+    const d = D.gradhall, g = groups.gradhall, x0 = d.cx, z0 = d.cz, c = d.color;
+    // cầu chéo từ góc đông bắc khuôn viên ra đảo
+    const bxm = (HALF + x0 - d.size / 2) / 2 + 0.5, bzm = -bxm, BL = Math.hypot(x0 - d.size / 2 - HALF, x0 - d.size / 2 - HALF) + 4;
+    const br = box(bxm, -0.25, bzm, BL, 0.35, 4.2, '#cfc5b0', g); br.rotation.y = Math.PI / 4;
+    for (const sz of [-1, 1]) { const r = box(bxm + sz * 1.45, 0.1, bzm + sz * 1.45, BL, 0.7, 0.12, TRIM, g); r.rotation.y = Math.PI / 4; }
+    // thảm đỏ từ cầu tới cửa hội trường
+    const cp = box(x0 - 4.6, Y + 0.01, z0 + 4.6, 12.5, 0.04, 2, '#a3192b', g, true); cp.rotation.y = Math.PI / 4;
+    // thân hội trường
+    const hx = x0 - 1, hz = z0 - 3.2, RED = '#8a1c2c', GOLD = '#d9b45a';
+    box(hx, Y, hz + 0.4, 15, 0.45, 11, CREAM, g); box(hx, Y + 0.45, hz + 0.2, 14, 0.4, 10.2, TRIM, g);
+    box(hx, Y + 0.85, hz - 0.6, 12, 6.2, 7.6, RED, g); windows(hx, Y + 0.85, hz - 0.6, 12, 6.2, 7.6, 'warm', 0.65);
+    for (let k = 0; k < 6; k++) { cyl(hx - 5 + k * 2, Y + 0.85, hz + 3.7, 0.34, 5.8, '#f1e3c4', g, 12); box(hx - 5 + k * 2, Y + 6.55, hz + 3.7, 0.9, 0.25, 0.9, GOLD, g); }
+    box(hx, Y + 6.8, hz + 0.8, 13.4, 0.55, 9.4, '#6a1220', g);
+    nbox(hx, Y + 6.8, hz + 5.52, 13.4, 0.08, 0.04, c, g);
+    gable(hx, Y + 7.35, hz + 0.8, 13.4, 9.4, 2.2, '#2a1630', g);
+    // biển Graduation Ceremony + màn LED tân cử nhân trên mặt tiền
+    const sg = signPlane('GRADUATION CEREMONY', 7.4, 0.7, '#f3d796', '#0e1430', g); sg.position.set(hx, Y + 7.07, hz + 5.53);
+    const led = canvasTex(512, 256, (x, w, h) => {
+      const rg = x.createRadialGradient(w * 0.35, h * 0.5, 10, w * 0.4, h * 0.5, w * 0.7); rg.addColorStop(0, '#5a0f1a'); rg.addColorStop(1, '#14040a'); x.fillStyle = rg; x.fillRect(0, 0, w, h);
+      x.strokeStyle = 'rgba(231,194,122,.4)'; x.lineWidth = 3; for (let i = 0; i < 4; i++) { x.beginPath(); x.arc(-40, h + 30, 120 + i * 34, -1.2, -0.2); x.stroke(); }
+      x.fillStyle = '#e7c27a'; x.font = '600 22px serif'; x.fillText('LỄ TỐT NGHIỆP', 26, 58);
+      x.font = 'italic 700 44px serif'; x.fillText('Tân Cử Nhân', 26, 116);
+      x.fillStyle = '#fff'; x.font = '700 28px "Space Grotesk", sans-serif'; x.fillText('HOA SEN UNIVERSITY', 26, 170);
+      x.fillStyle = '#15151c'; x.beginPath(); x.moveTo(330, 96); x.lineTo(410, 66); x.lineTo(490, 96); x.lineTo(410, 126); x.closePath(); x.fill();
+      x.fillStyle = '#f1c9a5'; x.beginPath(); x.arc(410, 150, 42, 0, 7); x.fill(); x.fillStyle = '#1b2557'; x.beginPath(); x.ellipse(410, 260, 80, 70, 0, Math.PI, 0); x.fill();
+      x.fillStyle = '#e7c27a'; x.fillRect(470, 96, 4, 40);
+    });
+    const lm = new THREE.Mesh(planeG, new THREE.MeshBasicMaterial({ map: led })); lm.scale.set(6.4, 3.2, 1); lm.position.set(hx, Y + 4.1, hz + 3.25); g.add(lm);
+    // màn LED thứ hai + biển ở mặt đông (mặt nhìn rõ nhất từ góc máy)
+    const lm2 = new THREE.Mesh(planeG, new THREE.MeshBasicMaterial({ map: led })); lm2.scale.set(6.4, 3.2, 1); lm2.rotation.y = Math.PI / 2; lm2.position.set(hx + 6.06, Y + 3.6, hz - 0.6); g.add(lm2);
+    nbox(hx + 6.04, Y + 1.85, hz - 0.6, 0.06, 0.08, 6.8, c, g); nbox(hx + 6.04, Y + 5.35, hz - 0.6, 0.06, 0.08, 6.8, c, g);
+    const sg2 = signPlane('GRADUATION CEREMONY', 7.4, 0.7, '#f3d796', '#0e1430', g); sg2.rotation.y = Math.PI / 2; sg2.position.set(hx + 6.72, Y + 7.07, hz + 0.8);
+    box(hx, Y + 0.85, hz + 3.12, 2.4, 2.2, 0.2, '#3a0a14', g, true); glow(hx, Y + 1.9, hz + 3.6, 3.4, c, g, 0.45);
+    // mũ cử nhân khổng lồ xoay trên mái
+    const cap = new THREE.Group(); cap.position.set(hx, Y + 10.2, hz + 0.8); g.add(cap);
+    cyl(0, -1.1, 0, 1.6, 1.1, '#1d1d26', cap, 16, 1.4);
+    const top = box(0, 0, 0, 5, 0.3, 5, '#15151c', cap); top.rotation.y = Math.PI / 4;
+    nbox(0, 0.3, 0, 0.5, 0.18, 0.5, GOLD, cap);
+    const tas = new THREE.Group(); tas.position.set(0, 0.3, 0); cap.add(tas); box(1.7, -0.02, 0, 3.4, 0.08, 0.08, GOLD, tas, true); box(3.4, -1.6, 0, 0.22, 1.6, 0.22, GOLD, tas, true);
+    anims.push((t) => { cap.rotation.y = t * 0.35; cap.position.y = Y + 10.2 + Math.sin(t * 1.2) * 0.25; tas.rotation.y = Math.sin(t * 0.9) * 0.3; });
+    glow(hx, Y + 10.4, hz + 0.8, 9, c, g, 0.25);
+    // tân cử nhân trước sân, mũ nhỏ tung lên rồi rơi xuống
+    const tossed = [];
+    [[-4.5, 6.6], [-3, 7.4], [2.6, 6.8], [4, 7.6], [5.4, 6.4], [-6, 5.4]].forEach(([ox, oz], i) => {
+      const p = person(x0 + ox, z0 + oz, '#1b2557', g); p.rotation.y = Math.PI * 0.85 + (i % 3) * 0.3; p.scale.setScalar(0.85);
+      const mc = box(x0 + ox, Y + 1.62, z0 + oz, 0.62, 0.08, 0.62, '#15151c', g, true); mc.rotation.y = Math.PI / 4; tossed.push({ m: mc, y: Y + 1.62, ph: i * 0.9 });
+    });
+    anims.push((t) => { tossed.forEach((o) => { const k = (t * 0.45 + o.ph) % 3; const up = k < 1.2 ? Math.sin((k / 1.2) * Math.PI) * 3.2 : 0; o.m.position.y = o.y + up; o.m.rotation.x = up > 0 ? t * 6 : 0; }); });
+    // pháo giấy lơ lửng + chữ
+    [['Chúc mừng!', -2, 14.2], ['Tân cử nhân', 5, 12.2]].forEach(([t, ox, oy], i) => { const sp = textSprite(t, ['#e7c27a', '#ff9ec7'][i], 1.05, g); sp.position.set(x0 + ox, Y + oy, z0 + 2 + i * 2); bobbers.push({ o: sp, y: Y + oy, amp: 0.3 + i * 0.1 }); });
+    const CONF = ['#d0202e', '#e7c27a', '#ffffff', '#3b6fe0', '#f6c6d6'];
+    for (let i = 0; i < 22; i++) { const f = nbox(x0 - 8 + rand() * 16, Y + 8 + rand() * 6, z0 - 6 + rand() * 14, 0.18, 0.28, 0.04, pick(CONF), g); bobbers.push({ o: f, y: f.position.y, amp: 0.6 + rand() * 0.6, ph: rand() * 6 }); spinners.push({ o: f, ax: "y", v: 1 + rand() * 2 }); }
+    for (const sx of [-1, 1]) { const fl = cyl(x0 - 1 + sx * 3.4, Y, z0 + 2.6, 0.45, 0.5, '#d9d2c4', g, 10); fl.castShadow = false; for (let k = 0; k < 5; k++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), mat(['#f6c6d6', '#ffffff', '#e98aa8'][k % 3])); b.position.set(x0 - 1 + sx * 3.4 + Math.sin(k * 1.3) * 0.25, Y + 0.7 + (k % 2) * 0.15, z0 + 2.6 + Math.cos(k * 1.3) * 0.25); g.add(b); } }
+    tree(x0 + 9, Y, z0 + 8.5, g, 1.1); tree(x0 + 9.2, Y, z0 - 8.6, g, 1.1); tree(x0 - 9, Y, z0 - 8.6, g, 0.9);
+    lamp(x0 - 3.2, Y, z0 + 9.2, '#ffe2b0', g); lamp(x0 + 1.4, Y, z0 + 9.2, '#ffe2b0', g); bench(x0 + 8.4, Y, z0 + 2, Math.PI / 2, g);
+  }
+
   // ---------- v99: Phòng Hội Đồng = hội trường cột cổ điển + sân khấu thuyết trình + bàn hội đồng giám khảo ----------
   function person(x, z, col, parent) {
     const p = new THREE.Group(); p.position.set(x, Y, z); parent.add(p);
@@ -972,7 +1034,7 @@ export function createWorkCity(root, opts = {}) {
 
   // ================= nhãn khu, chọn, bay tới =================
   const labelsEl = $('labels'), tip = $('tip');
-  const LBL_Y = { hub: 24, bank: 17, print: 10, grade: 10.5, report: 12.5, council: 13.5, archive: 12.5, yearbook: 14, giaovu: 12 };
+  const LBL_Y = { hub: 24, bank: 17, print: 10, grade: 10.5, report: 12.5, council: 13.5, archive: 12.5, yearbook: 14, giaovu: 12, gradhall: 15.5 };
   const v3 = new THREE.Vector3();
   for (const d of DL) {
     const l = document.createElement('button'); l.type = 'button'; l.className = 'ccx-lbl' + (d.id === 'hub' ? ' hub' : '') + (d.empty ? ' empty' : '');

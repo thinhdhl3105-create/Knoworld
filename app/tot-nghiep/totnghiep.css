@@ -1,0 +1,96 @@
+/* v127: Hội Trường Tốt Nghiệp — trang /tot-nghiep. Mọi selector nằm trong .tnx */
+.tnx{color-scheme:dark;--red:#d0202e;--gold:#e7c27a;--ink:#f6f1ea;--bg:#07060c;position:fixed;inset:0;z-index:70;background:var(--bg);color:var(--ink);font:16px/1.55 "Be Vietnam Pro",system-ui,sans-serif;overflow:hidden}
+.tnx *{box-sizing:border-box;min-width:0}
+.tnx [hidden]{display:none!important}
+.tnx canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+.tnx button{font:inherit;cursor:pointer}
+.tnx button:focus-visible,.tnx input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.tnx .layer{position:fixed;inset:0;pointer-events:none}
+.tnx #intro{position:fixed;inset:0;display:grid;place-items:center;padding:24px max(5vw,16px);background:linear-gradient(180deg,rgba(7,6,12,0) 30%,rgba(7,6,12,.75))}
+.tnx .card{pointer-events:auto;width:min(440px,100%);background:rgba(18,14,24,.78);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.12);border-radius:22px;padding:26px 24px 22px;box-shadow:0 30px 80px rgba(0,0,0,.45)}
+.tnx .card h1{font:600 clamp(30px,6vw,42px)/1.05 "Playfair Display",Georgia,serif;margin:0 0 6px}
+.tnx .card p{margin:0 0 18px;color:#cfc7d8;font-size:15px}
+.tnx label{display:block;font-size:13px;color:#bdb4c9;margin:14px 0 6px}
+.tnx input[type=text]{width:100%;font:16px "Be Vietnam Pro",sans-serif;padding:12px 14px;border-radius:12px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:var(--ink)}
+.tnx .sw{display:flex;gap:10px;flex-wrap:wrap}
+.tnx .sw button{width:44px;height:44px;border-radius:50%;border:2px solid transparent;box-shadow:inset 0 0 0 2px rgba(0,0,0,.25)}
+.tnx .sw button[aria-pressed=true]{border-color:var(--gold)}
+.tnx .seg{display:flex;gap:8px}
+.tnx .seg button{flex:1;min-height:44px;border-radius:12px;border:1px solid rgba(255,255,255,.18);background:transparent;color:var(--ink)}
+.tnx .seg button[aria-pressed=true]{background:var(--ink);color:#1a1420;border-color:var(--ink)}
+.tnx .go{margin-top:22px;width:100%;min-height:52px;border:0;border-radius:14px;background:var(--red);color:#fff;font-weight:800;font-size:17px;box-shadow:0 10px 30px rgba(208,32,46,.45)}
+.tnx .note{margin-top:12px;font-size:13px;color:#9d93ab;text-align:center}
+.tnx .bar{position:fixed;left:0;right:0;height:9vh;background:#000;transition:transform 1.2s ease}
+.tnx #topbar{top:0;transform:translateY(-100%)}
+.tnx #botbar{bottom:0;transform:translateY(100%)}
+.tnx.film #topbar,.tnx.film #botbar{transform:none}
+.tnx #sub{position:fixed;left:50%;bottom:calc(9vh + 18px);transform:translateX(-50%);width:min(760px,calc(100% - 32px));text-align:center;font-weight:600;font-size:clamp(17px,2.6vw,24px);text-shadow:0 2px 14px rgba(0,0,0,.8);opacity:0;transition:opacity .6s}
+.tnx #sub.on{opacity:1}
+.tnx #ctrl{position:fixed;top:calc(9vh + 12px);right:max(16px,env(safe-area-inset-right,0px));display:none;gap:8px;pointer-events:auto}
+.tnx.film #ctrl,.tnx.playing #ctrl{display:flex}
+.tnx.playing #ctrl{top:max(12px,env(safe-area-inset-top,0px))}
+.tnx #hint{pointer-events:none;position:fixed;left:50%;top:max(14px,env(safe-area-inset-top,0px));transform:translateX(-50%);max-width:calc(100% - 200px);padding:10px 16px;border-radius:14px;background:rgba(10,8,16,.62);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);text-align:center;font-weight:600;font-size:15px;line-height:1.35;opacity:0;transition:opacity .5s}
+.tnx #hint small{display:block;font-weight:400;font-size:13px;color:#cfc7d8}
+.tnx #hint.on{opacity:1}
+@media(max-width:600px){.tnx #hint{left:16px;transform:none;max-width:calc(100% - 180px);top:max(60px,env(safe-area-inset-top,0px));}}
+.tnx #joy{position:fixed;left:max(22px,env(safe-area-inset-left,0px));bottom:max(22px,env(safe-area-inset-bottom,0px));width:128px;height:128px;border-radius:50%;background:rgba(255,255,255,.12);border:2px solid rgba(255,255,255,.35);display:none;pointer-events:auto;touch-action:none}
+.tnx.playing #joy{display:block}
+.tnx #knob{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;background:rgba(255,255,255,.85);box-shadow:0 4px 14px rgba(0,0,0,.35)}
+.tnx #chap{position:fixed;left:max(20px,env(safe-area-inset-left,0px));top:calc(9vh + 18px);pointer-events:none;opacity:0;transform:translateY(8px);transition:opacity .7s,transform .7s;text-shadow:0 2px 14px rgba(0,0,0,.7);font-size:15px;color:#f1e9dc}
+.tnx #chap b{display:block;font:600 clamp(28px,4.4vw,44px)/1.05 "Playfair Display",Georgia,serif;color:#fff}
+.tnx #chap.on{opacity:1;transform:none}
+.tnx #fade{position:fixed;inset:0;background:#000;opacity:0;transition:opacity .6s;pointer-events:none}
+.tnx #ctrl button{min-height:40px;padding:0 14px;border-radius:999px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.45);color:#fff;font-size:14px}
+.tnx #prog{position:fixed;left:0;bottom:9vh;height:3px;background:var(--gold);width:0;display:none}
+.tnx.film #prog{display:block}
+.tnx #credits{position:fixed;inset:0;overflow:hidden;background:linear-gradient(90deg,rgba(5,4,10,.2),rgba(5,4,10,.78) 30%,rgba(5,4,10,.78) 70%,rgba(5,4,10,.2));opacity:0;transition:opacity 1.5s}
+.tnx #credits.on{opacity:1}
+.tnx #roll{position:absolute;left:50%;top:0;width:min(560px,calc(100% - 32px));transform:translate(-50%,100vh);text-align:center}
+.tnx #roll h2{font:600 clamp(28px,5vw,40px)/1.1 "Playfair Display",Georgia,serif;margin:0 0 8px}
+.tnx #roll h3{font-size:13px;font-weight:600;color:#b9aecb;margin:48px 0 10px;letter-spacing:.02em}
+.tnx #roll .big{font-size:26px;font-weight:800}
+.tnx .names{display:grid;grid-template-columns:1fr 1fr;gap:4px 24px;font-size:16px;color:#e6dff0}
+.tnx .names span{transition:color .5s,text-shadow .5s,transform .5s}
+.tnx .names .me{font-weight:800;color:#fff}
+.tnx .names .me.lit{color:var(--gold);text-shadow:0 0 18px rgba(231,194,122,.9);transform:scale(1.15)}
+.tnx .letter{font-size:20px;line-height:1.6;margin-top:56px;font-style:italic}
+.tnx .letter b{display:block;font-style:normal;margin-top:10px;color:var(--gold)}
+.tnx #end{position:fixed;inset:0;display:none;place-items:center;padding:24px max(5vw,16px);background:rgba(5,4,10,.55)}
+.tnx #end.on{display:grid}
+.tnx .board{pointer-events:auto;width:min(620px,100%);max-height:calc(100% - 20px);overflow:auto;background:linear-gradient(160deg,rgba(236,246,245,.96),rgba(214,232,230,.94));color:#16202a;border-radius:18px;padding:24px;box-shadow:0 30px 80px rgba(0,0,0,.5)}
+.tnx .board h2{margin:0 0 4px;font-size:26px;line-height:1.15}
+.tnx .board p{margin:0 0 14px;color:#41505c;font-size:15px}
+.tnx .notes{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+.tnx .notes div{padding:12px;border-radius:10px;font-size:15px;line-height:1.4;box-shadow:0 4px 10px rgba(0,0,0,.08);transform:rotate(var(--r))}
+.tnx .notes small{display:block;margin-top:6px;color:#55606a;font-size:13px}
+.tnx form{display:flex;gap:8px}
+.tnx form input{flex:1;background:#fff!important;color:#16202a!important;border-color:#b8c8c6!important}
+.tnx form button{min-height:46px;padding:0 18px;border:0;border-radius:12px;background:#16202a;color:#fff;font-weight:600}
+.tnx .row{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
+.tnx .row button{min-height:46px;padding:0 18px;border-radius:12px;border:1px solid #16202a;background:transparent;color:#16202a;font-weight:600}
+.tnx .tiny{font-size:13px;color:#5c6a74;margin-top:10px}
+@media(prefers-reduced-motion:reduce){.tnx .bar,.tnx #sub,.tnx #credits{transition:none}}
+
+.tnx .card .who{margin:0 0 4px;color:#e7c27a;font-weight:600}
+.tnx .notes .empty{grid-column:1/-1;margin:0;color:#41505c;font-size:15px}
+.tnx #nmsg{color:#b3261e}
+/* đăng nhập */
+.tnl{position:fixed;inset:0;z-index:70;display:grid;place-items:center;padding:24px max(5vw,16px);background:radial-gradient(120% 90% at 50% 0%,#3a0d18 0%,#120610 55%,#07060c 100%);color:#f6f1ea;font:16px/1.55 "Be Vietnam Pro",system-ui,sans-serif;overflow:auto}
+.tnl *{box-sizing:border-box;min-width:0}
+.tnl .curtain{position:fixed;top:0;bottom:0;width:18vw;max-width:180px;background:repeating-linear-gradient(90deg,#3d0710 0 18px,#8a1424 18px 30px,#3d0710 30px 44px);opacity:.55;pointer-events:none}
+.tnl .curtain.l{left:0}.tnl .curtain.r{right:0}
+.tnl .box{position:relative;width:min(440px,100%);background:rgba(18,10,16,.82);border:1px solid rgba(231,194,122,.35);border-radius:22px;padding:28px 24px 22px;box-shadow:0 30px 80px rgba(0,0,0,.5);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.tnl .sign{display:inline-block;font:600 15px "Playfair Display",Georgia,serif;color:#f3d796;border:1px solid #e7c27a;border-radius:6px;padding:4px 12px;margin-bottom:14px;text-shadow:0 0 12px rgba(231,194,122,.7)}
+.tnl h1{font:600 clamp(30px,6vw,40px)/1.08 "Playfair Display",Georgia,serif;margin:0 0 8px}
+.tnl p{margin:0 0 16px;color:#d8cfdc;font-size:15px}
+.tnl label{display:block;font-size:13px;color:#cbbfd3;margin:12px 0 6px}
+.tnl input{width:100%;font:16px "Be Vietnam Pro",sans-serif;padding:12px 14px;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.07);color:#fff}
+.tnl input:focus-visible,.tnl button:focus-visible{outline:2px solid #e7c27a;outline-offset:2px}
+.tnl .go{margin-top:20px;width:100%;min-height:52px;border:0;border-radius:14px;background:#d0202e;color:#fff;font:800 17px "Be Vietnam Pro",sans-serif;cursor:pointer;box-shadow:0 10px 30px rgba(208,32,46,.45)}
+.tnl .go:disabled{opacity:.6;cursor:wait}
+.tnl .err{margin-top:12px;color:#ffb4b4;font-size:14px}
+.tnl .small{margin-top:14px;font-size:13px;color:#a99db3;text-align:center}
+.tnl .list{display:grid;gap:10px;margin-top:6px}
+.tnl .list button{text-align:left;border:1px solid rgba(231,194,122,.4);background:rgba(255,255,255,.05);color:#fff;border-radius:14px;padding:14px 16px;cursor:pointer;font:inherit}
+.tnl .list button b{display:block;font-size:16px}.tnl .list button small{color:#cbbfd3}
+.tnl .link{background:none;border:0;color:#f3d796;text-decoration:underline;cursor:pointer;font:inherit;padding:8px 0;min-height:44px}
