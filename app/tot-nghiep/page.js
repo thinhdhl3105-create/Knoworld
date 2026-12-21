@@ -1,6 +1,6 @@
 'use client';
 
-// v127: Hội Trường Tốt Nghiệp — trang sinh viên. Nhập MSSV + họ tên (không phải tài khoản Knoworld) → tn_me tìm lớp tốt nghiệp đang mở
+// v127: Hội Trường Tốt Nghiệp — trang sinh viên. v128: hội trường theo đợt tốt nghiệp, phim nhận thêm chi tiết cá nhân (me, mates, stats). Nhập MSSV + họ tên (không phải tài khoản Knoworld) → tn_me tìm lớp tốt nghiệp đang mở
 // → tn_open lấy thư, danh sách lớp, bảng lời nhắn → mountCinema dựng trải nghiệm 3D.
 // ?l=<id lớp> chọn sẵn lớp · ?m=<MSSV> điền sẵn MSSV (thẻ QR in kèm thư) · ?demo=1 xem thử với dữ liệu mẫu.
 import { useEffect, useRef, useState } from 'react';
@@ -61,7 +61,7 @@ export default function TotNghiepPage() {
     setBusy(true); setErr('');
     try {
       const r = await tn.me(mssv.trim(), name.trim());
-      if (r.error) { setErr(r.error === 'name' ? 'MSSV và họ tên chưa khớp với danh sách lớp. Kiểm tra lại dấu và chính tả nhé.' : 'Chưa tìm thấy MSSV này trong lớp tốt nghiệp nào đang mở. Kiểm tra lại, hoặc nhắn thầy.'); return; }
+      if (r.error) { setErr(r.error === 'name' ? 'MSSV và họ tên chưa khớp với danh sách tốt nghiệp. Kiểm tra lại dấu và chính tả nhé.' : 'Chưa tìm thấy MSSV này trong đợt tốt nghiệp nào đang mở. Kiểm tra lại, hoặc nhắn thầy.'); return; }
       const who = { mssv: r.mssv, typed: name.trim(), name: r.name, classes: r.classes || [] };
       setMe(who); writeLS({ mssv: who.mssv, name: who.typed });
       const pre = who.classes.find((c) => c.gid === param.current.l);
@@ -73,8 +73,9 @@ export default function TotNghiepPage() {
     setBusy(true); setErr('');
     try {
       const r = await tn.open(gid, who.mssv, who.typed);
-      if (r.error) { setErr('Hội trường của lớp này đang đóng. Nhắn thầy để mở nhé.'); setStep('login'); return; }
-      setFilm({ gid, name: r.name || who.name, title: r.title, major: r.major, teacher: r.teacher, letter: r.letter, classmates: r.classmates || [], notes: r.notes || [], look: r.look || null });
+      if (r.error) { setErr('Hội trường này đang đóng. Nhắn thầy để mở nhé.'); setStep('login'); return; }
+      setFilm({ gid, name: r.name || who.name, title: r.title, major: r.major, teacher: r.teacher, letter: r.letter, classmates: r.classmates || [], notes: r.notes || [], look: r.look || null,
+        school: r.school, addr: r.addr, year: r.year, cohort: !!r.cohort, me: r.me || {}, mates: r.mates || [], stats: r.stats || null }); // v128: chi tiết cá nhân từ danh sách đợt
       setStep('film');
     } catch (er) { setErr(er.message); } finally { setBusy(false); }
   }
@@ -89,10 +90,10 @@ export default function TotNghiepPage() {
         {step === 'pick' && me ? (
           <>
             <h1>Chào {me.name}</h1>
-            <p>Em có tên trong nhiều lớp tốt nghiệp. Chọn hội trường em muốn vào:</p>
+            <p>Em có tên trong nhiều hội trường tốt nghiệp. Chọn hội trường em muốn vào:</p>
             <div className="list">
               {me.classes.map((c) => (
-                <button key={c.gid} type="button" disabled={busy} onClick={() => enter(me, c.gid)}><b>{c.title || c.name}</b><small>{[c.name, c.course].filter(Boolean).join(' · ')}</small></button>
+                <button key={c.gid} type="button" disabled={busy} onClick={() => enter(me, c.gid)}><b>{c.title || c.name}</b><small>{c.sub || [c.name, c.course].filter(Boolean).join(' · ')}</small></button>
               ))}
             </div>
             {err && <div className="err" role="alert">{err}</div>}
@@ -101,7 +102,7 @@ export default function TotNghiepPage() {
         ) : (
           <form onSubmit={login}>
             <h1>Hội trường tốt nghiệp</h1>
-            <p>Có một chiếc ghế và một bộ phim dành riêng cho em. Nhập MSSV và họ tên đúng như danh sách lớp để vào.</p>
+            <p>Có một chiếc ghế và một bộ phim dành riêng cho em. Nhập MSSV và họ tên đúng như danh sách tốt nghiệp để vào.</p>
             <label htmlFor="tn_mssv">MSSV</label>
             <input id="tn_mssv" inputMode="numeric" autoComplete="off" value={mssv} onChange={(e) => setMssv(e.target.value)} placeholder="VD: 2273010002" />
             <label htmlFor="tn_name">Họ và tên</label>

@@ -92,7 +92,7 @@ function openPanel(id) {
 function closePanel() { $('ws').hidden = true; try { history.replaceState(null, '', '#city'); } catch (e) { /* ignore */ } }
 function renderSteps(active) {
   const flagged = RESULTS.filter((r) => r.status === 'warn').length;
-  const cnt = { bank: `${n()} câu`, print: `${VERSIONS.length} mã`, grade: RESULTS.length ? `${RESULTS.length} phiếu${flagged ? ' · ' + flagged + ' cần xem' : ''}` : '', report: '', archive: ARC?.length ? `${ARC.length} file` : '', council: '', yearbook: yearbook?.count?.() ? `${yearbook.count()} câu` : '', giaovu: giaovu?.count?.() ? `${giaovu.count()} phiếu nghỉ` : '', gradhall: gradhall?.count?.() ? `${gradhall.count()} lớp mở` : '' };
+  const cnt = { bank: `${n()} câu`, print: `${VERSIONS.length} mã`, grade: RESULTS.length ? `${RESULTS.length} phiếu${flagged ? ' · ' + flagged + ' cần xem' : ''}` : '', report: '', archive: ARC?.length ? `${ARC.length} file` : '', council: '', yearbook: yearbook?.count?.() ? `${yearbook.count()} câu` : '', giaovu: giaovu?.count?.() ? `${giaovu.count()} phiếu nghỉ` : '', gradhall: gradhall?.count?.() ? `${gradhall.count()} hội trường mở` : '' };
   $('steps').innerHTML = PANELS.map((p, i) => `<button type="button" class="step${p.id === active ? ' on' : ''}" data-go="${p.id}" style="--c:${p.c}"><i>${p.tag || i + 1}</i>${p.name}<span class="cnt">${cnt[p.id]}</span></button>`).join('');
   const on = $('steps').querySelector('.on'); if (on) $('steps').scrollLeft = on.offsetLeft - 8;
 }

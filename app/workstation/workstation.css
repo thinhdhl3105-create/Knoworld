@@ -932,3 +932,12 @@
 .wsx .tnh .tn-qr img{display:block}
 @media (max-width:640px){.wsx .tnh .tn-top,.wsx .tnh .tn-share{grid-template-columns:1fr}}
 .wsx .tnh .tn-tabs button{font-family:var(--f-body);font-weight:600}
+/* v128: Hội Trường Tốt Nghiệp theo đợt */
+.wsx .tnh .tn-grp{display:grid;gap:6px}
+.wsx .tnh .tn-gl{font-size:11.5px;font-weight:700;color:var(--muted);letter-spacing:.03em;text-transform:uppercase}
+.wsx .tnh .tn-tags{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}
+.wsx .tnh .tn-tags span{font-size:11px;color:var(--muted);border:1px solid var(--rule);border-radius:999px;padding:1px 7px;white-space:nowrap}
+.wsx .tnh .tn-pill{display:inline-block;font-size:11.5px;font-weight:600;border-radius:999px;padding:1px 8px;margin:2px 2px 0 0;background:color-mix(in srgb,var(--tn) 18%,transparent);color:var(--fg)}
+.wsx .tnh .tn-show{border:1px solid var(--rule);border-radius:10px;padding:10px 12px 12px;display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px 16px;margin:0}
+.wsx .tnh .tn-show legend{font-weight:600;font-size:13px;padding:0 4px}.wsx .tnh .tn-show legend small{font-weight:400;color:var(--muted);margin-left:6px}
+.wsx .tnh .tn-show .toggle{align-items:flex-start}.wsx .tnh .tn-show .toggle span{display:grid;gap:1px}.wsx .tnh .tn-show .toggle small{color:var(--muted);font-size:11.5px;font-weight:400}
