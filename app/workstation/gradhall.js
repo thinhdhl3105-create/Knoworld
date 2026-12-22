@@ -1,6 +1,7 @@
 // v127: Hội Trường Tốt Nghiệp — quà tốt nghiệp.
 // v128: tổ chức theo ĐỢT tốt nghiệp (trường + năm), không theo lớp. Thầy nhập trường + năm rồi tải file danh sách của trường
 // (tối thiểu MSSV + họ tên; nếu file có thêm Lớp, Khóa, Nơi sinh, Tín chỉ, Xếp loại, Ngày tốt nghiệp… thì phim tự cá nhân hoá).
+// v129: ô “Ngày tốt nghiệp hiện trong phim” ở tab Thiết lập, áp dụng cho cả đợt.
 // Hội trường cũ theo lớp (lấy từ Phòng Hội Đồng) vẫn hiện và chạy bình thường.
 // JS thuần như giaovu.js: mountGradHall(host, opts) dựng giao diện trong host, trả về { refresh, destroy, count }.
 import * as tn from '@/lib/workstation/totnghiep';
@@ -133,14 +134,24 @@ export function mountGradHall(host, opts = {}) {
       ${soon.length ? `<div class="gv-note tn-note">Sinh nhật trong 2 tuần tới: ${soon.map((s) => `<b>${esc(s.name)}</b> (${esc(fmtD(s.dob).slice(0, 5))})`).join(', ')}. Nếu các bạn vào hội trường quanh ngày đó, phim sẽ chúc mừng sinh nhật.</div>` : ''}</section>`;
   }
 
+  // v129: ngày tốt nghiệp của cả đợt
+  function dateHint(c) {
+    const f = tn.fileDateStats(c); if (!f.length) return 'file của trường không có ngày';
+    return `trong file: ${f.slice(0, 3).map(([d, n]) => `${fmtD(d)} (${n} bạn)`).join(', ')}${f.length > 3 ? '…' : ''}`;
+  }
+  function dateShow(v, c) {
+    if (v) return `Cả đợt thấy ngày ${fmtD(v)}${c.show && !c.show.years ? ' (đang bị ẩn: bật mục “Khóa nhập học + ngày tốt nghiệp” bên dưới)' : ''}`;
+    return tn.fileDateStats(c).length ? 'Để trống = mỗi bạn theo ngày trong file' : 'Để trống = phim ghi “Hôm nay”';
+  }
   function setupTab(c, st) {
     const cohort = tn.isCohort(raw());
     return `${cohort ? insight(st) : ''}
-    <section class="box"><h3>Nội dung phim <small>Phim gồm: năm nhất rụt rè → bài tập nhóm → buổi quay phim → bị thầy cô la → những đêm khóc → bảo vệ hội đồng → lễ tốt nghiệp tung mũ</small></h3>
+    <section class="box"><h3>Nội dung phim <small>Phim gồm: năm nhất rụt rè → bài tập nhóm → buổi quay phim → bị thầy cô la → những đêm khóc → bảo vệ hội đồng → được gọi tên lên sân khấu nhận bằng → cả hội trường tung mũ</small></h3>
       <form id="tn_setup" class="tn-form">
         <label class="lab">Tên hiển thị (credits)<input class="in" name="title" value="${esc(c.title)}"></label>
         ${cohort ? `<label class="lab">Trường<input class="in" name="school" value="${esc(c.school || DEF_SCHOOL)}"></label>
         <label class="lab">Năm tốt nghiệp<input class="in" name="year" inputmode="numeric" value="${esc(c.year || '')}"></label>
+        <label class="lab">Ngày tốt nghiệp hiện trong phim <small>${esc(dateHint(c))}</small><input class="in" type="date" name="gradDate" min="2000-01-01" max="2099-12-31" value="${esc(c.gradDate || '')}"><small data-dshow>${esc(dateShow(c.gradDate, c))}</small></label>
         <label class="lab">Địa chỉ cơ sở (cảnh mở đầu)<input class="in" name="addr" value="${esc(c.addr == null ? '08 Nguyễn Văn Tráng' : c.addr)}"></label>` : ''}
         <label class="lab">Ngành (khi file không có cột Ngành)<input class="in" name="major" value="${esc(c.major)}"></label>
         <label class="lab">Ký tên thư<input class="in" name="teacher" value="${esc(c.teacher)}"></label>
@@ -303,6 +314,7 @@ export function mountGradHall(host, opts = {}) {
       const patch = { title: String(F.get('title') || '').trim(), major: String(F.get('major') || '').trim(), teacher: String(F.get('teacher') || '').trim(), letter: String(F.get('letter') || '').trim(), credits: !!F.get('credits') };
       if (tn.isCohort(raw())) {
         Object.assign(patch, { school: String(F.get('school') || '').trim() || DEF_SCHOOL, year: String(F.get('year') || '').trim(), addr: String(F.get('addr') ?? '').trim() });
+        Object.assign(patch, tn.withGradDate(raw(), String(F.get('gradDate') || '')));
         patch.show = Object.fromEntries(tn.SHOW.map(([k]) => [k, !!F.get('show_' + k)]));
       }
       await saveCfg(patch); render(); return;
@@ -311,7 +323,7 @@ export function mountGradHall(host, opts = {}) {
       const { people: ppl, found } = parsed(); if (!ppl.length) { toast('Chưa đọc được sinh viên nào trong danh sách.'); return; }
       if (f.dataset.kind === 'merge') {
         const r = tn.mergeStudents(raw().students, ppl, uid);
-        await saveCfg({ students: r.students }, true); resetImp(); toast(`Đã thêm ${r.added} bạn mới, cập nhật ${r.updated} bạn.`); render(); return;
+        await saveCfg(tn.withGradDate({ ...raw(), students: r.students }, raw().gradDate, ppl), true); resetImp(); toast(`Đã thêm ${r.added} bạn mới, cập nhật ${r.updated} bạn.`); render(); return;
       }
       const school = String(F.get('school') || '').trim() || DEF_SCHOOL, year = String(F.get('year') || '').trim();
       const title = String(F.get('title') || '').trim() || `Tân cử nhân ${schoolShort(school).replace(/^(Trường\s+)?Đại học\s+/i, '')} ${year}`.replace(/\s+/g, ' ').trim();
@@ -353,6 +365,7 @@ export function mountGradHall(host, opts = {}) {
   function onInput(e) {
     const t = e.target;
     if (t.id === 'tn_impText') { S.impText = t.value; S.impFile = null; S.impName = ''; const pv = q('#tn_impPrev'); if (pv) pv.innerHTML = importPreview(); return; }
+    if (t.name === 'gradDate') { const o = t.parentElement.querySelector('[data-dshow]'); if (o) o.textContent = dateShow(t.value, cfg()); return; }
     if (t.dataset.line) {
       const sid = t.dataset.line, val = t.value, lines = { ...(cfg().lines || {}) }; if (val.trim()) lines[sid] = val; else delete lines[sid]; S.tn[S.gid] = { ...raw(), lines };
       clearTimeout(lineT.get('x')); setSave('Đang lưu…');
