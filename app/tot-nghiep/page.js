@@ -5,6 +5,9 @@
 // ?l=<id lớp> chọn sẵn lớp · ?m=<MSSV> điền sẵn MSSV (thẻ QR in kèm thư) · ?demo=1 xem thử với dữ liệu mẫu.
 import { useEffect, useRef, useState } from 'react';
 import * as tn from '@/lib/workstation/totnghiep';
+import DressUp3D from '../components/DressUp3D';
+import { localCharacter } from '@/lib/characters';
+import { DEF_CFG, LOOKS, fromOldLook } from '@/lib/char3d/data';
 
 const LS = 'kw-tn-me';
 const FONTS = 'https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;800&family=Playfair+Display:wght@600&display=swap';
@@ -12,13 +15,15 @@ function readLS() { try { return JSON.parse(localStorage.getItem(LS) || 'null');
 function writeLS(v) { try { if (v) localStorage.setItem(LS, JSON.stringify(v)); else localStorage.removeItem(LS); } catch (e) { /* ignore */ } }
 
 export default function TotNghiepPage() {
-  const [step, setStep] = useState('login'); // login | pick | film
+  const [step, setStep] = useState('login'); // login | pick | dress | film
   const [mssv, setMssv] = useState('');
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [me, setMe] = useState(null); // {mssv, typed, name, classes}
   const [film, setFilm] = useState(null); // cfg cho mountCinema
+  const [char, setChar] = useState(null); // v132: nhân vật 3D sinh viên vừa phối
+  const [building, setBuilding] = useState(false);
   const host = useRef(null);
   const param = useRef({ l: null });
 
@@ -27,7 +32,7 @@ export default function TotNghiepPage() {
     const prev = document.body.style.overflow; document.body.style.overflow = 'hidden';
     const q = new URLSearchParams(location.search);
     param.current.l = q.get('l');
-    if (q.get('demo')) { setFilm({ ...tn.DEMO, demo: true }); setStep('film'); return () => { document.body.style.overflow = prev; }; }
+    if (q.get('demo')) { setFilm({ ...tn.DEMO, demo: true }); setStep('dress'); return () => { document.body.style.overflow = prev; }; }
     const m = (q.get('m') || '').trim();
     const saved = readLS();
     if (m) setMssv(m);
@@ -38,11 +43,15 @@ export default function TotNghiepPage() {
   useEffect(() => {
     if (step !== 'film' || !film || !host.current) return undefined;
     let off = null, dead = false;
-    import('@/lib/graduation/cinema').then(({ mountCinema }) => {
+    setBuilding(true);
+    import('@/lib/graduation/cinema').then(async ({ mountCinema }) => {
+      await new Promise((ok) => setTimeout(ok, 60)); // cho dòng "Đang dựng hội trường" kịp hiện trước khi dựng cảnh
       if (dead || !host.current) return;
+      setBuilding(false);
       const who = me;
       off = mountCinema(host.current, {
         ...film,
+        char,
         onNote: film.demo || !who ? null : async (body) => {
           const r = await tn.note(film.gid, who.mssv, who.typed, body);
           if (!r.ok) throw new Error(r.err === 'max' ? 'Em đã dán đủ 5 lời nhắn rồi.' : 'Chưa gửi được lời nhắn, thử lại nhé.');
@@ -50,9 +59,9 @@ export default function TotNghiepPage() {
         },
         onDone: film.demo || !who ? null : (look) => { tn.done(film.gid, who.mssv, who.typed, look).catch(() => {}); },
       }).destroy;
-    });
+    }).catch((e) => { console.error(e); if (!dead) { setBuilding(false); setErr('Máy này chưa mở được phim 3D. Em thử bằng Chrome hoặc Safari bản mới nhé.'); setStep('login'); } });
     return () => { dead = true; off?.(); };
-  }, [step, film, me]);
+  }, [step, film, me, char]);
 
   async function login(e) {
     e?.preventDefault();
@@ -76,11 +85,17 @@ export default function TotNghiepPage() {
       if (r.error) { setErr('Hội trường này đang đóng. Nhắn thầy để mở nhé.'); setStep('login'); return; }
       setFilm({ gid, name: r.name || who.name, title: r.title, major: r.major, teacher: r.teacher, letter: r.letter, classmates: r.classmates || [], notes: r.notes || [], look: r.look || null,
         school: r.school, addr: r.addr, year: r.year, cohort: !!r.cohort, me: r.me || {}, mates: r.mates || [], stats: r.stats || null }); // v128: chi tiết cá nhân từ danh sách đợt
-      setStep('film');
+      setStep('dress');
     } catch (er) { setErr(er.message); } finally { setBusy(false); }
   }
 
-  if (step === 'film') return <div ref={host} />;
+  // v132: tạo nhân vật trong căn phòng ấm rồi mới vào trường. Đã từng xem thì mở lại đúng nhân vật lần trước.
+  if (step === 'dress' && film) {
+    const girl = /^n[ữu]$/i.test(String(film.me?.gender || '').trim());
+    const first = { ...DEF_CFG, ...LOOKS[0][1], hair: girl ? 'long' : 'short', hairColor: '#2a1f1d', eyeColor: '#2b2140' };
+    return <DressUp3D options={{ mode: 'grad', cfg: fromOldLook(film.look) || localCharacter()?.cfg || first, name: film.name, keepOnSkip: true, onDone: ({ cfg }) => { setChar(cfg); setStep('film'); } }} onFail={() => setStep('film')} />;
+  }
+  if (step === 'film') return <><div ref={host} />{building && <div className="tnl"><p style={{ margin: 'auto', color: '#fff1d6', fontWeight: 700, fontSize: 18 }}>Đang dựng hội trường…</p></div>}</>;
 
   return (
     <div className="tnl">

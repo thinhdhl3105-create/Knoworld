@@ -1,0 +1,75 @@
+/* v132: Tủ đồ 3D (đăng ký · My Characters · phim tốt nghiệp) */
+.kwdx{position:absolute;inset:0;overflow:hidden;background:#d9a37a;color:#4a2b20;font:500 14px/1.4 "Be Vietnam Pro",system-ui,sans-serif;text-align:left;letter-spacing:normal}
+.kwdx *{box-sizing:border-box;margin:0}.kwdx [hidden]{display:none!important}.kwdx a{color:inherit;text-decoration:none}
+.kwdx h1,.kwdx h3{font-family:"Baloo 2","Be Vietnam Pro",sans-serif;color:inherit;letter-spacing:normal}.kwdx h1{font-size:28px;line-height:1.1;font-weight:800;text-wrap:balance}.kwdx h3{font-size:16px;font-weight:700;margin:14px 0 8px}
+.kwdx{--ink:#4a2b20;--cream:#fff6e6;--tile:#fdf0dc;--line:#ecd3b2;--sun:#e2683c;--leaf:#2f7a70;--dim:#8a6350;color-scheme:light}
+.kwdx button,.kwdx input{font:inherit;color:inherit}
+.kwdx button{border:0;background:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.kwdx :focus-visible{outline:3px solid var(--leaf);outline-offset:2px}
+.kwdx #dx-c{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+.kwdx #dx-c:active{cursor:grabbing}
+.kwdx #dx-panel{position:absolute;right:24px;top:24px;bottom:24px;width:min(47vw,560px);display:flex;flex-direction:column;background:rgba(255,246,230,.93);border-radius:30px;padding:20px 20px 16px;box-shadow:0 18px 50px rgba(90,40,16,.3)}
+.kwdx #dx-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.kwdx #dx-head h1{flex:1;min-width:180px}
+.kwdx #dx-who{width:100%}
+.kwdx #dx-who input{width:100%;padding:11px 15px;border-radius:14px;border:2px solid var(--line);background:#fffdf8;font-weight:600}
+.kwdx #dx-who input::placeholder{color:#94705c}
+.kwdx #dx-tabs{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;padding:4px;margin:0 -4px 6px;flex:none}
+.kwdx #dx-tabs button{flex:1 0 auto;min-width:46px;display:grid;justify-items:center;gap:2px;padding:7px 5px 6px;border-radius:15px;font-size:11.5px;font-weight:600;color:var(--dim);white-space:nowrap}
+.kwdx #dx-tabs svg{width:25px;height:25px}
+.kwdx svg path{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.kwdx #dx-tabs button[aria-selected=true]{background:var(--sun);color:#fff;background:#c9502a}
+.kwdx #dx-body{flex:1;overflow-y:auto;min-height:0;padding:4px 4px 14px;margin:0 -4px;scrollbar-width:thin;scrollbar-color:#dcb894 transparent}
+.kwdx .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:9px}
+.kwdx .tile{position:relative;display:flex;flex-direction:column;align-items:center;background:var(--tile);border-radius:19px;padding:5px 4px 8px;box-shadow:inset 0 0 0 1.5px var(--line);transition:transform .16s,box-shadow .16s}
+.kwdx .tile canvas,.kwdx .tile>svg{width:100%;max-width:92px;aspect-ratio:1;height:auto}
+.kwdx .tile>svg{padding:28%;color:#b98d6f}
+.kwdx .tile span{font-size:12px;font-weight:600;line-height:1.2;text-align:center}
+.kwdx .tile:active{transform:scale(.95)}
+.kwdx .tile.on{background:#fff;box-shadow:inset 0 0 0 3px var(--leaf)}
+.kwdx .tile.on::after{content:"";position:absolute;right:6px;top:6px;width:20px;height:20px;border-radius:50%;background:var(--leaf) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5.500 10.300l3 3 6-6.300' fill='none' stroke='%23fff' stroke-width='2.400' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
+@media(hover:hover){.kwdx .tile:hover{transform:translateY(-2px)}}
+.kwdx .cl{margin:4px 0 12px;padding-left:4px}
+.kwdx .cl b{display:block;font:700 16px "Baloo 2",sans-serif;margin-bottom:6px}
+.kwdx .cl div{display:flex;flex-wrap:wrap;gap:8px}
+.kwdx .dot{width:34px;height:34px;border-radius:50%;background:var(--c);box-shadow:inset 0 0 0 1.5px rgba(74,43,32,.22)}
+.kwdx .dot.on{box-shadow:0 0 0 3px var(--cream),0 0 0 6px var(--leaf)}
+.kwdx .grid+.cl{margin-top:14px}
+.kwdx .chips{display:flex;gap:8px;margin-top:14px}
+.kwdx .chip{padding:9px 15px;border-radius:14px;background:var(--tile);box-shadow:inset 0 0 0 1.5px var(--line);font-weight:600}
+.kwdx .chip.on{background:var(--leaf);color:#fff;box-shadow:none}
+.kwdx .note{background:#fbe3c4;border-radius:12px;padding:9px 12px;margin-bottom:10px;font-size:13px}
+.kwdx #dx-foot{display:flex;gap:9px;padding-top:12px;border-top:2px solid var(--line);flex:none}
+.kwdx .btn{padding:12px 16px;border-radius:16px;font-weight:700;background:#f3dbb9;white-space:nowrap}
+.kwdx .btn.go{flex:1;background:var(--leaf);color:#fff}
+.kwdx .btn:active{transform:translateY(1px)}
+.kwdx #dx-rot{position:absolute;left:0;bottom:22px;width:calc(100% - min(47vw,560px) - 24px);display:flex;justify-content:center;gap:9px;pointer-events:none}
+.kwdx #dx-rot button{pointer-events:auto;min-width:46px;height:46px;border-radius:16px;background:rgba(255,246,230,.93);display:grid;place-items:center;padding:0 13px;font-weight:600}
+.kwdx #dx-rot svg{width:23px;height:23px}
+.kwdx #dx-toast{position:absolute;left:50%;top:80px;transform:translate(-50%,-20px);background:var(--ink);color:#fff3df;padding:11px 18px;border-radius:15px;font-weight:600;opacity:0;pointer-events:none;transition:.25s;z-index:9;max-width:90vw;text-align:center}
+.kwdx #dx-toast.on{opacity:1;transform:translate(-50%,0)}
+@media(max-width:1000px) and (min-aspect-ratio:95/100){.kwdx #dx-panel{right:12px;top:12px;bottom:12px;padding:14px;border-radius:24px}
+.kwdx #dx-head h1{font-size:22px}}
+@media(max-aspect-ratio:95/100){.kwdx #dx-panel{left:0;right:0;bottom:0;top:auto;width:auto;height:52%;border-radius:26px 26px 0 0;padding:13px 16px max(12px,env(safe-area-inset-bottom))}
+.kwdx #dx-head{margin-bottom:6px;flex-wrap:nowrap}
+.kwdx #dx-head h1{font-size:20px;min-width:0}
+.kwdx #dx-who{width:48%}
+.kwdx #dx-who input{padding:8px 12px;font-size:16px}
+.kwdx #dx-tabs button{min-width:58px}
+.kwdx .grid{grid-template-columns:repeat(auto-fill,minmax(74px,1fr))}
+.kwdx #dx-rot{width:100%;bottom:calc(52% + 10px);justify-content:space-between;padding:0 12px}
+.kwdx .btn{padding:12px 13px}
+.kwdx #dx-snd{font-size:12.5px;order:3;margin-left:auto}}
+@media(prefers-reduced-motion:reduce){.kwdx *{transition:none!important}}
+.kwdx #dx-exit{position:absolute;left:20px;top:18px;padding:10px 16px;border-radius:15px;background:rgba(74,43,32,.85);color:#ffe9cd;font-weight:600;z-index:3}
+.kwdx #dx-sao{padding:7px 12px;border-radius:12px;background:#fbe0ae;font-weight:700;white-space:nowrap}
+.kwdx #dx-group{display:flex;gap:3px;padding:4px;border-radius:15px;background:#f3dbb9}.kwdx #dx-group button{padding:7px 13px;border-radius:11px;font-weight:600;white-space:nowrap}.kwdx #dx-group button[aria-pressed=true]{background:#fffdf8}
+.kwdx .tile em{position:absolute;left:6px;top:6px;padding:2px 7px;border-radius:9px;background:#fbd98f;font:700 11.5px/1.3 "Be Vietnam Pro",sans-serif}.kwdx .tile[data-p] canvas{opacity:.55}
+.kwdx .grid.wide{grid-template-columns:repeat(auto-fill,minmax(132px,1fr))}.kwdx .sea{padding-bottom:11px;gap:5px}.kwdx .sea small{font-size:11.5px;color:#7d5846;text-align:center}
+.kwdx .mini{display:inline-block;padding:7px 13px;border-radius:12px;background:#f3dbb9;font-weight:700;font-size:13px;white-space:nowrap}.kwdx .mini.go{background:#2f7a70;color:#fff}
+.kwdx .card{background:#fdf0dc;box-shadow:inset 0 0 0 1.5px #ecd3b2;border-radius:19px;padding:14px 16px;margin-bottom:11px}.kwdx .card h3{margin:0 0 6px}.kwdx .card p{color:#7d5846;margin:4px 0 8px}.kwdx .card.two{display:grid;grid-template-columns:1fr 1fr}.kwdx .card small{display:block;color:#7d5846}.kwdx .big{font:800 27px/1.2 "Baloo 2",sans-serif}
+.kwdx .row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:7px 0}.kwdx .row i{font-style:normal;color:#7d5846;font-size:13px}.kwdx .bar{height:11px;border-radius:8px;background:#f0d7b3;overflow:hidden;margin:4px 0 8px}.kwdx .bar i{display:block;height:100%;background:#2f7a70;border-radius:8px}.kwdx .grid+.card{margin-top:14px}
+.kwdx #dx-modal{position:absolute;inset:0;background:rgba(40,18,10,.72);display:grid;place-items:center;z-index:12;padding:16px}.kwdx #dx-modal img{display:block;max-height:72vh;max-width:100%;border-radius:22px;margin:0 auto 14px}.kwdx #dx-modal p{display:flex;gap:9px;justify-content:center}
+@media(max-aspect-ratio:95/100){.kwdx #dx-exit{left:10px;top:10px;padding:8px 13px}.kwdx #dx-head{flex-wrap:wrap}.kwdx #dx-group button{padding:6px 10px;font-size:12.5px}.kwdx.m-home #dx-title{display:none}.kwdx.m-home #dx-who{width:auto;flex:1;min-width:96px}}
+.kwdx-over{position:fixed;inset:0;z-index:2147482000}
+.kwdx #dx-foot{flex-wrap:wrap}.kwdx #dx-foot .btn{padding-left:13px;padding-right:13px}

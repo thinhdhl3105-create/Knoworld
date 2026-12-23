@@ -102,7 +102,7 @@ export default function HomeCities() {
           <span className="material-symbols-outlined">flight</span>Creative City
         </button>
         {/* v92: My Characters — Đồi Sao, ai cũng vào được, bay máy bay qua */}
-        <Link href="/characters" className="kwh-ws kwh-mc" title="My Characters — nhân vật 3D của bạn">
+        <Link href="/characters" className="kwh-ws kwh-mc" title="My Characters — tủ đồ và nhân vật 3D của bạn">
           <span className="material-symbols-outlined">face</span>My Characters
         </Link>
         {isAdmin && (

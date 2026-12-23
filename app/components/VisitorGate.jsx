@@ -16,7 +16,11 @@ import {
   getVisitor,
 } from '@/lib/visitor';
 import { getSavedAvatar, saveAvatar, randomAvatar, VIEW_BUST } from '@/lib/citizenAvatar';
-import { AvatarCreator, AvatarFigure, AvatarPrompt } from './CitizenAvatar';
+import { AvatarFigure } from './CitizenAvatar';
+import DressUp3D from './DressUp3D';
+import { SKIN, HAIR } from '@/lib/citizenAvatar';
+import { randomCfg, toCitizenAvatar } from '@/lib/char3d/data';
+import { saveCharacter, localCharacter } from '@/lib/characters';
 import { useAuth } from './AuthProvider';
 import { supabase, isSupabaseConfigured } from '@/lib/supabaseClient';
 import { startOnboardingForNewCitizen } from '@/lib/onboarding';
@@ -66,7 +70,7 @@ export default function VisitorGate() {
   const [mounted, setMounted] = useState(false);
   const [registered, setRegistered] = useState(false);
   const [blocked, setBlocked] = useState(false);
-  const [step, setStep] = useState('role'); // role | student | stranger | lecturer | issued
+  const [step, setStep] = useState('role'); // role | student | stranger | lecturer | character | issued
 
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -85,6 +89,17 @@ export default function VisitorGate() {
   // v33: nhân vật cư dân. needsAvatar = đã đăng ký từ trước nhưng chưa tạo nhân vật.
   const [avatar, setAvatar] = useState(null);
   const [needsAvatar, setNeedsAvatar] = useState(false);
+  const [photo, setPhoto] = useState(null); // v132: ảnh nhân vật 3D trên thẻ cư dân
+
+  // v132: tạo nhân vật 3D xong → lưu vào My Characters + suy ra hình 2D cho thẻ và game Chùa
+  async function characterDone({ cfg, photo: ph }) {
+    const flat = toCitizenAvatar(cfg, avatar || randomAvatar(), { SKIN, HAIR });
+    setAvatar(flat); setPhoto(ph);
+    const old = localCharacter();
+    await Promise.allSettled([saveAvatar(flat), saveCharacter({ name: cfg.name, cfg, state: old?.state || {} })]);
+  }
+  const lastWord = (n) => (n || '').trim().split(/\s+/).slice(-1)[0];
+  const startCfg = useMemo(() => ({ mode: 'reg' }), []);
 
   useEffect(() => {
     setMounted(true);
@@ -148,8 +163,10 @@ export default function VisitorGate() {
   }
 
   if (mounted && !skip && !loading && !user && registered && needsAvatar) {
-    const first = (getVisitor()?.full_name || '').trim().split(/\s+/).slice(-1)[0];
-    return <AvatarPrompt name={first} onDone={() => setNeedsAvatar(false)} />;
+    const saved = localCharacter(), done = () => setNeedsAvatar(false);
+    return (
+      <DressUp3D options={{ ...startCfg, title: 'Tạo nhân vật của bạn', cfg: saved?.cfg || randomCfg(), name: saved?.name || lastWord(getVisitor()?.full_name), keepOnSkip: true, onDone: async (r) => { await characterDone(r); done(); } }} onFail={async () => { await saveAvatar(randomAvatar()); done(); }} />
+    );
   }
 
   if (!mounted || skip || loading || user || registered) return null;
@@ -189,7 +206,7 @@ export default function VisitorGate() {
     await saveAvatar(avatar);
     setNeedsAvatar(false);
     setIssuedRole(step);
-    setStep('issued');
+    setStep('character');
   }
 
   async function handleLecturerSignIn(e) {
@@ -200,6 +217,12 @@ export default function VisitorGate() {
     const { error: err } = await supabase.auth.signInWithPassword({ email: loginEmail.trim(), password });
     setBusy(false);
     if (err) setError(err.message);
+  }
+
+  // v132: đăng ký xong mới tạo nhân vật (toàn màn hình), nên form vẫn nhanh và nhẹ
+  if (step === 'character') {
+    const saved = localCharacter(), next = () => setStep('issued');
+    return <DressUp3D options={{ ...startCfg, cfg: saved?.cfg || randomCfg(), name: saved?.name || lastWord(fullName), keepOnSkip: true, onDone: async (r) => { await characterDone(r); next(); } }} onFail={next} />;
   }
 
   const go = (s) => { setError(''); setStep(s); };
@@ -251,10 +274,9 @@ export default function VisitorGate() {
               <IdCard
                 permit={permit} number={number}
                 name={fullName} sid={step === 'student' ? studentId : null}
-                district={resolvedField} year={birthYear} avatar={avatar}
+                district={resolvedField} year={birthYear}
               />
-              <p className="kwg-aside-note">Your citizen card fills in as you type. It is stamped once the registry approves your application.</p>
-              <AvatarCreator value={avatar} onChange={setAvatar} />
+              <p className="kwg-aside-note">Your citizen card fills in as you type. Next step: dress up your own 3D citizen.</p>
             </div>
             <form onSubmit={handleDetailsSubmit} className="kwg-form" noValidate>
               <Section n="01" title="Identity">
@@ -339,7 +361,7 @@ export default function VisitorGate() {
 
         {step === 'issued' && (
           <div className="kwg-issued">
-            <IdCard permit={permit} number={number} name={fullName} sid={issuedRole === 'student' ? studentId : null} district={resolvedField} year={birthYear} avatar={avatar} stamped />
+            <IdCard permit={permit} number={number} name={fullName} sid={issuedRole === 'student' ? studentId : null} district={resolvedField} year={birthYear} avatar={avatar} photo={photo} stamped />
             <h1 className="kwg-h1">Welcome, citizen!</h1>
             <p className="kwg-sub">
               Your {permit.title} <b>{number}</b> has been issued. Every building in the city is now open
@@ -366,7 +388,7 @@ function BackBar({ onBack, permit }) {
   );
 }
 
-function IdCard({ permit, number, name, sid, district, year, avatar, stamped = false }) {
+function IdCard({ permit, number, name, sid, district, year, avatar, photo, stamped = false }) {
   return (
     <div className={`kwg-id ${stamped ? 'is-stamped' : ''}`} style={{ '--c': permit.color }}>
       <div className="kwg-id-top">
@@ -375,7 +397,7 @@ function IdCard({ permit, number, name, sid, district, year, avatar, stamped = f
       </div>
       <div className="kwg-id-main">
         <div className={`kwg-id-photo ${avatar ? 'has-avatar' : ''}`} aria-hidden="true">
-          {avatar ? <AvatarFigure avatar={avatar} viewBox={VIEW_BUST} /> : name.trim() ? name.trim().split(/\s+/).slice(-1)[0].slice(0, 1).toUpperCase() : <span className="material-symbols-outlined">person</span>}
+          {photo ? <img src={photo} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : avatar ? <AvatarFigure avatar={avatar} viewBox={VIEW_BUST} /> : name.trim() ? name.trim().split(/\s+/).slice(-1)[0].slice(0, 1).toUpperCase() : <span className="material-symbols-outlined">person</span>}
         </div>
         <dl className="kwg-id-fields">
           <div className="wide"><dt>Name</dt><dd>{name.trim() || '—'}</dd></div>

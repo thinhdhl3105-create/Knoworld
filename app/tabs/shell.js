@@ -65,7 +65,7 @@ const HOME_GROUPS = [
   ['Thành phố', [['/', 'Knoworld City', 'location_city', '#a99bff', 'Thành phố 3D chính'],
     ['/creative', 'Creative City', 'palette', '#ff9ec7', 'Xưởng Vẽ, Tiên Đoán, Aquarium'],
     ['/workstation', 'WorkStation', 'apartment', '#ffb547', 'Khuôn viên làm việc'],
-    ['/characters', 'My Characters', 'face', '#c6bfff', 'Đồi Sao']]],
+    ['/characters', 'My Characters', 'face', '#c6bfff', 'Tủ đồ 3D']]],
   ['WorkStation', [['/workstation#council', 'Phòng Hội Đồng', 'gavel', '#ffb547', 'Chấm thuyết trình'],
     ['/workstation#archive', 'Kho Chứa Đề', 'inventory_2', '#7ee8ff', 'Đề đã xuất'],
     ['/workstation#bank', 'Xưởng Ra Đề', 'edit_document', '#7ee8ff', 'Ngân hàng câu hỏi'],
