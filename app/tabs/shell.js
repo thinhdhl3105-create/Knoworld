@@ -28,6 +28,7 @@ const WS_ROOMS = {
 // [đường dẫn, tên, biểu tượng Material Symbols, màu]
 const LABELS = [
   ['/workstation', 'WorkStation', 'apartment', '#ffb547'],
+  ['/vien', 'Viện Nghiên Cứu', 'science', '#7fd0c8'],
   ['/creative/host', 'Màn chiếu Creative', 'cast', '#ff9ec7'],
   ['/diem-danh', 'Điểm danh', 'how_to_reg', '#9fe870'],
   ['/creative', 'Creative City', 'palette', '#ff9ec7'],
@@ -80,7 +81,7 @@ const HOME_GROUPS = [
     ['/games', 'Game Island', 'sports_esports', '#a6ff7a', 'Bốc thứ tự thuyết trình']]],
 ];
 
-const HEAVY = ['/creative', '/workstation', '/characters', '/medisland', '/temple', '/home', '/island', '/metro', '/aquarium', '/party', '/games'];
+const HEAVY = ['/creative', '/workstation', '/vien', '/characters', '/medisland', '/temple', '/home', '/island', '/metro', '/aquarium', '/party', '/games'];
 const NO_SLEEP = ['/admin', '/upload', '/knowledge-hub/import', '/magazine/toa-soan', '/creative/host'];
 
 const under = (p, pre) => p === pre || p.startsWith(pre + '/');

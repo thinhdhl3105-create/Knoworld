@@ -110,6 +110,11 @@ export default function HomeCities() {
             <span className="material-symbols-outlined">precision_manufacturing</span>WorkStation
           </Link>
         )}
+        {isAdmin && (
+          <Link href="/vien" className="kwh-ws" title="Viện Nghiên Cứu — chỉ admin">
+            <span className="material-symbols-outlined">science</span>Viện Nghiên Cứu
+          </Link>
+        )}
       </div>
     </section>
   );

@@ -13,7 +13,7 @@ import './planeTransit.css';
 const KEY = 'kw_plane_arrive';
 const OUT_MS = 900;
 // v92: My Characters (Đồi Sao) cũng bay máy bay như WorkStation. Mỗi khu là một "vùng"; đổi vùng thì bay.
-const ZONES = ['/workstation', '/characters'];
+const ZONES = ['/workstation', '/characters', '/vien'];
 const zoneOf = (p) => ZONES.find((z) => p === z || (p || '').startsWith(`${z}/`)) || null;
 const PLANE = '<svg width="150" height="90" viewBox="0 0 100 60" aria-hidden="true"><path d="M8 30 Q40 22 82 26 Q96 28 96 31 Q96 34 82 35 Q40 38 8 31Z" fill="#ece9f5"/><path d="M44 27 L30 6 L40 6 L62 27Z" fill="#c6bfff"/><path d="M44 34 L30 55 L40 55 L62 34Z" fill="#a99ff5"/><path d="M10 30 L4 16 L12 16 L20 28Z" fill="#ff8fb1"/><circle cx="84" cy="30" r="2.4" fill="#7ee8ff"/><circle cx="76" cy="30" r="2" fill="#7ee8ff" opacity=".8"/><circle cx="68" cy="30" r="2" fill="#7ee8ff" opacity=".6"/></svg>';
 
