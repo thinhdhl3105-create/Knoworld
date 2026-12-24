@@ -2,6 +2,7 @@
 // JS thuần như council.js: mountGiaoVu(host, opts) dựng giao diện trong host, trả về { refresh, destroy }.
 // Mỗi buổi: ô chính (cuối giờ / điểm danh chính: ✓ T ✗ P) + ô ★ đầu giờ (điểm cộng) nếu lớp bật "điểm danh 2 lần".
 // Sinh viên xem ở /diem-danh (trang riêng, nhập MSSV + họ tên, không phải tài khoản Knoworld).
+import { classStt } from '@/lib/workstation/stt'; // v133
 import * as dd from '@/lib/workstation/diemdanh';
 import * as hd from '@/lib/workstation/hoidong';
 
@@ -383,7 +384,7 @@ export function mountGiaoVu(host, opts = {}) {
   async function exportXlsx() {
     const X = await import('xlsx'), o = opt(), ss = sess(), g = gb();
     const head = ['STT', 'MSSV', 'Họ và tên', ...ss.map((d, i) => `B${i + 1} (${fmtD(d)})`), 'Có mặt', 'Trễ', 'Vắng', 'Có phép', 'Số buổi đã điểm danh', 'Chuyên cần (%)'].concat(o.early ? ['Đầu giờ ★', 'Thiếu đầu giờ', 'Điểm cộng'] : []);
-    const rows = studs().map((s, i) => { const t = dd.stats(o, S.mm[s.id]); return [i + 1, s.mssv || '', s.name, ...ss.map((d, j) => { const c = cell(s.id, j); return (c.cg || '') + (o.early && c.dg ? '★' : ''); }), t.present, t.T, t.V, t.P, t.rec, t.rate].concat(o.early ? [t.E, t.missE, t.bonus] : []); });
+    const no = classStt(studs()), rows = studs().map((s, i) => { const t = dd.stats(o, S.mm[s.id]); return [no[i], s.mssv || '', s.name, ...ss.map((d, j) => { const c = cell(s.id, j); return (c.cg || '') + (o.early && c.dg ? '★' : ''); }), t.present, t.T, t.V, t.P, t.rec, t.rate].concat(o.early ? [t.E, t.missE, t.bonus] : []); });
     const ws = X.utils.aoa_to_sheet([head, ...rows]); ws['!cols'] = [{ wch: 5 }, { wch: 12 }, { wch: 26 }];
     const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, 'Diem danh');
     X.writeFile(wb, `Diem danh ${(g.name || 'lop').replace(/[\\/:*?"<>|]/g, '')}.xlsx`);

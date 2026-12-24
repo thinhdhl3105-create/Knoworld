@@ -3,6 +3,7 @@
 // Lưu: bảng ws_rubrics (mẫu phiếu) + ws_gradebooks (mỗi lớp một hồ sơ JSON) — chỉ admin (RLS cc_is_admin()).
 import * as store from '@/lib/workstation/hoidong';
 import * as wsStore from '@/lib/workstation/store';
+import { classStt, freezeStt } from '@/lib/workstation/stt'; // v133
 
 export function mountCouncil(host, opts = {}) {
 host.innerHTML = '<div class="hd-banner" id="hd_banner" hidden></div><nav class="hd-tabs" id="hd_steps" aria-label="Các bước Phòng Hội Đồng"></nav><div id="hd_main"><p class="hint" style="padding:24px 0">Đang mở Phòng Hội Đồng…</p></div>';
@@ -334,7 +335,7 @@ $('#hd_main').addEventListener('click',e=>{
 
 /* ---------- 2. LỚP & DANH SÁCH ---------- */
 function rClass(){
-  const c=cls();syncDates(c);const gs=groups(c);const nG=gs.filter(g=>!g.solo).length;const RA=rubricAsms(c),MD=RA.filter(A=>A.dates.length>1);const glist=gs.filter(g=>!g.solo).map(g=>g.label);
+  const c=cls();syncDates(c);const nos=classStt(c.students);const gs=groups(c);const nG=gs.filter(g=>!g.solo).length;const RA=rubricAsms(c),MD=RA.filter(A=>A.dates.length>1);const glist=gs.filter(g=>!g.solo).map(g=>g.label);
   $('#hd_main').innerHTML=`<div class="panel">
   <div class="ph"><div><h2>Lớp & cột điểm</h2><p>Mỗi lớp là một hồ sơ: khai báo các cột điểm (QT, GK, CK…) với trọng số, cột nào thuyết trình thì chấm bằng phiếu, cột còn lại nhập/dán điểm ở Hồ sơ lớp. Danh sách nhập từ file Excel mẫu (MSSV, Họ tên, Nhóm) hoặc dán thẳng; ngày thuyết trình đặt riêng cho từng cột (GK, CK…), đề tài gõ khi chấm.</p></div></div>
   ${classChips('<button class="cchip" id="hd_kNew">+ Lớp mới</button>')}
@@ -363,7 +364,7 @@ function rClass(){
     <div class="box"><h3>Danh sách <small>${c.students.length} sinh viên · ${nG?nG+' nhóm':'chấm cá nhân'}</small></h3>
       <div class="addst"><input class="in mono" id="hd_nMssv" placeholder="MSSV" autocomplete="off"><input class="in" id="hd_nName" placeholder="Họ tên sinh viên" autocomplete="off"><input class="in" id="hd_nGroup" placeholder="Nhóm" list="hd_gList" value="${esc(UI.lastG||'')}" autocomplete="off"><datalist id="hd_gList">${gs.filter(g=>!g.solo).map(g=>`<option value="${esc(g.label)}">`).join('')}</datalist><button class="btn pri sm" id="hd_nAdd">+ Thêm</button></div>
       <div class="hint" style="margin:-4px 0 10px">Gõ từng bạn rồi Enter — ô Nhóm được giữ lại để nhập tiếp cả nhóm. Để trống Nhóm = chấm cá nhân.</div>
-      ${c.students.length?`<div class="tw" style="max-height:520px;overflow:auto"><table><thead><tr><th>#</th><th>MSSV</th><th>Họ tên</th><th>Nhóm</th>${MD.map(A=>`<th>Ngày ${esc(A.short)}</th>`).join('')}<th></th></tr></thead><tbody>${c.students.map((s,i)=>`<tr data-sid="${s.id}" style="cursor:default"><td class="mono" style="color:var(--muted)">${i+1}</td><td><input class="cell-in mono" data-sf="mssv" value="${esc(s.mssv)}"></td><td><input class="cell-in" data-sf="name" value="${esc(s.name)}" style="min-width:170px"></td><td><div class="grpcell"><input class="cell-in" data-sf="group" value="${esc(s.group)}" placeholder="—" style="min-width:80px">${moveSel(s,glist)}</div></td>${MD.map(A=>{const D=mk(c,A);return `<td><select class="cell-in" data-sdate="${A.id}" style="min-width:96px">${A.dates.map(d=>`<option value="${d}"${stDate(D,s)===d?' selected':''}>${dShort(d)}</option>`).join('')}</select></td>`}).join('')}<td><button class="x" data-sdel aria-label="Xoá">✕</button></td></tr>`).join('')}</tbody></table></div>`:'<p class="hint">Chưa có sinh viên. Dán danh sách ở khung bên cạnh.</p>'}
+      ${c.students.length?`<div class="tw" style="max-height:520px;overflow:auto"><table><thead><tr><th title="Số dùng để tô trên phiếu trắc nghiệm">STT</th><th>MSSV</th><th>Họ tên</th><th>Nhóm</th>${MD.map(A=>`<th>Ngày ${esc(A.short)}</th>`).join('')}<th></th></tr></thead><tbody>${c.students.map((s,i)=>`<tr data-sid="${s.id}" style="cursor:default"><td><input class="cell-in mono" data-sf="stt" value="${nos[i]}" inputmode="numeric" maxlength="3" aria-label="STT" style="width:46px;min-width:46px"></td><td><input class="cell-in mono" data-sf="mssv" value="${esc(s.mssv)}"></td><td><input class="cell-in" data-sf="name" value="${esc(s.name)}" style="min-width:170px"></td><td><div class="grpcell"><input class="cell-in" data-sf="group" value="${esc(s.group)}" placeholder="—" style="min-width:80px">${moveSel(s,glist)}</div></td>${MD.map(A=>{const D=mk(c,A);return `<td><select class="cell-in" data-sdate="${A.id}" style="min-width:96px">${A.dates.map(d=>`<option value="${d}"${stDate(D,s)===d?' selected':''}>${dShort(d)}</option>`).join('')}</select></td>`}).join('')}<td><button class="x" data-sdel aria-label="Xoá">✕</button></td></tr>`).join('')}</tbody></table></div>`:'<p class="hint">Chưa có sinh viên. Dán danh sách ở khung bên cạnh.</p>'}
     </div>
     <div class="box"><h3>Nhập danh sách <small>file Excel mẫu hoặc dán từ Excel</small></h3>
       <div class="tplstep"><b>1</b><div><button class="btn pri sm" id="hd_pTpl">⬇ Tải file Excel mẫu</button><div class="hint" style="margin-top:4px">${c.students.length?'File có sẵn '+c.students.length+' bạn của lớp này — sửa/bổ sung rồi nhập lại (chọn “Thay cả danh sách”).':'Chỉ cần MSSV và Họ tên (cột Nhóm không bắt buộc). Ngày thuyết trình và đề tài chọn trên web sau.'}</div></div></div>
@@ -380,20 +381,22 @@ function wSum(){const el=$('#hd_wSum');if(!el)return;const W=cls().asm.reduce((a
 function parseRoster(raw){
   const lines=raw.split(/\r?\n/).filter(l=>l.trim());if(!lines.length)return null;
   const split=l=>(l.includes('\t')?l.split('\t'):l.split(/[;,]/)).map(x=>x.trim());
-  let rows=lines.map(split);let col={mssv:-1,name:-1,group:-1,date:-1,topic:-1};
+  let rows=lines.map(split);let col={stt:-1,mssv:-1,name:-1,group:-1,date:-1,topic:-1};
   const h=rows[0].map(x=>x.toLowerCase());
   const fi=re=>h.findIndex(x=>re.test(x));
-  if(h.some(x=>/mssv|mã|họ|tên|nhóm|nhom|name|group/.test(x))){col={mssv:fi(/mssv|mã|ma sv|id/),name:fi(/họ.*tên|ho.*ten|^tên|name|họ tên/),group:fi(/nhóm|nhom|group/),date:fi(/ngày|ngay|date|buổi/),topic:fi(/đề tài|de tai|chủ đề|topic/)};if(col.name<0)col.name=fi(/tên|ten/);rows=rows.slice(1)}
+  if(h.some(x=>/mssv|mã|họ|tên|nhóm|nhom|name|group/.test(x))){col={stt:fi(/^(stt|tt|số tt|số thứ tự|no\.?|#)$/),mssv:fi(/mssv|mã|ma sv|id/),name:fi(/họ.*tên|ho.*ten|^tên|name|họ tên/),group:fi(/nhóm|nhom|group/),date:fi(/ngày|ngay|date|buổi/),topic:fi(/đề tài|de tai|chủ đề|topic/)};if(col.name<0)col.name=fi(/tên|ten/);rows=rows.slice(1)}
   else{const r=rows[0];r.forEach((x,i)=>{if(col.mssv<0&&/^[A-Za-z]{0,3}\d{6,}$/.test(x))col.mssv=i;else if(col.group<0&&/^(nhóm|nhom|n|g)?\s*\d{1,2}[a-z]?$/i.test(x))col.group=i;else if(col.name<0&&/\p{L}/u.test(x))col.name=i})}
   const yr=+String(cls().date||'').slice(0,4)||new Date().getFullYear();
-  const out=rows.map(r=>{let g=col.group>=0?(r[col.group]||''):'';if(/^\d{1,2}[a-z]?$/i.test(g))g='Nhóm '+g;return {mssv:col.mssv>=0?(r[col.mssv]||''):'',name:col.name>=0?(r[col.name]||''):r.join(' '),group:g,date:col.date>=0?parseDate(r[col.date],yr):'',topic:col.topic>=0?(r[col.topic]||''):''}}).filter(s=>s.name);
-  return {raw,rows:out,hasGroup:out.some(s=>s.group),dates:[...new Set(out.map(s=>s.date).filter(Boolean))].sort(),nTopic:out.filter(s=>s.topic).length};
+  const out=rows.map(r=>{let g=col.group>=0?(r[col.group]||''):'';if(/^\d{1,2}[a-z]?$/i.test(g))g='Nhóm '+g;return {stt:col.stt>=0&&/^\d{1,3}$/.test(r[col.stt]||'')?+r[col.stt]||null:null,mssv:col.mssv>=0?(r[col.mssv]||''):'',name:col.name>=0?(r[col.name]||''):r.join(' '),group:g,date:col.date>=0?parseDate(r[col.date],yr):'',topic:col.topic>=0?(r[col.topic]||''):''}}).filter(s=>s.name);
+  // v133: giữ STT trong file (dùng để dò phiếu trắc nghiệm); số trùng nhau thì bỏ, đánh theo dòng
+  const ns=out.map(s=>s.stt).filter(Boolean);if(new Set(ns).size!==ns.length)out.forEach(s=>{s.stt=null});
+  return {raw,rows:out,hasStt:out.some(s=>s.stt),hasGroup:out.some(s=>s.group),dates:[...new Set(out.map(s=>s.date).filter(Boolean))].sort(),nTopic:out.filter(s=>s.topic).length};
 }
 function pPreview(){
   const p=UI.parsed,el=$('#hd_pPrev');if(!el)return;
   if(!p||!p.rows.length){el.innerHTML='<p class="hint">Không đọc được dòng nào. Mỗi dòng một sinh viên, các cột cách nhau bằng Tab (dán từ Excel) hoặc dấu phẩy.</p>';return}
   const ng=new Set(p.rows.map(s=>s.group).filter(Boolean)).size;
-  el.innerHTML=`<div class="hint" style="margin-bottom:8px">Đọc được <b style="color:var(--fg)">${p.rows.length} sinh viên</b>${p.hasGroup?`, <b style="color:var(--fg)">${ng} nhóm</b>`:', chưa có cột nhóm'}${p.dates.length?`, <b style="color:var(--fg)">${p.dates.length} ngày thuyết trình</b> (${p.dates.map(dShort).join(', ')})`:''}${p.nTopic?', có đề tài':''}. Ví dụ: ${p.rows.slice(0,3).map(s=>esc(s.name)+(s.group?' ('+esc(s.group)+')':'')).join(', ')}…</div>
+  el.innerHTML=`<div class="hint" style="margin-bottom:8px">Đọc được <b style="color:var(--fg)">${p.rows.length} sinh viên</b>${p.hasGroup?`, <b style="color:var(--fg)">${ng} nhóm</b>`:', chưa có cột nhóm'}${p.hasStt?', giữ STT theo file':''}${p.dates.length?`, <b style="color:var(--fg)">${p.dates.length} ngày thuyết trình</b> (${p.dates.map(dShort).join(', ')})`:''}${p.nTopic?', có đề tài':''}. Ví dụ: ${p.rows.slice(0,3).map(s=>esc(s.name)+(s.group?' ('+esc(s.group)+')':'')).join(', ')}…</div>
   ${p.hasGroup?'':`<div style="display:grid;gap:2px;margin-bottom:8px">
     <label class="radio"><input type="radio" name="gm" value="none" checked> Chấm cá nhân (không chia nhóm)</label>
     <label class="radio"><input type="radio" name="gm" value="seq"> Chia theo thứ tự thành <input class="in mono" id="hd_gN" value="${Math.max(2,Math.round(p.rows.length/4))}" inputmode="numeric"> nhóm</label>
@@ -422,7 +425,7 @@ $('#hd_main').addEventListener('keydown',e=>{if(UI.tab==='class'&&e.key==='Enter
 async function rosterTemplate(c){
   const X=await loadXLSX();const has=c.students.length;
   const head=['STT','MSSV','Họ tên','Nhóm'];
-  const rows=has?c.students.map((s,i)=>[i+1,s.mssv||'',s.name,s.group||'']):[];
+  const nos=classStt(c.students),rows=has?c.students.map((s,i)=>[nos[i],s.mssv||'',s.name,s.group||'']):[];
   const N=Math.max(rows.length+40,80);
   const ws=X.utils.aoa_to_sheet([head,...rows]);
   for(let r=1;r<=N;r++)[1,3].forEach(cc=>{const a=X.utils.encode_cell({r,c:cc});if(!ws[a])ws[a]={t:'s',v:''};ws[a].z='@';if(ws[a].t!=='s'){ws[a]={t:'s',v:String(ws[a].v),z:'@'}}});
@@ -456,6 +459,7 @@ $('#hd_main').addEventListener('input',e=>{
   const kf=e.target.dataset.kf;if(kf&&kf!=='tpl'){c[kf]=e.target.value;save();if(kf==='name'){const ch=host.querySelector(`.cchip[data-cid="${c.id}"]`);if(ch)ch.firstChild.textContent=c.name}}
   const af=e.target.dataset.af;if(af&&af!=='tpl'){const A=c.asm[+e.target.closest('[data-ai]').dataset.ai];A[af]=af==='weight'?Math.max(0,Math.min(100,Math.round(num(e.target.value)||0))):e.target.value;save();wSum()}
   const sf=e.target.dataset.sf;if(sf){const s=c.students.find(x=>x.id===e.target.closest('[data-sid]').dataset.sid);
+    if(sf==='stt'){const k=parseInt(e.target.value,10);if(!(k>0&&k<1000))return;freezeStt(c.students);s.stt=k;const dup=c.students.find(x=>x!==s&&x.stt===k);e.target.style.color=dup?'var(--warn)':'';if(dup)toast(`STT ${k} đang trùng với ${dup.name}`);save();return}
     s[sf]=e.target.value;save()}
 });
 $('#hd_main').addEventListener('click',e=>{
@@ -472,12 +476,12 @@ $('#hd_main').addEventListener('click',e=>{
   if(e.target.id==='hd_nAdd'){addOne();return}
   if(e.target.id==='hd_pTpl'){rosterTemplate(c).catch(err=>toast(err.message));return}
   const dd=e.target.closest('[data-ddel]');if(dd){const [aid,d]=dd.dataset.ddel.split('|');const A=c.asm.find(x=>x.id===aid);if(!A||A.dates.length<2)return;if(!confirmDel(dd,'Bỏ?'))return;let n=0;Object.keys(A.sdate).forEach(k=>{if(A.sdate[k]===d){delete A.sdate[k];n++}});A.dates=A.dates.filter(x=>x!==d);syncDates(c);save();rClass();toast(`${A.short}: bỏ ngày ${dmy(d)}`+(n?' · '+n+' bạn chuyển về '+dShort(A.dates[0]):''));return}
-  if(e.target.closest('[data-sdel]')){const id=e.target.closest('[data-sid]').dataset.sid;c.students=c.students.filter(s=>s.id!==id);save();rClass();return}
+  if(e.target.closest('[data-sdel]')){const id=e.target.closest('[data-sid]').dataset.sid;freezeStt(c.students);c.students=c.students.filter(s=>s.id!==id);save();rClass();return}
   const imp=e.target.closest('[data-imp]');if(imp&&UI.parsed){
-    let rows=UI.parsed.rows.map(s=>({id:uid(),mssv:s.mssv,name:s.name,group:s.group}));const pdates=UI.parsed.rows.map(s=>s.date||'');const tops=UI.parsed.rows.map(s=>s.topic||'');
+    let rows=UI.parsed.rows.map(s=>Object.assign({id:uid(),mssv:s.mssv,name:s.name,group:s.group},s.stt?{stt:s.stt}:{}));const pdates=UI.parsed.rows.map(s=>s.date||'');const tops=UI.parsed.rows.map(s=>s.topic||'');
     const gm=host.querySelector('input[name=gm]:checked');
     if(gm&&gm.value!=='none'){const n=Math.max(1,parseInt($('#hd_gN').value)||1);let order=rows.map((_,i)=>i);if(gm.value==='rnd')order.sort(()=>Math.random()-.5);const per=Math.ceil(rows.length/n);order.forEach((ri,k)=>rows[ri].group='Nhóm '+(Math.floor(k/per)+1))}
-    if(imp.dataset.imp==='replace'){c.students=rows;c.asm=c.asm.map(A=>Object.assign(newAsm(A.name,A.short,A.weight,A.type,A.tpl),{id:A.id,dates:(A.dates||[]).slice()}))}else c.students=c.students.concat(rows);
+    if(imp.dataset.imp==='replace'){c.students=rows;c.asm=c.asm.map(A=>Object.assign(newAsm(A.name,A.short,A.weight,A.type,A.tpl),{id:A.id,dates:(A.dates||[]).slice()}))}else{if(c.students.length){freezeStt(c.students);const used=new Set(c.students.map(s=>s.stt));if(rows.some(s=>s.stt&&used.has(s.stt)))rows.forEach(s=>{delete s.stt})}c.students=c.students.concat(rows)}
     const A0=rubricAsms(c)[0];if(A0){rows.forEach((s,i)=>{if(pdates[i])setGroupDate(c,A0,s,pdates[i])})}
     rows.forEach((s,i)=>{const tp=tops[i].trim();if(!tp)return;const k=gkey(s);rubricAsms(c).forEach(A=>{if(!A.topic[k])A.topic[k]=tp})});
     syncDates(c);UI.parsed=null;UI.day='auto';save();rClass();toast('Đã nhập '+rows.length+' sinh viên');
@@ -661,7 +665,7 @@ $('#hd_main').addEventListener('click',async e=>{
   if(e.target.id==='hd_oEdit'){const s=c.students.find(x=>x.id===UI.sel);UI.gk=gkey(s);UI.tab='grade';render();toTop()}
   if(e.target.id==='hd_oCopy'){const txt=c.students.map(s=>{const r=result(c,s);return s.mssv+'\t'+s.name+'\t'+(r.filled?fmt(r.conv):'')}).join('\n');try{await navigator.clipboard.writeText(txt);toast('Đã copy '+c.students.length+' dòng — dán thẳng vào Excel')}catch(err){toast('Trình duyệt chặn copy')}}
   if(e.target.id==='hd_oXlsx'){try{const X=await loadXLSX();const head=['STT','MSSV','Họ tên','Nhóm','Ngày TT','Đề tài',...CR(t).map(cr=>`${cr.name} (${fmt(cr.max)})`),'Điểm nhóm /'+(isPts(t)?fmt(t.gMax):fmt(t.scale)),'% đóng góp',...(isPts(t)&&t.langOn?['Ngôn ngữ']:[]),'Điểm cá nhân /'+(isPts(t)?(t.langOn?t.langs.map(l=>fmt(l.max)+' '+l.k).join(' hoặc '):fmt(t.iMax)):fmt(t.scale)),'Tổng kết /'+fmt(outOf(t)),'Nhận xét nhóm','Nhận xét riêng'];
-    const rows=c.students.map((s,i)=>{const r=result(c,s),k=gkey(s);return [i+1,s.mssv,s.name,s.group||'',dmy(stDate(c,s)),c.topic[k]||'',...CR(t).map(cr=>val(c,cr,s)),r.hasG&&r.filled?r.pG:null,r.useCt?r.ct/100:null,...(isPts(t)&&t.langOn?[r.lang||'']:[]),r.hasI&&r.filled?r.pI:null,r.filled?r.conv:null,c.gc[k]||'',(r.bw?`[Thuyết trình lấy từ ${r.bw.short}] `:'')+(c.sc[s.id]||'')]});
+    const nos=classStt(c.students),rows=c.students.map((s,i)=>{const r=result(c,s),k=gkey(s);return [nos[i],s.mssv,s.name,s.group||'',dmy(stDate(c,s)),c.topic[k]||'',...CR(t).map(cr=>val(c,cr,s)),r.hasG&&r.filled?r.pG:null,r.useCt?r.ct/100:null,...(isPts(t)&&t.langOn?[r.lang||'']:[]),r.hasI&&r.filled?r.pI:null,r.filled?r.conv:null,c.gc[k]||'',(r.bw?`[Thuyết trình lấy từ ${r.bw.short}] `:'')+(c.sc[s.id]||'')]});
     const ws=X.utils.aoa_to_sheet([[t.title],[`${c.course} · ${c.name} · Ngày thuyết trình: ${c.dates.map(dmy).join(', ')}`],[],head,...rows]);ws['!cols']=head.map((h,i)=>({wch:i===2?24:i===5?30:i>=head.length-2?40:Math.max(8,Math.min(18,h.length))}));
     const wb=X.utils.book_new();X.utils.book_append_sheet(wb,ws,'Bảng điểm');
     const G=t.criteria.filter(x=>x.scope==='group'),gl=groups(c).filter(g=>!g.solo);
@@ -748,7 +752,7 @@ function entryHTML(c,manual){
 async function loadExams(){if(UI.exams||!wsStore.wsReady()||UI.exLoading)return;UI.exLoading=true;try{UI.exams=await wsStore.listExams()}catch(e){UI.exams=[];toast(e.message)}UI.exLoading=false;if(UI.tab==='rec'&&UI.rv==='enter')rRec()}
 async function entryTemplate(c){const X=await loadXLSX(),M=c.asm.filter(A=>A.type==='manual');
   const head=['STT','MSSV','Họ tên','Nhóm',...M.map(A=>A.short||A.name)];
-  const ws=X.utils.aoa_to_sheet([head,...c.students.map((s,i)=>[i+1,s.mssv||'',s.name,s.group||'',...M.map(A=>A.scores[s.id]??null)])]);
+  const ws=X.utils.aoa_to_sheet([head,...c.students.map((s,i)=>[classStt(c.students)[i],s.mssv||'',s.name,s.group||'',...M.map(A=>A.scores[s.id]??null)])]);
   for(let r=1;r<=c.students.length;r++){const a=X.utils.encode_cell({r,c:1});ws[a]={t:'s',v:String(c.students[r-1].mssv||''),z:'@'}}
   ws['!cols']=[{wch:5},{wch:13},{wch:28},{wch:10},...M.map(()=>({wch:10}))];
   const g=X.utils.aoa_to_sheet([['NHẬP ĐIỂM — '+c.name+(c.course?' · '+c.course:'')],[],['Cột','Tên đầy đủ','Trọng số'],...M.map(A=>[A.short,A.name,A.weight/100]),[],['Gõ điểm thang 10 (dùng dấu phẩy hoặc chấm đều được). Ô bỏ trống sẽ không ghi đè điểm đang có.'],['Có thể xoá bớt cột không cần; có thể thêm dòng nhưng MSSV phải có trong lớp.'],['Nhập: WorkStation → Phòng Hội Đồng → Hồ sơ lớp → ✎ Nhập điểm → ⬆ Nhập từ file.']]);
@@ -807,7 +811,7 @@ async function recExcel(c){
   const head=['STT','MSSV','Họ tên','Nhóm',...A.map(x=>`${x.short} (${x.weight}%)`),'Tổng kết','Xếp loại'];
   const aoa=[[`HỒ SƠ ĐIỂM — ${c.course} — Lớp ${c.name}`],[`Tổng kết = ${A.map(x=>x.short+'×'+x.weight+'%').join(' + ')} (làm tròn 1 chữ số). Xếp loại: A 8,5–10 · B 7–8,4 · C 6–6,9 · D 5–5,9 · F < 5`],[],head];
   const R0=4,c0=4,ct=c0+A.length;
-  c.students.forEach((s,i)=>{const R=record(c,s);aoa.push([i+1,s.mssv,s.name,s.group||'',...R.parts.map(x=>x.v),R.total,R.letter||''])});
+  const nos=classStt(c.students);c.students.forEach((s,i)=>{const R=record(c,s);aoa.push([nos[i],s.mssv,s.name,s.group||'',...R.parts.map(x=>x.v),R.total,R.letter||''])});
   const ws=X.utils.aoa_to_sheet(aoa);
   c.students.forEach((s,i)=>{const r=R0+i,R=record(c,s);const rng=`${E(r,c0)}:${E(r,ct-1)}`;
     const f=`IF(COUNT(${rng})<${A.length},"",ROUND((${A.map((x,j)=>E(r,c0+j)+'*'+(+x.weight||0)).join('+')})/${W||1},1))`;
