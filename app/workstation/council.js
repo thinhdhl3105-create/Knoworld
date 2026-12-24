@@ -770,7 +770,7 @@ async function entryImport(c,f){const X=await loadXLSX(),wb=X.read(await f.array
     vals.forEach(([A,v])=>{A.scores[st.id]=Math.max(0,Math.min(10,r2(v)));per.set(A.id,per.get(A.id)+1)});ok++});
   save();rRec();toast(`Đã nhập ${ok} bạn · ${map.map(([A])=>A.short+': '+per.get(A.id)).join(' · ')}${miss.length?` · ${miss.length} dòng không có trong lớp (${miss.slice(0,3).join(', ')})`:''}`)}
 async function entryFromExam(c){const id=$('#hd_eExam').value;if(!id)return;const A=c.asm.find(x=>x.id===UI.ma);const msg=$('#hd_eExamMsg');msg.textContent='Đang lấy kết quả…';
-  try{const rows=await wsStore.listResults(id);const best=new Map();rows.forEach(r=>{if(r.score==null||!r.mssv||/\?/.test(r.mssv))return;const k=keyM(r.mssv);if(!best.has(k)||(r.reviewed&&!best.get(k).reviewed))best.set(k,r)});
+  try{const rows=(await wsStore.listResults(id)).filter(r=>!(r.manual&&r.manual.cls)||r.manual.cls===c.id);/* v134: chỉ phiếu của lớp này */const best=new Map();rows.forEach(r=>{if(r.score==null||!r.mssv||/\?/.test(r.mssv))return;const k=keyM(r.mssv);if(!best.has(k)||(r.reviewed&&!best.get(k).reviewed))best.set(k,r)});
     let ok=0,out=[];best.forEach((r,k)=>{const st=findSt(c,k);if(!st){out.push(r.mssv);return}A.scores[st.id]=Math.max(0,Math.min(10,r2(+r.score)));ok++});
     const none=c.students.filter(s=>!best.has(keyM(s.mssv))).length;save();rRec();
     toast(`Đã lấy ${ok} điểm vào ${A.short}`+(out.length?` · ${out.length} MSSV không thuộc lớp`:'')+(none?` · ${none} bạn chưa có phiếu (vắng?)`:''))}catch(e){msg.textContent=e.message}}

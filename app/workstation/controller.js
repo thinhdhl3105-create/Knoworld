@@ -34,7 +34,7 @@ function rebuildStt(entries) { STT = sttMap(entries || [...ROSTER.entries()]); }
 const sttOf = (id) => { for (const [k, v] of STT) if (v === id) return k; return null; };
 const rosterRows = () => [...ROSTER.entries()].map(([id, nm]) => [id, nm, sttOf(id)]);
 rebuildStt();
-let RESULTS = [], gFilter = 'all', rFilter = 'all', seq = 0, busy = false;
+let RESULTS = [], OTHERS = [], gFilter = 'all', rFilter = 'all', seq = 0, busy = false;
 const PANELS = [
   { id: 'bank', name: 'Xưởng Ra Đề', c: '#7ee8ff' }, { id: 'print', name: 'Xưởng In Phiếu', c: '#ffd27a' },
   { id: 'grade', name: 'Phòng Chấm Thi', c: '#5ee0a0' }, { id: 'report', name: 'Kho Điểm', c: '#c6bfff' },
@@ -222,7 +222,7 @@ function idHint() {
 }
 $('fIdMode').addEventListener('click', (e) => {
   const b = e.target.closest('[data-id]'); if (!b || b.dataset.id === OPTS.idMode) return;
-  if (RESULTS.some((r) => !r.sim)) return toast('Bài này đã chấm phiếu theo kiểu hiện tại — tạo bài mới nếu muốn đổi cách nhận diện.');
+  if (hasReal()) return toast('Bài này đã chấm phiếu theo kiểu hiện tại — tạo bài mới nếu muốn đổi cách nhận diện.');
   const was = OPTS.idMode; OPTS.idMode = b.dataset.id; RESULTS = RESULTS.filter((r) => !r.sim);
   // ghi chú đang là mặc định của kiểu cũ thì đổi theo kiểu mới
   if (EXAM.note == null || EXAM.note === defaultNote('vi', was)) { EXAM.note = null; $('fNote').value = defaultNote('vi', OPTS.idMode); }
@@ -234,12 +234,12 @@ $('fNote').addEventListener('input', (e) => { EXAM.note = e.target.value; saveEx
 $('fNoteEn').addEventListener('input', (e) => { EXAM.noteEn = e.target.value; saveExamSoon(); });
 $('fNoteReset').addEventListener('click', () => { EXAM.note = null; EXAM.noteEn = null; $('fNote').value = defaultNote('vi', OPTS.idMode); $('fNoteEn').value = defaultNote('en', OPTS.idMode); saveExamSoon(0); toast('Đã khôi phục ghi chú mặc định.'); });
 $('fSheet60').addEventListener('change', (e) => {
-  if (RESULTS.some((r) => !r.sim)) { e.target.checked = OPTS.sheet60; return toast('Bài này đã chấm phiếu theo kiểu phiếu hiện tại — tạo bài mới nếu muốn đổi kiểu phiếu.'); }
+  if (hasReal()) { e.target.checked = OPTS.sheet60; return toast('Bài này đã chấm phiếu theo kiểu phiếu hiện tại — tạo bài mới nếu muốn đổi kiểu phiếu.'); }
   OPTS.sheet60 = e.target.checked; RESULTS = RESULTS.filter((r) => !r.sim); sheetHint(); saveExamSoon(0);
   toast(OPTS.sheet60 ? `Dùng phiếu chung ${SHEET.maxQ} câu — in lại phiếu ở Xưởng In Phiếu nếu đã in phiếu ${n()} câu.` : `Phiếu trả lời in đúng ${n()} câu.`);
 });
 $('genBtn').addEventListener('click', () => {
-  if (RESULTS.some((r) => !r.sim)) return toast('Bài này đã có phiếu chấm. Xoá tất cả phiếu ở Phòng Chấm Thi trước, hoặc tạo bài kiểm tra mới.');
+  if (hasReal()) return toast('Bài này đã có phiếu chấm. Xoá tất cả phiếu ở Phòng Chấm Thi trước, hoặc tạo bài kiểm tra mới.');
   const k = Math.max(1, Math.min(MAX_VER, pendingVer || Math.round(+$('fVerN').value) || EXAM.versions.length));
   EXAM.versions = Array.from({ length: k }, (_, i) => 101 + i); EXAM.seed = (EXAM.seed + 1) % 100000;
   OPTS.shuffleQ = $('fShQ').checked; OPTS.shuffleO = $('fShO').checked;
@@ -262,7 +262,7 @@ $('bankTpl').addEventListener('click', async () => {
 });
 $('bankFile').addEventListener('change', async (e) => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-  if (RESULTS.some((r) => !r.sim)) return toast('Bài này đã có phiếu chấm. Tạo bài kiểm tra mới rồi nhập câu hỏi.');
+  if (hasReal()) return toast('Bài này đã có phiếu chấm. Tạo bài kiểm tra mới rồi nhập câu hỏi.');
   try {
     await loadLib('xlsx');
     const wb = XLSX.read(await f.arrayBuffer()), rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' });
@@ -447,7 +447,7 @@ $('rosterFile').addEventListener('change', async (e) => {
       const miss = own.size - hit.length;
       return toast(`Đã lấy STT ${hasStt ? 'từ cột STT' : 'theo thứ tự dòng'} của file cho ${hit.length} SV lớp ${c.name}.${miss ? ` ${miss} bạn không có trong file nên chưa có STT.` : ''}`);
     }
-    if (EXAM.hdClass) { EXAM.hdClass = null; EXAM.hdAsm = null; }
+    if (EXAM.hdClass) { if (busy) return toast('Đang chấm dở, chờ xong rồi đổi danh sách.'); await flushSync(); keepState(); const all = pool(); EXAM.hdClass = null; EXAM.hdAsm = null; hdInfo = ''; showClass(all); renderExamSel(); } // v134: phiếu của lớp cũ ở lại lớp cũ
     applyRows(list, 'file'); toast(`Đã nạp ${m.size} sinh viên${hasStt ? ', STT theo cột trong file' : ''}.`);
   } catch (err) { toast('Không đọc được file: ' + err.message); }
 });
@@ -480,8 +480,10 @@ const sttNo = (r) => (OPTS.idMode === 'stt' && !r.sim && r.omr && /^\d+$/.test(r
 const sttOff = (r) => { const k = sttNo(r); return k != null && !r.manual.id && idFromSheet(r.omr.mssv.value) !== r.mssv; };
 function assign(r, id) {
   if (r.mssv === id) return false;
+  markMoved(r); r.mssv = id; return true;
+}
+function markMoved(r) {
   if (!r.sim && r.score != null && r.mssv && !/^STT /.test(r.mssv)) { const k = keyM(r.mssv); if (!MOVED.has(k)) MOVED.set(k, new Set()); MOVED.get(k).add(Math.max(0, Math.min(10, Math.round(+r.score * 100) / 100))); }
-  r.mssv = id; return true;
 }
 /* Danh sách / STT đổi: phiếu nào máy tự gán thì gán lại theo STT đã tô; phiếu thầy tự chọn SV thì giữ nguyên */
 function relink(prev, force) {
@@ -576,7 +578,7 @@ function renderHdLink() {
   cs.innerHTML = `<option value="">${HD ? (list.length ? '— Chưa chọn lớp (dùng file Excel) —' : '— Phòng Hội Đồng chưa có lớp —') : 'Đang tải danh sách lớp…'}</option>`
     + list.map((x) => `<option value="${esc(x.id)}"${x.id === EXAM.hdClass ? ' selected' : ''}>${esc(x.name || 'Lớp')}${x.course ? ' · ' + esc(x.course) : ''} · ${(x.students || []).length} SV</option>`).join('')
     + (EXAM.hdClass && !c && HD ? `<option value="${esc(EXAM.hdClass)}" selected>${esc(EXAM.className || 'Lớp')} (không còn ở Phòng Hội Đồng)</option>` : '');
-  cs.disabled = !LIVE;
+  cs.disabled = !LIVE || busy;
   const man = hdManual(c);
   as.innerHTML = `<option value="">${c ? (man.length ? '— Không tự lưu —' : '— Lớp chưa có cột nhập điểm —') : '— Chọn lớp trước —'}</option>`
     + man.map((A) => `<option value="${esc(A.id)}"${A.id === EXAM.hdAsm ? ' selected' : ''}>${esc(A.short || '?')} · ${esc(A.name || '')} · ${A.weight ?? ''}%</option>`).join('');
@@ -586,19 +588,118 @@ function renderHdLink() {
   $('hdInfo').textContent = !LIVE ? 'Cần kết nối Supabase để chọn lớp từ Phòng Hội Đồng.'
     : !c ? (EXAM.hdClass && HD ? 'Lớp đã liên kết không còn ở Phòng Hội Đồng, máy đang dùng danh sách đã lưu kèm bài thi.' : 'Chọn lớp để máy đối chiếu phiếu với danh sách lớp và lưu điểm thẳng vào hồ sơ lớp.')
     : `Đối chiếu ${ROSTER.size} SV của lớp ${c.name}. Phiếu có MSSV ngoài lớp sẽ vào mục "Cần xem".`
-      + (A ? ` Điểm của phiếu máy chấm rõ hoặc đã duyệt tự ghi vào cột ${A.short} (phiếu "Cần xem" ghi sau khi thầy duyệt).` : ' Chọn cột điểm để tự lưu điểm vào lớp.')
+      + (A ? ` Điểm của phiếu máy chấm rõ hoặc đã duyệt tự ghi vào cột ${A.short} (phiếu "Cần xem" ghi sau khi thầy duyệt).` : hdManual(c).length ? ' ⚠ Chưa chọn cột nên điểm chỉ nằm ở Kho Điểm, chưa vào hồ sơ lớp.' : ' Lớp chưa có cột kiểu "Nhập điểm", thêm ở Phòng Hội Đồng để lưu điểm vào hồ sơ lớp.')
       + (hdInfo ? ' ' + hdInfo : '');
   const fc = $('fClass'); if (fc) { fc.readOnly = !!c; fc.title = c ? 'Lớp lấy từ Phòng Hội Đồng — đổi ở Phòng Chấm Thi' : ''; }
 }
-$('hdClassSel').addEventListener('change', (e) => {
-  const c = (HD || []).find((x) => x.id === e.target.value);
-  if (!c) { EXAM.hdClass = null; EXAM.hdAsm = null; hdInfo = ''; renderHdLink(); saveExamSoon(0); return toast('Đã bỏ liên kết lớp. Danh sách SV hiện tại vẫn giữ.'); }
-  EXAM.hdClass = c.id; EXAM.hdAsm = null; hdInfo = '';
-  const prev = STT; rosterFromClass(c); EXAM.sttSrc = 'class'; relink(prev); EXAM.className = c.name || EXAM.className; if (!EXAM.course && c.course) EXAM.course = c.course;
-  if ($('fClass')) $('fClass').value = EXAM.className;
-  RESULTS.forEach(evaluate); renderGrade(); renderExamSel(); saveExamSoon(0); RESULTS.forEach((r) => persistResult(r));
-  const out = RESULTS.filter((r) => !r.sim && !r.error && r.mssv && !/\?|^STT /.test(r.mssv) && !ROSTER.has(r.mssv)).length;
-  toast(`Đã chọn lớp ${c.name}: ${ROSTER.size} SV.${out ? ` ${out} phiếu có MSSV ngoài lớp.` : ''}${hdManual(c).length ? ' Chọn cột để lưu điểm.' : ''}`);
+/* ---------- v134: mỗi phiếu thuộc hẳn một lớp ----------
+   Lớp của phiếu lưu ở manual.cls. RESULTS = phiếu của lớp đang mở, OTHERS = phiếu của các lớp khác trong cùng bài thi.
+   Danh sách + STT + cột điểm của từng lớp lưu ở EXAM.byClass (kèm trong versions, không thêm cột). */
+const clsOf = (r) => r.manual?.cls || '';
+const setCls = (r, cid) => { r.manual = r.manual || {}; if (cid) r.manual.cls = cid; else delete r.manual.cls; };
+const pool = () => [...OTHERS, ...RESULTS.filter((r) => !r.sim)];
+function hasReal() { return OTHERS.length > 0 || RESULTS.some((r) => !r.sim); }
+function showClass(all) {
+  const cid = EXAM.hdClass || ''; RESULTS = all.filter((r) => clsOf(r) === cid); OTHERS = all.filter((r) => clsOf(r) !== cid);
+  RESULTS.forEach((r, i) => { r.id = i + 1; }); seq = RESULTS.length; cur = null; $('modal').hidden = true;
+}
+function keepState() { EXAM.byClass = EXAM.byClass || {}; if (!rosterSample) EXAM.byClass[EXAM.hdClass || ''] = { rows: rosterRows(), asm: EXAM.hdAsm || null, src: EXAM.sttSrc || null }; return EXAM.byClass; }
+const clsName = (cid) => (cid ? (HD || []).find((c) => c.id === cid)?.name || 'Lớp đã xoá' : 'Chưa gắn lớp');
+/* ghi nốt điểm của lớp đang mở trước khi rời lớp */
+async function flushSync() {
+  if (!LIVE || !EXAM.hdClass || !EXAM.hdAsm || !syncDirty) return;
+  for (let i = 0; syncing && i < 80; i++) await new Promise((r) => setTimeout(r, 100));
+  clearTimeout(syncT); await syncScores();
+}
+async function switchClass(cid, adopt) {
+  const c = (HD || []).find((x) => x.id === cid) || null, from = EXAM.hdClass || '';
+  await flushSync(); keepState();
+  const all = pool(), prev = STT, was = hdManual(hdCls()).find((x) => x.id === EXAM.hdAsm);
+  // phiếu chấm trước khi chọn lớp thì theo lớp vừa chọn (chỉ khi lớp đó chưa có phiếu nào)
+  adopt = adopt && c && !from && !all.some((r) => clsOf(r) === c.id); if (adopt) all.forEach((r) => { if (!clsOf(r)) setCls(r, c.id); });
+  const st = EXAM.byClass[c ? c.id : '']; MOVED = new Map(); hdInfo = ''; let auto = null;
+  EXAM.hdClass = c ? c.id : null; EXAM.hdAsm = null;
+  if (st?.rows?.length) { ROSTER = new Map(st.rows.map((r) => [r[0], r[1]])); rebuildStt(st.rows); EXAM.sttSrc = st.src || null; rosterSample = false; if (c) rosterFromClass(c, true); }
+  else if (c) { rosterFromClass(c); EXAM.sttSrc = 'class'; }
+  if (c) {
+    const man = hdManual(c); EXAM.hdAsm = man.some((x) => x.id === st?.asm) ? st.asm : null;
+    // lớp mới: tự chọn cột cùng tên với lớp trước, chỉ khi cột đó còn trống
+    if (!st && was) { auto = man.find((x) => (x.short || x.name) === (was.short || was.name) && !Object.values(x.scores || {}).some((v) => v != null)) || null; EXAM.hdAsm = auto?.id || null; }
+    EXAM.className = c.name || EXAM.className; if (!EXAM.course && c.course) EXAM.course = c.course;
+    if ($('fClass')) $('fClass').value = EXAM.className;
+  }
+  showClass(all); if (adopt) relink(prev);
+  renderExamSel(); afterRoster(); if (!root.querySelector('[data-panel="report"]').hidden) renderReport();
+  return { c, auto };
+}
+/* chuyển phiếu sang lớp khác: gỡ điểm ghi nhầm ở lớp cũ, dò lại sinh viên theo STT của lớp mới */
+async function moveSheets(list, cid) {
+  const c = (HD || []).find((x) => x.id === cid); if (!c || !list.length) return;
+  if (busy) return toast('Đang chấm dở, chờ xong rồi chuyển phiếu.');
+  const from = clsOf(list[0]); if (from === cid) return;
+  busy = true; lockClass(true);
+  try {
+    if (from !== (EXAM.hdClass || '') && (!from || (HD || []).some((x) => x.id === from))) await switchClass(from);
+    const set = new Set(list), all = pool();
+    if (from && EXAM.hdClass === from) list.forEach((r) => markMoved(r));
+    const st = keepState()[cid], rows = st?.rows?.length ? st.rows : orderRows(c.students, 'class'), m = sttMap(rows), ids = new Set(rows.map((r) => r[0]));
+    RESULTS = RESULTS.filter((r) => !set.has(r)); syncDirty = MOVED.size > 0; await flushSync();
+    list.forEach((r) => {
+      setCls(r, cid); const k = sttNo(r);
+      if (k != null && !(r.manual.id && ids.has(r.mssv))) { delete r.manual.id; r.mssv = m.get(k) || 'STT ' + k; }
+      persistResult(r);
+    });
+    showClass(all); await switchClass(cid);
+    toast(`Đã chuyển ${list.length} phiếu sang lớp ${c.name}.${EXAM.hdAsm ? '' : ' Chọn cột để lưu điểm vào hồ sơ lớp.'}`);
+  } catch (e) { toast('Chưa chuyển được: ' + e.message); }
+  finally { busy = false; lockClass(false); }
+}
+function lockClass(on) { ['hdClassSel', 'examSel', 'examNew', 'examDel', 'hdReload'].forEach((id) => { const el = $(id); if (el) el.disabled = on || (id !== 'hdReload' && !LIVE); }); }
+/* gom phiếu theo đợt tải lên: cùng file PDF, hoặc ảnh tải liền nhau */
+function batches() {
+  const out = []; let last = null;
+  pool().sort((a, b) => (a.at || 0) - (b.at || 0)).forEach((r) => {
+    const m = /^(.*) · trang \d+$/.exec(r.label || ''), key = clsOf(r) + '|' + (m ? m[1] : 'Ảnh chụp');
+    if (!last || last.key !== key || (r.at || 0) - last.end > 6e5) { last = { key, name: m ? m[1] : 'Ảnh chụp', cls: clsOf(r), at: r.at, list: [] }; out.push(last); }
+    last.list.push(r); last.end = r.at || 0;
+  });
+  return out;
+}
+let batOpen = false, BAT = [];
+const batBox = document.createElement('div'); batBox.className = 'sttlist batlist'; batBox.hidden = true;
+const batBtn = document.createElement('button'); batBtn.type = 'button'; batBtn.className = 'btn sm'; batBtn.id = 'batOpen';
+hdBox.querySelector('.hdlink-row').append(batBtn); hdBox.append(batBox);
+function renderBatches() {
+  const all = pool(); batBtn.hidden = !all.length || !LIVE; batBtn.textContent = batOpen ? 'Đóng danh sách đợt chấm' : 'Phiếu nhầm lớp? Chuyển lớp';
+  batBox.hidden = !batOpen || batBtn.hidden; if (batBox.hidden) return;
+  BAT = batches();
+  batBox.innerHTML = BAT.map((b, i) => { const d = b.at ? new Date(b.at) : null, N = b.list.length;
+    return `<div class="batrow" data-i="${i}"><div><b>${esc(b.name)}</b><span class="hint">${N} phiếu${d ? ` · ${d.toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}` : ''} · đang ở <b>${esc(clsName(b.cls))}</b></span></div>
+      <div class="batcrop">${b.list.filter((r) => r.omr).slice(0, 2).map((r) => (r.crop ? `<img alt="Họ tên viết tay" src="${r.crop}">` : `<i class="hint" data-u="${r.uuid}">Đang tải ảnh…</i>`)).join('')}</div>
+      <label class="hint">Phiếu <input class="in mono" data-f value="1" inputmode="numeric" aria-label="Từ phiếu thứ"> – <input class="in mono" data-t value="${N}" inputmode="numeric" aria-label="Đến phiếu thứ"></label>
+      <select class="in" aria-label="Chuyển sang lớp"><option value="">Chuyển sang lớp…</option>${(HD || []).filter((c) => c.id !== b.cls).map((c) => `<option value="${esc(c.id)}">${esc(c.name)}${c.course ? ' · ' + esc(c.course) : ''}</option>`).join('')}</select></div>`; }).join('');
+  (async () => {
+    for (const r of BAT.flatMap((b) => b.list.filter((x) => x.omr).slice(0, 2))) {
+      if (r.crop || !batOpen) continue;
+      try { const src = r.omr.canvas || (r.image_path ? await createImageBitmap(await store.downloadImage(r.image_path)) : null); r.crop = src ? cropOf(src) : null; } catch { r.crop = null; }
+      const el = batBox.querySelector(`[data-u="${r.uuid}"]`); if (el) { if (r.crop) { const im = new Image(); im.src = r.crop; im.alt = 'Họ tên viết tay'; el.replaceWith(im); } else el.textContent = 'Không có ảnh'; }
+    }
+  })();
+}
+batBtn.addEventListener('click', () => { batOpen = !batOpen; renderBatches(); });
+batBox.addEventListener('change', (e) => {
+  if (e.target.tagName !== 'SELECT' || !e.target.value) return;
+  const row = e.target.closest('.batrow'), b = BAT[+row.dataset.i], a = Math.max(1, +row.querySelector('[data-f]').value || 1), z = Math.min(b.list.length, +row.querySelector('[data-t]').value || b.list.length);
+  moveSheets(b.list.slice(a - 1, z), e.target.value);
+});
+$('hdClassSel').addEventListener('change', async (e) => {
+  const cid = e.target.value; if (busy) { renderHdLink(); return toast('Đang chấm dở, chờ xong rồi đổi lớp.'); }
+  busy = true; lockClass(true);
+  try {
+    const { c, auto } = await switchClass(cid, true);
+    if (!c) return toast('Đang xem phiếu chưa gắn lớp. Phiếu của từng lớp vẫn nằm ở lớp đó.');
+    toast(`Lớp ${c.name}: ${ROSTER.size} SV, ${RESULTS.length} phiếu đã chấm.${auto ? ` Điểm sẽ lưu vào cột ${auto.short || auto.name}.` : EXAM.hdAsm || !hdManual(c).length ? '' : ' Chọn cột để lưu điểm.'}`);
+  } catch (err) { toast(err.message); } finally { busy = false; lockClass(false); }
 });
 $('hdAsmSel').addEventListener('change', (e) => {
   EXAM.hdAsm = e.target.value || null; hdInfo = ''; renderHdLink(); saveExamSoon(0);
@@ -609,11 +710,12 @@ async function refreshHD() {
   await loadHD(); const c = hdCls();
   if (c) { const prev = STT; rosterFromClass(c, true); if (relink(prev)) afterRoster(); else { RESULTS.forEach(evaluate); renderGrade(); } } else renderHdLink();
 }
+let syncDirty = false;
 function syncSoon(d = 1500) { if (!LIVE || !EXAM.hdClass || !EXAM.hdAsm) return; clearTimeout(syncT); syncT = setTimeout(syncScores, d); }
 async function syncScores() {
   if (syncing) { syncAgain = true; return; }
   const examId = EXAM.id, cid = EXAM.hdClass, aid = EXAM.hdAsm; if (!cid || !aid) return;
-  const moved = MOVED; MOVED = new Map();
+  const moved = MOVED, RS = RESULTS; MOVED = new Map(); syncDirty = false;
   let saved = false; syncing = true; hdInfo = 'Đang lưu điểm vào Phòng Hội Đồng…'; renderHdLink();
   try {
     // Phòng Hội Đồng đang mở giữ bản cũ của lớp: đóng (ghi nốt thay đổi) rồi mới đọc lại, để không ghi đè lẫn nhau
@@ -623,25 +725,26 @@ async function syncScores() {
     if (EXAM.id !== examId) return;
     A.scores = A.scores || {};
     const best = new Map();
-    RESULTS.forEach((r) => { if (r.sim || r.score == null || (r.status !== 'ok' && r.status !== 'done')) return; const k = keyM(r.mssv); if (!k) return; const b = best.get(k); if (!b || (r.reviewed && !b.reviewed)) best.set(k, r); });
+    RS.forEach((r) => { if (r.sim || r.score == null || (r.status !== 'ok' && r.status !== 'done')) return; const k = keyM(r.mssv); if (!k) return; const b = best.get(k); if (!b || (r.reviewed && !b.reviewed)) best.set(k, r); });
     let ok = 0, changed = 0;
     (c.students || []).forEach((s) => { const r = best.get(keyM(s.mssv)); if (!r) return; const v = Math.max(0, Math.min(10, Math.round(+r.score * 100) / 100)); ok++; if (A.scores[s.id] !== v) { A.scores[s.id] = v; changed++; } });
     // v133: gỡ điểm từng ghi nhầm cho bạn khác (chỉ khi ô vẫn đúng con điểm đó và bạn ấy chưa có phiếu nào được tính)
     (c.students || []).forEach((s) => { const k = keyM(s.mssv), old = moved.get(k); if (old && !best.has(k) && A.scores[s.id] != null && old.has(+A.scores[s.id])) { delete A.scores[s.id]; changed++; } });
     if (changed) await hd.saveGradebook(c); saved = true;
     HD = (HD || []).map((x) => (x.id === c.id ? c : x));
-    const wait = RESULTS.filter((r) => !r.sim && r.status === 'warn').length;
+    if (EXAM.hdClass !== cid) return;
+    const wait = RS.filter((r) => !r.sim && r.status === 'warn').length;
     const t = new Date(); hdInfo = `Đã lưu ${ok}/${(c.students || []).length} điểm vào cột ${A.short} lúc ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}${wait ? `, ${wait} phiếu chờ duyệt` : ''}.`;
     if (changed) setSave('Đã lưu');
   } catch (e) { hdInfo = 'Chưa lưu được điểm vào Phòng Hội Đồng: ' + e.message; setSave('Lỗi lưu', true); }
-  finally { if (!saved && EXAM.id === examId) moved.forEach((v, k) => { MOVED.set(k, new Set([...(MOVED.get(k) || []), ...v])); }); syncing = false; renderHdLink(); if (syncAgain) { syncAgain = false; syncSoon(300); } }
+  finally { if (!saved && EXAM.id === examId && EXAM.hdClass === cid) moved.forEach((v, k) => { MOVED.set(k, new Set([...(MOVED.get(k) || []), ...v])); }); syncing = false; renderHdLink(); if (syncAgain) { syncAgain = false; syncSoon(300); } }
 }
 function thumbOf(src) { const c = document.createElement('canvas'), w = 120, h = Math.round(w * src.height / src.width); c.width = w; c.height = h; c.getContext('2d').drawImage(src, 0, 0, w, h); return c.toDataURL('image/jpeg', 0.7); }
 function setProg(i, total, txt) { $('prog').hidden = !total; $('prog').firstElementChild.style.width = total ? (100 * i / total) + '%' : '0'; $('progTxt').textContent = txt || ''; }
 
 async function gradeSource(src, label, truth) {
   const t0 = performance.now(); const r = await OMR.grade(src, sheetN(), { idCols: OPTS.idMode === 'stt' ? 3 : 7 }); if (r.ok && r.answers.length > n()) r.answers = r.answers.slice(0, n()); const ms = performance.now() - t0;
-  const res = { id: ++seq, uuid: uuid(), exam_id: EXAM.id, label, thumb: thumbOf(src), ms, manual: {}, reviewed: false, truth, sim: !!truth };
+  const res = { id: ++seq, uuid: uuid(), exam_id: EXAM.id, label, at: Date.now(), thumb: thumbOf(src), ms, manual: EXAM.hdClass && !truth ? { cls: EXAM.hdClass } : {}, reviewed: false, truth, sim: !!truth };
   if (!r.ok) { res.error = r.error; res.preview = src; }
   else { res.omr = r; res.mssv = idFromSheet(r.mssv.value); res.code = r.code.value; }
   RESULTS.push(res); RESULTS.forEach(evaluate);
@@ -653,7 +756,7 @@ async function gradeSource(src, label, truth) {
   }
 }
 async function runSimulation() {
-  if (busy) return; busy = true; $('simBtn').disabled = true;
+  if (busy) return; busy = true; lockClass(true); $('simBtn').disabled = true;
   try {
     setProg(0, 1, 'Đang in và tô 24 phiếu mô phỏng…');
     const roster = [...ROSTER.entries()].slice(0, 24);
@@ -670,11 +773,11 @@ async function runSimulation() {
     const avg = RESULTS.reduce((a, r) => a + r.ms, 0) / RESULTS.length;
     setProg(0, 0, `Xong ${cls.length} phiếu, trung bình ${Math.round(avg)} ms mỗi phiếu.`);
   } catch (e) { setProg(0, 0, 'Lỗi: ' + e.message); }
-  busy = false; $('simBtn').disabled = false; renderGrade();
+  busy = false; lockClass(false); $('simBtn').disabled = false; renderGrade();
 }
 $('simBtn').addEventListener('click', runSimulation);
 async function handleFiles(files) {
-  if (busy || !files.length) return; busy = true;
+  if (busy || !files.length) return; busy = true; lockClass(true);
   try {
     const sources = [];
     for (const f of files) {
@@ -686,7 +789,7 @@ async function handleFiles(files) {
         sources.push({ label: f.name, get: async () => { const url = URL.createObjectURL(f), im = new Image(); im.src = url; await im.decode(); const sc = Math.min(1, 2400 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas'); c.width = Math.round(im.naturalWidth * sc); c.height = Math.round(im.naturalHeight * sc); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(url); return c; } });
       }
     }
-    if (!sources.length) { setProg(0, 0, 'Không có file PDF hoặc ảnh nào để chấm.'); busy = false; return; }
+    if (!sources.length) { setProg(0, 0, 'Không có file PDF hoặc ảnh nào để chấm.'); busy = false; lockClass(false); return; }
     for (let i = 0; i < sources.length; i++) {
       setProg(i, sources.length, `Đang chấm ${i + 1}/${sources.length}: ${sources[i].label}`);
       try { await gradeSource(await sources[i].get(), sources[i].label); } catch (e) { RESULTS.push({ id: ++seq, uuid: uuid(), sim: true, label: sources[i].label, error: 'Không mở được trang này: ' + e.message, status: 'bad', flags: [] }); }
@@ -694,7 +797,7 @@ async function handleFiles(files) {
     }
     setProg(0, 0, `Xong ${sources.length} phiếu.`);
   } catch (e) { setProg(0, 0, 'Lỗi: ' + e.message); }
-  busy = false; renderGrade();
+  busy = false; lockClass(false); renderGrade();
 }
 $('scanFile').addEventListener('change', (e) => { const fs = [...e.target.files]; e.target.value = ''; handleFiles(fs); });
 const drop = $('drop');
@@ -735,7 +838,7 @@ function evaluate(res) {
 }
 const STATUS = { ok: ['ok', 'Máy chấm'], warn: ['warn', 'Cần xem'], done: ['done', 'Đã duyệt'], bad: ['bad', 'Không đọc được'] };
 function renderGrade() {
-  rosterText(); renderHdLink(); renderStt();
+  rosterText(); renderHdLink(); renderStt(); renderBatches();
   const has = RESULTS.length > 0;
   ['gStats', 'gFilters', 'gTableWrap'].forEach((id) => { $(id).hidden = !has; });
   if (!has) return;
@@ -858,7 +961,40 @@ function analysis() {
     return { qi, q, p, D, tot, dk, dPct: tot ? dist[dk] / tot : 0, notes };
   }).filter((a) => a.tot > 0 || !S.length);
 }
+/* v134: Kho Điểm theo lớp — mọi bài thi đã có phiếu, chia theo từng lớp */
+const khoBox = document.createElement('div'); khoBox.className = 'box kho'; $('rEmpty').before(khoBox);
+const lopBox = document.createElement('div'); lopBox.className = 'box'; $('rFull').firstElementChild.after(lopBox);
+let KHO = null, khoBusy = false;
+function drawKho() {
+  const here = (r) => r.exam === EXAM.id, rows = (KHO || []).filter((r) => !here(r)), mine = new Map();
+  pool().forEach((r) => { const k = clsOf(r); if (!mine.has(k)) mine.set(k, []); mine.get(k).push(r); });
+  mine.forEach((l, k) => { const sc = l.filter((r) => r.score != null); rows.push({ exam: EXAM.id, cls: k, n: l.length, done: sc.length, sum: sc.reduce((a, r) => a + +r.score, 0), warn: l.filter((r) => r.status === 'warn').length }); });
+  const info = (r) => { const x = r.exam === EXAM.id ? { title: EXAM.title, class_name: EXAM.className } : EXAMS.find((e) => e.id === r.exam) || {}; return { ...r, title: x.title || 'Bài kiểm tra', name: r.cls ? clsName(r.cls) : r.exam === EXAM.id && EXAM.hdClass ? 'Chưa gắn lớp' : x.class_name || 'Chưa gắn lớp' }; };
+  const list = rows.map(info).sort((a, b) => a.name.localeCompare(b.name, 'vi', { numeric: true }) || a.title.localeCompare(b.title, 'vi'));
+  khoBox.hidden = !list.length && !!KHO;
+  khoBox.innerHTML = `<h3>Kho điểm theo lớp <small>bấm một lớp để mở bảng điểm</small></h3><div class="kholist">${list.map((r) => `<button type="button" data-exam="${esc(r.exam || '')}" data-cls="${esc(r.cls)}" class="${here(r) && r.cls === (EXAM.hdClass || '') ? 'on' : ''}"><b>${esc(r.name)}</b><span>${esc(r.title)}</span><small>${r.done} bài có điểm${r.done ? ` · TB ${fmt(r.sum / r.done)}` : ''}${r.warn ? ` · ${r.warn} cần xem` : ''}</small></button>`).join('') || '<span class="hint">Đang tải…</span>'}</div>`;
+}
+async function loadKho() {
+  if (!LIVE || khoBusy) return; khoBusy = true;
+  try { const rows = await store.listScores(), m = new Map(); if (!HD) await loadHD();
+    rows.forEach((r) => { const k = r.exam_id + '|' + (r.cls || ''); if (!m.has(k)) m.set(k, { exam: r.exam_id, cls: r.cls || '', n: 0, done: 0, sum: 0, warn: 0 }); const g = m.get(k); g.n++; if (r.score != null) { g.done++; g.sum += +r.score; } if (r.status === 'warn') g.warn++; });
+    KHO = [...m.values()]; } catch (e) { toast(e.message); KHO = KHO || []; }
+  khoBusy = false; drawKho();
+}
+khoBox.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-exam]'); if (!b || busy) return; const { exam, cls } = b.dataset; busy = true; lockClass(true);
+  try { if (exam && exam !== EXAM.id) await loadExam(exam); if (cls !== (EXAM.hdClass || '') && (!cls || (HD || []).some((c) => c.id === cls))) await switchClass(cls); } catch (err) { toast(err.message); }
+  busy = false; lockClass(false); renderReport();
+});
+lopBox.addEventListener('click', (e) => { const tr = e.target.closest('tr[data-id]'); if (tr) openReview(+tr.dataset.id); });
+function drawLop() {
+  const by = new Map(); RESULTS.forEach((r) => { if (r.error) return; const o = by.get(r.mssv); if (!o || (r.reviewed && !o.reviewed)) by.set(r.mssv, r); });
+  const ids = [...new Set([...ROSTER.keys(), ...by.keys()])], stt = OPTS.idMode === 'stt'; if (stt) ids.sort((a, b) => (sttOf(a) || 1e9) - (sttOf(b) || 1e9));
+  lopBox.innerHTML = `<h3>Bảng điểm lớp ${esc(EXAM.hdClass ? clsName(EXAM.hdClass) : EXAM.className)} <small>bấm một dòng để xem phiếu</small></h3><div class="tw" style="max-height:460px;overflow:auto"><table><thead><tr><th class="num">STT</th><th>MSSV</th><th>Họ tên</th><th>Mã đề</th><th class="num">Đúng</th><th class="num">Điểm</th><th>Trạng thái</th></tr></thead><tbody>${ids.map((id, i) => { const r = by.get(id), [c, t] = r ? STATUS[r.status] : ['', ''];
+    return `<tr${r ? ` data-id="${r.id}"` : ''}><td class="num">${stt ? sttOf(id) || '–' : i + 1}</td><td class="mono">${esc(id)}</td><td>${esc(ROSTER.get(id) || 'Chưa khớp danh sách')}</td><td class="mono">${r ? esc(r.code) : '–'}</td><td class="num">${r && r.correct != null ? r.correct + '/' + n() : '–'}</td><td class="num"><span class="score">${r ? fmt(r.score) : '–'}</span></td><td>${r ? `<span class="pill ${c}">${t}</span>` : '<span class="hint">Chưa có phiếu</span>'}</td></tr>`; }).join('')}</tbody></table></div>`;
+}
 function renderReport() {
+  drawKho(); drawLop();
   const S = RESULTS.filter((r) => r.score != null);
   $('rEmpty').hidden = S.length > 0; $('rFull').hidden = !S.length; if (!S.length) return;
   const sc = S.map((r) => r.score).sort((a, b) => a - b), avg = sc.reduce((a, b) => a + b, 0) / sc.length;
@@ -976,7 +1112,7 @@ function renderGradHall() {
   gradhall = mountGradHall(root.querySelector('[data-panel="gradhall"]'), { toast, setSave, scroller: $('wsBody'), onGradebook: () => { council?.destroy(); council = null; giaovu?.destroy(); giaovu = null; } });
 }
 cleanups.push(() => { gradhall?.destroy(); gradhall = null; });
-const RENDER = { bank: renderBank, print: renderPrint, grade: () => { renderGrade(); refreshHD(); }, report: renderReport, archive: renderArchive, council: renderCouncil, yearbook: renderYearbook, giaovu: renderGiaoVu, gradhall: renderGradHall };
+const RENDER = { bank: renderBank, print: renderPrint, grade: () => { renderGrade(); refreshHD(); }, report: () => { renderReport(); loadKho(); }, archive: renderArchive, council: renderCouncil, yearbook: renderYearbook, giaovu: renderGiaoVu, gradhall: renderGradHall };
 
 /* ---------- lưu Supabase ---------- */
 let saveT = null;
@@ -985,7 +1121,7 @@ function examToRow() {
   return {
     id: EXAM.id, title: EXAM.title, course: EXAM.course, class_name: EXAM.className, exam_date: EXAM.date || null, minutes: EXAM.minutes,
     codes: EXAM.versions, seed: EXAM.seed, shuffle_q: OPTS.shuffleQ, shuffle_o: OPTS.shuffleO,
-    bank: BANK, versions: VERSIONS.map((v) => ({ ...v, lang: EXAM.lang || 'vi', sheet: sheetN(), print: printOpts(EXAM), idMode: OPTS.idMode, note: EXAM.note ?? null, noteEn: EXAM.noteEn ?? null, hdClass: EXAM.hdClass || null, hdAsm: EXAM.hdAsm || null, sttSrc: EXAM.sttSrc || null })), roster: rosterRows(),
+    bank: BANK, versions: VERSIONS.map((v, vi) => ({ ...v, byClass: vi ? undefined : keepState(), lang: EXAM.lang || 'vi', sheet: sheetN(), print: printOpts(EXAM), idMode: OPTS.idMode, note: EXAM.note ?? null, noteEn: EXAM.noteEn ?? null, hdClass: EXAM.hdClass || null, hdAsm: EXAM.hdAsm || null, sttSrc: EXAM.sttSrc || null })), roster: rosterRows(),
   };
 }
 function examFromRow(row) {
@@ -995,6 +1131,7 @@ function examFromRow(row) {
     lang: (Array.isArray(row.versions) && row.versions[0]?.lang) || 'vi',
     hdClass: (Array.isArray(row.versions) && row.versions[0]?.hdClass) || null, hdAsm: (Array.isArray(row.versions) && row.versions[0]?.hdAsm) || null, // v126: lớp + cột điểm Phòng Hội Đồng
     sttSrc: (Array.isArray(row.versions) && row.versions[0]?.sttSrc) || null, // v133: STT đánh theo lớp / tên / MSSV / file
+    byClass: { ...((Array.isArray(row.versions) && row.versions[0]?.byClass) || {}) }, // v134: danh sách, STT, cột điểm riêng từng lớp
     print: (Array.isArray(row.versions) && row.versions[0]?.print) || null,
     note: Array.isArray(row.versions) && row.versions[0]?.note != null ? row.versions[0].note : null, noteEn: Array.isArray(row.versions) && row.versions[0]?.noteEn != null ? row.versions[0].noteEn : null, // v114: bố cục / cỡ chữ / font đề // v108: ngôn ngữ đề lưu kèm trong versions (không cần thêm cột)
   };
@@ -1034,7 +1171,7 @@ function resultRow(r) {
   };
 }
 function resultFromRow(row) {
-  const res = { id: ++seq, uuid: row.id, exam_id: row.exam_id, label: row.label, thumb: row.thumb, ms: row.ms, manual: row.manual || {}, reviewed: !!row.reviewed, image_path: row.image_path, mssv: row.mssv || '', code: row.code || '' };
+  const res = { id: ++seq, uuid: row.id, exam_id: row.exam_id, label: row.label, thumb: row.thumb, ms: row.ms, manual: row.manual || {}, reviewed: !!row.reviewed, at: Date.parse(row.created_at) || 0, image_path: row.image_path, mssv: row.mssv || '', code: row.code || '' };
   if (row.error || !row.answers) res.error = row.error || 'Không đọc được phiếu.';
   else res.omr = { answers: row.answers.a.map((a) => ({ state: a.s, pick: a.p, marks: a.m || [] })), mssv: { value: row.answers.m }, code: { value: row.answers.c }, canvas: null, adj: row.answers.j ? adjUnpack(row.answers.j) : null };
   return res;
@@ -1042,7 +1179,7 @@ function resultFromRow(row) {
 const persistT = new Map();
 function persistResult(r) {
   if (!LIVE || !r || r.sim) return;
-  clearTimeout(persistT.get(r.uuid)); setSave('Đang lưu…');
+  clearTimeout(persistT.get(r.uuid)); setSave('Đang lưu…'); if (clsOf(r) === (EXAM.hdClass || '')) syncDirty = true;
   const row = resultRow(r);
   persistT.set(r.uuid, setTimeout(async () => {
     try { await store.saveResult(row); setSave('Đã lưu'); syncSoon(); } catch (e) { setSave('Lỗi lưu', true); toast(e.message); }
@@ -1061,8 +1198,8 @@ async function removeResult(r) {
 }
 $('mDel').addEventListener('click', (e) => { if (cur) arm(e.currentTarget, 'Bấm lần nữa để xoá', () => removeResult(cur)); });
 $('clearAll').addEventListener('click', (e) => arm(e.currentTarget, `Bấm lần nữa để xoá ${RESULTS.length} phiếu`, async () => {
-  RESULTS = []; renderGrade(); setProg(0, 0, '');
-  if (LIVE) { try { await store.deleteAllResults(EXAM.id); setSave('Đã lưu'); toast('Đã xoá tất cả phiếu của bài này.'); } catch (err) { toast(err.message); } }
+  const gone = RESULTS.filter((r) => !r.sim), only = !OTHERS.length; RESULTS = []; renderGrade(); setProg(0, 0, '');
+  if (LIVE) { try { if (only) await store.deleteAllResults(EXAM.id); else for (const r of gone) await store.deleteResult({ id: r.uuid, image_path: r.image_path }); setSave('Đã lưu'); toast(only ? 'Đã xoá tất cả phiếu của bài này.' : `Đã xoá ${gone.length} phiếu của lớp đang mở, các lớp khác giữ nguyên.`); } catch (err) { toast(err.message); } }
 }));
 
 /* ---------- chọn / tạo / xoá bài kiểm tra ---------- */
@@ -1070,21 +1207,26 @@ function renderExamSel() {
   const sel = $('examSel'); if (!sel) return;
   const list = EXAMS.some((x) => x.id === EXAM.id) ? EXAMS : [{ id: EXAM.id || 'local', title: EXAM.title, class_name: EXAM.className }, ...EXAMS];
   sel.innerHTML = list.map((x) => `<option value="${esc(x.id)}"${x.id === (EXAM.id || 'local') ? ' selected' : ''}>${esc(x.id === EXAM.id ? EXAM.title : x.title)} · ${esc(x.id === EXAM.id ? EXAM.className : x.class_name || '')}</option>`).join('');
-  sel.disabled = !LIVE;
+  sel.disabled = !LIVE || busy;
 }
 async function refreshExams() { if (LIVE) { EXAMS = await store.listExams(); } renderExamSel(); }
 async function loadExam(id) {
+  if (EXAM.id) await flushSync();
   setSave('Đang tải…');
   const row = await store.getExam(id);
   examFromRow(row); hdInfo = ''; clearTimeout(syncT);
   if (EXAM.hdClass) { await loadHD(); const c = hdCls(); if (c) rosterFromClass(c, true); } else if (!HD) loadHD().then(renderHdLink);
   MOVED = new Map(); sttOpen = false;
   RESULTS = []; seq = 0; cur = null; pv = 'sheet'; $('modal').hidden = true; $('simNote').hidden = true; setProg(0, 0, '');
-  RESULTS = (await store.listResults(id)).map(resultFromRow); RESULTS.forEach(evaluate);
+  OTHERS = []; const all = (await store.listResults(id)).map(resultFromRow);
+  // phiếu chấm trước v134 chưa ghi lớp: gắn vào lớp mà bài thi đang chọn
+  const old = EXAM.hdClass ? all.filter((r) => !clsOf(r)) : []; old.forEach((r) => setCls(r, EXAM.hdClass));
+  showClass(all); RESULTS.forEach(evaluate); old.forEach((r) => persistResult(r));
   renderExamSel(); rosterText(); setSave('Đã lưu');
   const open = [...qa('[data-panel]')].find((p) => !p.hidden); if (open && !$('ws').hidden) RENDER[open.dataset.panel]();
 }
 $('examSel').addEventListener('change', async (e) => {
+  if (busy) { renderExamSel(); return toast('Đang chấm dở, chờ xong rồi đổi bài.'); }
   try { await loadExam(e.target.value); toast('Đã mở ' + EXAM.title); } catch (err) { toast(err.message); }
 });
 $('examNew').addEventListener('click', async () => {
