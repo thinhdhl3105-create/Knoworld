@@ -513,7 +513,7 @@ let sttOpen = false;
 function renderStt() {
   sttBox.hidden = OPTS.idMode !== 'stt' || !ROSTER.size; if (sttBox.hidden) return;
   // phiếu thầy đã chọn tay là bằng chứng: kiểu đánh số nào khớp với các phiếu đó
-  const proof = RESULTS.filter((r) => r.manual?.id && sttNo(r) != null && ROSTER.has(r.mssv)), base = baseStudents();
+  const proof = RESULTS.filter((r) => r.manual?.id && !guestOf(r) && sttNo(r) != null && ROSTER.has(r.mssv)), base = baseStudents();
   const cand = ORDERS.filter(([k]) => k !== 'class' || hdCls()).map(([k, t]) => { const m = sttMap(orderRows(base, k)); return { k, t, same: m.size === STT.size && [...m].every(([a, b]) => STT.get(a) === b), fit: proof.filter((r) => m.get(sttNo(r)) === r.mssv).length }; });
   const on = cand.find((x) => x.k === EXAM.sttSrc && x.same) || cand.find((x) => x.same);
   $('sttSel').innerHTML = (on ? '' : `<option value="" selected>${EXAM.sttSrc === 'file' ? 'File Excel' : 'STT đã lưu kèm bài thi'}</option>`)
@@ -529,8 +529,8 @@ function renderStt() {
   const all = [...ROSTER.entries()].map(([id, nm]) => [id, nm, sttOf(id)]).sort((a, b) => (a[2] || 1e9) - (b[2] || 1e9));
   $('sttList').innerHTML = real.map((r) => { const k = sttNo(r), bad = !ROSTER.has(r.mssv) || sttOff(r);
     return `<div class="sttrow${bad ? ' bad' : ''}" data-id="${r.id}"><span class="mono">#${r.id}<b>STT ${esc(r.omr.mssv.value)}</b></span>${r.crop ? `<img alt="Họ tên và MSSV viết tay trên phiếu #${r.id}" src="${r.crop}">` : '<i class="hint">Đang tải ảnh…</i>'}
-      <select class="in" aria-label="Sinh viên của phiếu #${r.id}">${ROSTER.has(r.mssv) ? '' : `<option value="" selected>${esc(r.mssv || '?')} · chưa khớp</option>`}${all.map(([id, nm, no]) => `<option value="${esc(id)}"${id === r.mssv ? ' selected' : ''}>${no ? no + ' · ' : ''}${esc(nm)} · ${esc(id)}</option>`).join('')}</select>
-      <span class="hint">${r.manual.id ? 'Thầy chọn' : bad ? (k != null && STT.has(k) ? 'Khác STT đã tô' : 'Chưa khớp') : 'Theo STT'}</span></div>`; }).join('');
+      <select class="in" aria-label="Sinh viên của phiếu #${r.id}">${ROSTER.has(r.mssv) ? '' : `<option value="" selected>${esc(r.mssv || '?')} · chưa khớp</option>`}${all.map(([id, nm, no]) => `<option value="${esc(id)}"${id === r.mssv ? ' selected' : ''}>${no ? no + ' · ' : ''}${esc(nm)} · ${esc(id)}</option>`).join('')}${LIVE ? '<option value="__move">Sinh viên lớp khác…</option>' : ''}</select>
+      <span class="hint">${guestOf(r) ? 'Thi ca ' + esc(guestOf(r)) : r.manual.id ? 'Thầy chọn' : bad ? (k != null && STT.has(k) ? 'Khác STT đã tô' : 'Chưa khớp') : 'Theo STT'}</span></div>`; }).join('');
   loadCrops(real);
 }
 /* cắt dòng "Họ và tên … MSSV" (viết tay) trên ảnh phiếu đã nắn */
@@ -559,6 +559,7 @@ sttBox.addEventListener('change', (e) => {
   if (e.target.id === 'sttSel') { const k = e.target.value; if (!k) return; const n = applyRows(orderRows(baseStudents(), k), k); toast(`Đã đánh lại STT, ${n} phiếu đổi sinh viên.`); return; }
   const row = e.target.closest('.sttrow'); if (!row || !e.target.value) return;
   const r = RESULTS.find((x) => x.id === +row.dataset.id); if (!r) return;
+  if (e.target.value === '__move') { renderStt(); openReview(r.id); mvOpen(); return; }
   pickStudent(r, e.target.value); RESULTS.forEach(evaluate); renderGrade(); persistResult(r);
 });
 sttBox.addEventListener('click', (e) => {
@@ -654,6 +655,115 @@ async function moveSheets(list, cid) {
   } catch (e) { toast('Chưa chuyển được: ' + e.message); }
   finally { busy = false; lockClass(false); }
 }
+/* ---------- v135: sinh viên thi ghép ca — chuyển một phiếu về đúng lớp của bạn ấy ----------
+   manual.from = lớp đã thi ghép, manual.asm = cột điểm ở lớp mình, manual.id = 1 vì thầy đã chỉ đích danh sinh viên. */
+const guestOf = (r) => (r.manual?.from && r.manual.from !== clsOf(r) ? clsName(r.manual.from) : '');
+const guestTag = (r) => (guestOf(r) ? ` <span class="hint">· thi ca ${esc(guestOf(r))}</span>` : '');
+const plain = (v) => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase().replace(/\s+/g, ' ').trim();
+const clsLabel = (c) => [c.name || 'Lớp', c.course, c.term].filter(Boolean).join(' · ');
+/* lớp cùng môn lên trước */
+const otherClasses = () => (HD || []).filter((c) => c.id !== EXAM.hdClass).sort((a, b) => (plain(b.course) === plain(EXAM.course)) - (plain(a.course) === plain(EXAM.course)));
+const stuId = (s) => String(s.mssv || '').replace(/\s+/g, '');
+function findElsewhere(id) {
+  const k = keyM(id); if (!k || /\?|STT/.test(id)) return [];
+  return otherClasses().flatMap((c) => (c.students || []).filter((s) => keyM(s.mssv) === k).map((s) => ({ c, s })));
+}
+function searchElsewhere(q) {
+  const t = plain(q); if (t.length < 2) return [];
+  return otherClasses().flatMap((c) => (c.students || []).filter((s) => stuId(s) && (plain(s.name).includes(t) || stuId(s).toLowerCase().includes(t.replace(/ /g, '')))).map((s) => ({ c, s })));
+}
+let mv = { u: null, q: '', open: false, pick: null, asm: '' };
+const mvBox = document.createElement('div'); mvBox.className = 'mvbox'; mvBox.hidden = true;
+mvBox.innerHTML = '<button class="btn sm" type="button" data-mvopen></button><div data-mvbody hidden><label class="lab">Tìm sinh viên ở lớp khác<input class="in" data-mvq placeholder="Gõ tên hoặc MSSV" autocomplete="off"></label><div class="mvlist" data-mvlist></div><div data-mvgo></div></div>';
+$('mMssv').closest('.form').after(mvBox);
+/* cột điểm ở lớp đích: cột lớp đó đang dùng trong bài thi này, không có thì cột cùng tên với lớp đang mở */
+function mvCols(c) {
+  const man = hdManual(c), set = man.find((A) => A.id === EXAM.byClass?.[c.id]?.asm), here = hdManual(hdCls()).find((A) => A.id === EXAM.hdAsm);
+  return { man, set, def: set || (here && man.find((A) => (A.short || A.name) === (here.short || here.name))) || null };
+}
+function mvPick(cid, id) { const c = (HD || []).find((x) => x.id === cid); mv.pick = { cid, id }; mv.asm = c ? mvCols(c).def?.id || '' : ''; }
+function renderMv() {
+  const r = cur; mvBox.hidden = !LIVE || !r || r.sim || !!r.error || !(HD || []).length; if (mvBox.hidden) return;
+  if (mv.u !== r.uuid) {
+    const hit = ROSTER.has(r.mssv) ? [] : findElsewhere(r.mssv);
+    mv = { u: r.uuid, q: hit.length ? r.mssv : '', open: hit.length > 0, pick: null, asm: '' }; if (hit.length === 1) mvPick(hit[0].c.id, stuId(hit[0].s));
+    mvBox.querySelector('[data-mvq]').value = mv.q;
+  }
+  mvBox.querySelector('[data-mvopen]').textContent = mv.open ? 'Đóng chuyển lớp' : 'Sinh viên lớp khác? Chuyển lớp';
+  mvBox.querySelector('[data-mvbody]').hidden = !mv.open; if (mv.open) renderMvList();
+}
+function renderMvList() {
+  const all = searchElsewhere(mv.q), list = all.slice(0, 30), r = cur;
+  mvBox.querySelector('[data-mvlist]').innerHTML = list.map(({ c, s }) => `<button type="button" data-cid="${esc(c.id)}" data-sid="${esc(stuId(s))}" class="${mv.pick?.cid === c.id && mv.pick.id === stuId(s) ? 'on' : ''}"><b>${esc(s.name || '?')}</b><span class="mono">${esc(stuId(s))}</span><small>${esc(clsLabel(c))}</small></button>`).join('')
+    + (all.length > list.length ? `<p class="hint">Còn ${all.length - list.length} bạn, gõ thêm để lọc.</p>` : '') || (plain(mv.q).length < 2 ? '' : '<p class="hint">Không thấy bạn này ở lớp khác.</p>');
+  const go = mvBox.querySelector('[data-mvgo]'), c = mv.pick && (HD || []).find((x) => x.id === mv.pick.cid), s = c && (c.students || []).find((x) => stuId(x) === mv.pick.id);
+  if (!s) { go.innerHTML = ''; return; }
+  const { man, set } = mvCols(c), A = man.find((x) => x.id === mv.asm), old = A?.scores?.[s.id], q = r.flags.filter((f) => f.q != null).length;
+  const wait = !r.reviewed && (q || r.score == null);
+  go.innerHTML = `<label class="lab">Lưu điểm vào cột của lớp ${esc(c.name)}<select class="in" data-mvasm${set ? ' disabled' : ''}><option value="">${man.length ? '— Chưa lưu vào cột —' : '— Lớp chưa có cột nhập điểm —'}</option>${man.map((x) => `<option value="${esc(x.id)}"${x.id === mv.asm ? ' selected' : ''}>${esc(x.short || '?')} · ${esc(x.name || '')}</option>`).join('')}</select></label>`
+    + `<p class="hint">${wait ? `Phiếu còn ${q ? q + ' câu' : 'mã đề'} cần xem. Duyệt xong rồi chuyển thì điểm ghi ngay; chuyển luôn thì duyệt tiếp ở lớp ${esc(c.name)}.` : A ? (old != null && +old !== +r.score ? `Cột ${esc(A.short || A.name)} của bạn này đang có điểm ${fmt(old)}, sẽ thay bằng ${fmt(r.score)}.` : `Điểm ${fmt(r.score)} ghi vào cột ${esc(A.short || A.name)}.`) : `Điểm ${fmt(r.score)} chỉ nằm ở Kho Điểm, chưa vào hồ sơ lớp.`}</p>`
+    + `<button class="btn pri" type="button" data-mvdo>Chuyển ${esc(s.name)} sang ${esc(c.name)}</button>`;
+}
+function mvOpen() { if (mvBox.hidden) return; mv.open = true; renderMv(); mvBox.querySelector('[data-mvq]').focus(); }
+mvBox.addEventListener('input', (e) => { if (e.target.matches('[data-mvq]')) { mv.q = e.target.value; mv.pick = null; renderMvList(); } });
+mvBox.addEventListener('change', (e) => { if (e.target.matches('[data-mvasm]')) { mv.asm = e.target.value; renderMvList(); } });
+mvBox.addEventListener('click', (e) => {
+  if (e.target.closest('[data-mvopen]')) { if (mv.open) { mv.open = false; renderMv(); } else mvOpen(); return; }
+  const b = e.target.closest('[data-cid]'); if (b) { mvPick(b.dataset.cid, b.dataset.sid); renderMvList(); return; }
+  if (e.target.closest('[data-mvdo]') && cur && mv.pick) moveStudent(cur, mv.pick.cid, mv.pick.id, mv.asm || null);
+});
+/* tính lại cờ + trạng thái của phiếu theo danh sách của lớp đích (không đổi lớp đang mở) */
+function evalIn(r, rows, mates) {
+  const keep = [RESULTS, ROSTER, STT]; RESULTS = mates; ROSTER = new Map(rows.map((x) => [x[0], x[1]])); STT = sttMap(rows);
+  try { evaluate(r); } finally { [RESULTS, ROSTER, STT] = keep; }
+}
+async function moveStudent(r, cid, id, aid) {
+  const c = (HD || []).find((x) => x.id === cid); if (!c || r.sim || r.error) return;
+  if (busy) return toast('Đang chấm dở, chờ xong rồi chuyển.');
+  busy = true; lockClass(true); const go = mvBox.querySelector('[data-mvdo]'); if (go) { go.disabled = true; go.textContent = 'Đang chuyển…'; }
+  const was = { manual: { ...r.manual }, mssv: r.mssv }, from = clsOf(r), by = keepState(), st = by[cid];
+  let done = false;
+  try {
+    const rows = st?.rows?.length ? st.rows.map((x) => x.slice()) : orderRows(c.students, 'class');
+    if (!rows.some((x) => x[0] === id)) { const s = (c.students || []).find((x) => stuId(x) === id); rows.push([id, s?.name || '', null]); }
+    const mates = OTHERS.filter((o) => clsOf(o) === cid);
+    if (mates.some((o) => keyM(o.mssv) === keyM(id))) throw new Error('bạn này đã có phiếu khác ở lớp ' + c.name + ', mở lớp đó xem lại trước.');
+    const before = new Map(MOVED); markMoved(r); const moved = MOVED; MOVED = before; // chỉ gỡ điểm ở lớp cũ khi phiếu đã lưu xong
+    r.mssv = id; setCls(r, cid); r.manual.id = 1; if (aid) r.manual.asm = aid; else delete r.manual.asm;
+    if (r.manual.from === cid || !from) delete r.manual.from; else if (!r.manual.from) r.manual.from = from;
+    evalIn(r, rows, [...mates, r]);
+    clearTimeout(persistT.get(r.uuid)); setSave('Đang lưu…'); await store.saveResult(resultRow(r)); done = true;
+    by[cid] = { rows, asm: aid || st?.asm || null, src: st?.src || 'class' };
+    RESULTS = RESULTS.filter((o) => o !== r); OTHERS.push(r); RESULTS.forEach(evaluate);
+    MOVED = moved; if (MOVED.size) syncDirty = true; saveExamSoon(0); await flushSync();
+    const ready = r.score != null && (r.status === 'ok' || r.status === 'done'); let col = null, err = '';
+    if (aid && ready) { try { col = await scoreTo(cid, aid, id, r.score); } catch (e) { err = e.message; } }
+    setSave(err ? 'Lỗi lưu' : 'Đã lưu', !!err);
+    toast(err ? `Đã chuyển phiếu sang lớp ${c.name} nhưng chưa ghi được điểm: ${err}` : `Đã chuyển ${nameIn(rows, id)} sang lớp ${c.name}.${col ? ` Điểm ${fmt(r.score)} đã vào cột ${col}.` : ready ? '' : ' Mở lớp đó để duyệt phiếu.'}`);
+  } catch (e) {
+    if (!done) { r.manual = was.manual; r.mssv = was.mssv; RESULTS.forEach(evaluate); }
+    setSave(done ? 'Lỗi lưu' : '', done); toast('Chưa chuyển được: ' + e.message);
+  } finally { busy = false; lockClass(false); }
+  mv = { u: null, q: '', open: false, pick: null, asm: '' };
+  if (!done) { if (cur === r) drawReview(); return; }
+  renderGrade(); const rep = !root.querySelector('[data-panel="report"]').hidden; if (rep) { renderReport(); loadKho(); }
+  const next = rep ? null : RESULTS.find((o) => o.status === 'warn'); if (next) openReview(next.id); else $('modal').hidden = true;
+}
+const nameIn = (rows, id) => rows.find((x) => x[0] === id)?.[1] || id;
+/* ghi một điểm vào cột của lớp không mở (cùng khoá với syncScores để không ghi đè nhau) */
+async function scoreTo(cid, aid, id, score) {
+  for (let i = 0; syncing && i < 100; i++) await new Promise((r) => setTimeout(r, 100));
+  if (syncing) throw new Error('đang lưu điểm khác, mở lớp đó để máy ghi lại.');
+  syncing = true;
+  try {
+    await closeCouncil();
+    const c = await hd.getGradebook(cid), A = (c?.asm || []).find((x) => x.id === aid && x.type === 'manual'), s = (c?.students || []).find((x) => keyM(x.mssv) === keyM(id));
+    if (!A) throw new Error('cột điểm không còn trong lớp.'); if (!s) throw new Error('bạn này không còn trong lớp.');
+    A.scores = A.scores || {}; A.scores[s.id] = Math.max(0, Math.min(10, Math.round(+score * 100) / 100));
+    await hd.saveGradebook(c); HD = (HD || []).map((x) => (x.id === c.id ? c : x));
+    return A.short || A.name || '';
+  } finally { syncing = false; if (syncAgain) { syncAgain = false; syncSoon(300); } }
+}
 function lockClass(on) { ['hdClassSel', 'examSel', 'examNew', 'examDel', 'hdReload'].forEach((id) => { const el = $(id); if (el) el.disabled = on || (id !== 'hdReload' && !LIVE); }); }
 /* gom phiếu theo đợt tải lên: cùng file PDF, hoặc ảnh tải liền nhau */
 function batches() {
@@ -711,6 +821,7 @@ async function refreshHD() {
   if (c) { const prev = STT; rosterFromClass(c, true); if (relink(prev)) afterRoster(); else { RESULTS.forEach(evaluate); renderGrade(); } } else renderHdLink();
 }
 let syncDirty = false;
+async function closeCouncil() { if (!council) return; const vis = !root.querySelector('[data-panel="council"]').hidden; council.destroy(); council = null; await new Promise((r) => setTimeout(r, 1200)); if (vis) renderCouncil(); }
 function syncSoon(d = 1500) { if (!LIVE || !EXAM.hdClass || !EXAM.hdAsm) return; clearTimeout(syncT); syncT = setTimeout(syncScores, d); }
 async function syncScores() {
   if (syncing) { syncAgain = true; return; }
@@ -719,7 +830,7 @@ async function syncScores() {
   let saved = false; syncing = true; hdInfo = 'Đang lưu điểm vào Phòng Hội Đồng…'; renderHdLink();
   try {
     // Phòng Hội Đồng đang mở giữ bản cũ của lớp: đóng (ghi nốt thay đổi) rồi mới đọc lại, để không ghi đè lẫn nhau
-    if (council) { const vis = !root.querySelector('[data-panel="council"]').hidden; council.destroy(); council = null; await new Promise((r) => setTimeout(r, 1200)); if (vis) renderCouncil(); }
+    await closeCouncil();
     const c = await hd.getGradebook(cid); if (!c) throw new Error('không thấy lớp này ở Phòng Hội Đồng.');
     const A = (c.asm || []).find((x) => x.id === aid && x.type === 'manual'); if (!A) throw new Error('cột điểm đã chọn không còn trong lớp.');
     if (EXAM.id !== examId) return;
@@ -820,7 +931,7 @@ function evaluate(res) {
   const v = versionOf(res.code);
   if (/^STT /.test(res.mssv)) res.flags.push({ text: /\?/.test(res.mssv) ? 'STT tô thiếu hoặc không rõ — gõ MSSV vào ô MSSV' : `${res.mssv} không có trong danh sách lớp — gõ MSSV vào ô MSSV` });
   else if (/\?/.test(res.mssv)) res.flags.push({ text: 'MSSV tô thiếu hoặc không rõ, sửa ở ô MSSV' });
-  else if (ROSTER.size && !ROSTER.has(res.mssv)) res.flags.push({ text: `MSSV ${res.mssv} không có trong danh sách lớp` });
+  else if (ROSTER.size && !ROSTER.has(res.mssv)) res.flags.push({ text: `MSSV ${res.mssv} không có trong danh sách lớp${LIVE && findElsewhere(res.mssv).length ? ' — có ở lớp khác, chuyển ở ô bên dưới' : ''}` });
   if (ROSTER.has(res.mssv) && sttOff(res)) { const k = sttNo(res), id = STT.get(k); res.flags.push({ text: `Phiếu tô STT ${k}${id ? ` (${ROSTER.get(id)})` : ', không có trong danh sách'} nhưng đang gán cho ${ROSTER.get(res.mssv)}` }); }
   const dup = RESULTS.find((o) => o !== res && o.mssv === res.mssv && !/\?/.test(res.mssv) && !/^STT /.test(res.mssv));
   if (dup) res.flags.push({ text: `Trùng MSSV với phiếu #${dup.id}` });
@@ -854,7 +965,7 @@ function renderGrade() {
   $('gBody').innerHTML = rows.map((r) => {
     const [cls, txt] = STATUS[r.status];
     return `<tr data-id="${r.id}"><td class="num">${r.id}</td><td><img class="thumb" alt="" src="${r.thumb || ''}"></td>
-      <td class="mono">${esc(r.mssv || '–')}</td><td>${esc(r.name || (r.error ? r.label : 'Chưa khớp danh sách'))}${r.sim && !r.error ? ' <span class="hint">· mô phỏng</span>' : ''}</td><td class="mono">${esc(r.code || '–')}</td>
+      <td class="mono">${esc(r.mssv || '–')}</td><td>${esc(r.name || (r.error ? r.label : 'Chưa khớp danh sách'))}${r.sim && !r.error ? ' <span class="hint">· mô phỏng</span>' : ''}${guestTag(r)}</td><td class="mono">${esc(r.code || '–')}</td>
       <td class="num">${r.correct == null ? '–' : r.correct + '/' + n()}</td><td class="num"><span class="score">${fmt(r.score)}</span></td>
       <td><span class="pill ${cls}">${txt}${r.status === 'warn' ? ' · ' + r.flags.length : ''}</span></td></tr>`;
   }).join('') || `<tr><td colspan="8" class="hint" style="padding:18px">Không có phiếu nào ở mục này.</td></tr>`;
@@ -877,7 +988,7 @@ function drawReview() {
     const src = r.preview; cv.width = src ? src.width : 600; cv.height = src ? src.height : 400;
     if (src) x.drawImage(src, 0, 0);
     else if (r.thumb) { const im = new Image(); im.onload = () => { cv.width = im.width * 4; cv.height = im.height * 4; x.drawImage(im, 0, 0, cv.width, cv.height); }; im.src = r.thumb; }
-    $('mFlags').innerHTML = `<div class="flag"><span>${esc(r.error)}</span></div>`;
+    mvBox.hidden = true; $('mFlags').innerHTML = `<div class="flag"><span>${esc(r.error)}</span></div>`;
     $('mGrid').innerHTML = ''; $('mMssv').value = ''; $('mCode').innerHTML = ''; $('mOk').textContent = 'Bỏ phiếu này';
     return;
   }
@@ -904,7 +1015,7 @@ function drawReview() {
   });
   const digits = (arr, val, cols) => { for (let c = 0; c < cols; c++) { const d = val[c]; if (d === '?' || d == null) { const b = arr.find((bb) => bb.c === c && bb.d === 0); x.strokeStyle = '#f5a300'; x.lineWidth = 4; x.strokeRect((b.x - 3) * K, (b.y - 3) * K, 6 * K, 48 * K); } else circ(arr.find((bb) => bb.c === c && bb.d === +d), '#2f7cf6', null, 3, 0.6); } };
   digits(L.id, r.omr.mssv.value, OPTS.idMode === 'stt' ? 3 : 7); digits(L.code, r.omr.code.value, 3);
-  $('mMssv').value = r.mssv; mList.innerHTML = [...ROSTER.entries()].map(([id, nm]) => `<option value="${esc(id)}">${esc(nm)}${OPTS.idMode === 'stt' && sttOf(id) ? ' · STT ' + sttOf(id) : ''}</option>`).join('');
+  renderMv(); $('mMssv').value = r.mssv; mList.innerHTML = [...ROSTER.entries()].map(([id, nm]) => `<option value="${esc(id)}">${esc(nm)}${OPTS.idMode === 'stt' && sttOf(id) ? ' · STT ' + sttOf(id) : ''}</option>`).join('');
   $('mCode').innerHTML = (v ? '' : `<option value="${esc(r.code)}">${esc(r.code)} (không hợp lệ)</option>`) + VERSIONS.map((vv) => `<option value="${vv.code}"${String(vv.code) === String(r.code) ? ' selected' : ''}>${vv.code}</option>`).join('');
   const pickRow = (q) => `<span class="pickrow" data-q="${q}">${LETTERS.map((t, k) => `<button type="button" data-k="${k}" class="${picks[q] === k ? 'on' : ''}">${t}</button>`).join('')}<button type="button" data-k="-1" class="${picks[q] == null ? 'on' : ''}" title="Để trống">–</button></span>`;
   const qFlags = r.omr.answers.map((a, i) => i).filter((i) => (['multi', 'unsure'].includes(r.omr.answers[i].state)));
@@ -964,7 +1075,9 @@ function analysis() {
 /* v134: Kho Điểm theo lớp — mọi bài thi đã có phiếu, chia theo từng lớp */
 const khoBox = document.createElement('div'); khoBox.className = 'box kho'; $('rEmpty').before(khoBox);
 const lopBox = document.createElement('div'); lopBox.className = 'box'; $('rFull').firstElementChild.after(lopBox);
-let KHO = null, khoBusy = false;
+let KHO = null, khoBusy = false, GUESTS = []; // GUESTS: phiếu thi ghép ca ở bài thi khác, đã chuyển về lớp mình
+const guestRow = (id) => (EXAM.hdClass && EXAM.hdAsm ? GUESTS.find((g) => g.exam_id !== EXAM.id && g.cls === EXAM.hdClass && g.asm === EXAM.hdAsm && keyM(g.mssv) === keyM(id)) : null);
+const guestNote = (g) => `Thi ca ${clsName(g.from)} · ${EXAMS.find((e) => e.id === g.exam_id)?.title || 'bài khác'}`;
 function drawKho() {
   const here = (r) => r.exam === EXAM.id, rows = (KHO || []).filter((r) => !here(r)), mine = new Map();
   pool().forEach((r) => { const k = clsOf(r); if (!mine.has(k)) mine.set(k, []); mine.get(k).push(r); });
@@ -978,8 +1091,8 @@ async function loadKho() {
   if (!LIVE || khoBusy) return; khoBusy = true;
   try { const rows = await store.listScores(), m = new Map(); if (!HD) await loadHD();
     rows.forEach((r) => { const k = r.exam_id + '|' + (r.cls || ''); if (!m.has(k)) m.set(k, { exam: r.exam_id, cls: r.cls || '', n: 0, done: 0, sum: 0, warn: 0 }); const g = m.get(k); g.n++; if (r.score != null) { g.done++; g.sum += +r.score; } if (r.status === 'warn') g.warn++; });
-    KHO = [...m.values()]; } catch (e) { toast(e.message); KHO = KHO || []; }
-  khoBusy = false; drawKho();
+    GUESTS = rows.filter((r) => r.from && r.cls && r.from !== r.cls && r.score != null && (r.status === 'ok' || r.status === 'done')); KHO = [...m.values()]; } catch (e) { toast(e.message); KHO = KHO || []; }
+  khoBusy = false; drawKho(); drawLop();
 }
 khoBox.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-exam]'); if (!b || busy) return; const { exam, cls } = b.dataset; busy = true; lockClass(true);
@@ -990,8 +1103,8 @@ lopBox.addEventListener('click', (e) => { const tr = e.target.closest('tr[data-i
 function drawLop() {
   const by = new Map(); RESULTS.forEach((r) => { if (r.error) return; const o = by.get(r.mssv); if (!o || (r.reviewed && !o.reviewed)) by.set(r.mssv, r); });
   const ids = [...new Set([...ROSTER.keys(), ...by.keys()])], stt = OPTS.idMode === 'stt'; if (stt) ids.sort((a, b) => (sttOf(a) || 1e9) - (sttOf(b) || 1e9));
-  lopBox.innerHTML = `<h3>Bảng điểm lớp ${esc(EXAM.hdClass ? clsName(EXAM.hdClass) : EXAM.className)} <small>bấm một dòng để xem phiếu</small></h3><div class="tw" style="max-height:460px;overflow:auto"><table><thead><tr><th class="num">STT</th><th>MSSV</th><th>Họ tên</th><th>Mã đề</th><th class="num">Đúng</th><th class="num">Điểm</th><th>Trạng thái</th></tr></thead><tbody>${ids.map((id, i) => { const r = by.get(id), [c, t] = r ? STATUS[r.status] : ['', ''];
-    return `<tr${r ? ` data-id="${r.id}"` : ''}><td class="num">${stt ? sttOf(id) || '–' : i + 1}</td><td class="mono">${esc(id)}</td><td>${esc(ROSTER.get(id) || 'Chưa khớp danh sách')}</td><td class="mono">${r ? esc(r.code) : '–'}</td><td class="num">${r && r.correct != null ? r.correct + '/' + n() : '–'}</td><td class="num"><span class="score">${r ? fmt(r.score) : '–'}</span></td><td>${r ? `<span class="pill ${c}">${t}</span>` : '<span class="hint">Chưa có phiếu</span>'}</td></tr>`; }).join('')}</tbody></table></div>`;
+  lopBox.innerHTML = `<h3>Bảng điểm lớp ${esc(EXAM.hdClass ? clsName(EXAM.hdClass) : EXAM.className)} <small>bấm một dòng để xem phiếu</small></h3><div class="tw" style="max-height:460px;overflow:auto"><table><thead><tr><th class="num">STT</th><th>MSSV</th><th>Họ tên</th><th>Mã đề</th><th class="num">Đúng</th><th class="num">Điểm</th><th>Trạng thái</th></tr></thead><tbody>${ids.map((id, i) => { const r = by.get(id), [c, t] = r ? STATUS[r.status] : ['', ''], g = r ? null : guestRow(id);
+    return `<tr${r ? ` data-id="${r.id}"` : ''}><td class="num">${stt ? sttOf(id) || '–' : i + 1}</td><td class="mono">${esc(id)}</td><td>${esc(ROSTER.get(id) || 'Chưa khớp danh sách')}${r ? guestTag(r) : ''}</td><td class="mono">${r ? esc(r.code) : '–'}</td><td class="num">${r && r.correct != null ? r.correct + '/' + n() : '–'}</td><td class="num"><span class="score">${r ? fmt(r.score) : g ? fmt(g.score) : '–'}</span></td><td>${r ? `<span class="pill ${c}">${t}</span>` : g ? `<span class="hint">${esc(guestNote(g))}</span>` : '<span class="hint">Chưa có phiếu</span>'}</td></tr>`; }).join('')}</tbody></table></div>`;
 }
 function renderReport() {
   drawKho(); drawLop();
@@ -999,7 +1112,7 @@ function renderReport() {
   $('rEmpty').hidden = S.length > 0; $('rFull').hidden = !S.length; if (!S.length) return;
   const sc = S.map((r) => r.score).sort((a, b) => a - b), avg = sc.reduce((a, b) => a + b, 0) / sc.length;
   const med = sc.length % 2 ? sc[(sc.length - 1) / 2] : (sc[sc.length / 2 - 1] + sc[sc.length / 2]) / 2, pass = sc.filter((x) => x >= 5).length;
-  const absent = [...ROSTER.keys()].filter((id) => !S.some((r) => r.mssv === id)).length;
+  const absent = [...ROSTER.keys()].filter((id) => !S.some((r) => r.mssv === id) && !guestRow(id)).length;
   $('rSub').textContent = `${EXAM.title} · ${EXAM.course} · Lớp ${EXAM.className} · ${S.length} bài đã chấm${absent ? `, ${absent} SV trong danh sách chưa có phiếu` : ''}.`;
   $('rStats').innerHTML = `<div class="stat"><small>Điểm trung bình</small><b>${fmt(avg)}</b></div><div class="stat"><small>Trung vị</small><b>${fmt(med)}</b></div>
     <div class="stat"><small>Đạt từ 5 điểm</small><b>${Math.round(pass * 100 / sc.length)}%<em> · ${pass}/${sc.length}</em></b></div><div class="stat"><small>Cao nhất / thấp nhất</small><b>${fmt(sc[sc.length - 1])}<em> / ${fmt(sc[0])}</em></b></div>`;
@@ -1022,7 +1135,7 @@ $('xlsBtn').addEventListener('click', async () => {
     const ids = [...new Set([...ROSTER.keys(), ...S.map((r) => r.mssv)])];
     const t1 = [['STT', 'MSSV', 'Họ tên', 'Mã đề', 'Số câu đúng', 'Điểm (thang 10)', 'Ghi chú']];
     if (OPTS.idMode === 'stt') ids.sort((a, b) => (sttOf(a) || 1e9) - (sttOf(b) || 1e9));
-    ids.forEach((id, i) => { const r = byId.get(id); t1.push([OPTS.idMode === 'stt' ? sttOf(id) || '' : i + 1, id, ROSTER.get(id) || '', r ? +r.code : '', r ? r.correct : '', r ? r.score : '', r ? (r.status === 'done' ? 'Đã duyệt tay' : r.status === 'warn' ? 'Chưa duyệt' : '') : 'Không có phiếu']); });
+    ids.forEach((id, i) => { const r = byId.get(id), g = r ? null : guestRow(id); t1.push([OPTS.idMode === 'stt' ? sttOf(id) || '' : i + 1, id, ROSTER.get(id) || '', r ? +r.code : '', r ? r.correct : '', r ? r.score : g ? +g.score : '', r ? [r.status === 'done' ? 'Đã duyệt tay' : r.status === 'warn' ? 'Chưa duyệt' : '', guestOf(r) ? 'Thi ca ' + guestOf(r) : ''].filter(Boolean).join(' · ') : g ? guestNote(g) : 'Không có phiếu']); });
     const t2 = [['MSSV', 'Mã đề', ...Array.from({ length: n() }, (_, i) => 'C' + (i + 1))]];
     S.forEach((r) => t2.push([r.mssv, +r.code, ...picksOf(r).map((p) => (p == null ? '' : LETTERS[p]))]));
     const t3 = [['Câu gốc', 'Nội dung', 'Tỷ lệ đúng', 'Độ phân biệt', 'Đáp án nhiễu hút nhất', 'Nhận xét']];
@@ -1171,7 +1284,7 @@ function resultRow(r) {
   };
 }
 function resultFromRow(row) {
-  const res = { id: ++seq, uuid: row.id, exam_id: row.exam_id, label: row.label, thumb: row.thumb, ms: row.ms, manual: row.manual || {}, reviewed: !!row.reviewed, at: Date.parse(row.created_at) || 0, image_path: row.image_path, mssv: row.mssv || '', code: row.code || '' };
+  const res = { id: ++seq, uuid: row.id, exam_id: row.exam_id, label: row.label, thumb: row.thumb, ms: row.ms, manual: row.manual || {}, reviewed: !!row.reviewed, at: Date.parse(row.created_at) || 0, image_path: row.image_path, mssv: row.mssv || '', code: row.code || '', correct: row.correct ?? null, score: row.score == null ? null : +row.score, status: row.status || null, flags: [] };
   if (row.error || !row.answers) res.error = row.error || 'Không đọc được phiếu.';
   else res.omr = { answers: row.answers.a.map((a) => ({ state: a.s, pick: a.p, marks: a.m || [] })), mssv: { value: row.answers.m }, code: { value: row.answers.c }, canvas: null, adj: row.answers.j ? adjUnpack(row.answers.j) : null };
   return res;
