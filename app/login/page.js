@@ -4,12 +4,13 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase, isSupabaseConfigured } from '@/lib/supabaseClient';
 import { useAuth } from '../components/AuthProvider';
+import ReturnLogin from '../components/ReturnLogin';
 import KnoworldCity from '../components/city/KnoworldCity';
 
 export default function LoginPage() {
   const router = useRouter();
   const { user } = useAuth();
-  const [mode, setMode] = useState('signin'); // signin | signup
+  const [mode, setMode] = useState('signin'); // signin | signup | return (v136: sinh viên, khách)
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
@@ -59,6 +60,24 @@ export default function LoginPage() {
           <span className="material-symbols-outlined text-primary">blur_on</span>
           <span className="font-display text-xl font-semibold">Knoworld</span>
         </div>
+        <div className="grid grid-cols-2 gap-2 mb-6">
+          {[['return', 'Sinh viên · Khách'], ['signin', 'Giảng viên']].map(([m, label]) => {
+            const on = (mode === 'return') === (m === 'return');
+            return (
+              <button key={m} type="button" aria-pressed={on} onClick={() => { setMode(m); setError(''); setMsg(''); }}
+                className={`py-2.5 rounded-lg text-sm font-semibold border ${on ? 'border-primary text-primary' : 'border-white/10 text-on-surface-variant'}`}>
+                {label}
+              </button>
+            );
+          })}
+        </div>
+        {mode === 'return' ? (
+          <>
+            <h1 className="h-md mb-1">Mừng bạn trở lại!</h1>
+            <p className="text-sm text-on-surface-variant mb-6">Nhập thông tin đã đăng ký để lấy lại nhân vật, streak và tiến độ của bạn.</p>
+            <ReturnLogin onDone={() => { window.location.href = '/'; }} onRegister={() => { window.location.href = '/'; }} />
+          </>
+        ) : (<>
         <h1 className="h-md mb-1">{mode === 'signin' ? 'Welcome back' : 'Create account'}</h1>
         <p className="text-sm text-on-surface-variant mb-6">
           {mode === 'signin' ? 'Sign in to contribute to the universe.' : 'Join the constellation of researchers.'}
@@ -102,6 +121,7 @@ export default function LoginPage() {
             {mode === 'signin' ? 'Sign up' : 'Sign in'}
           </button>
         </p>
+        </>)}
       </div>
       </div>
     </div>

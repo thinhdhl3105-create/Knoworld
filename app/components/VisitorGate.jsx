@@ -24,6 +24,8 @@ import { saveCharacter, localCharacter } from '@/lib/characters';
 import { useAuth } from './AuthProvider';
 import { supabase, isSupabaseConfigured } from '@/lib/supabaseClient';
 import { startOnboardingForNewCitizen } from '@/lib/onboarding';
+import ReturnLogin from './ReturnLogin';
+import { returnLogin, studentRegistered } from '@/lib/returnLogin';
 import './gate.css';
 
 const CURRENT_YEAR = new Date().getFullYear();
@@ -70,7 +72,7 @@ export default function VisitorGate() {
   const [mounted, setMounted] = useState(false);
   const [registered, setRegistered] = useState(false);
   const [blocked, setBlocked] = useState(false);
-  const [step, setStep] = useState('role'); // role | student | stranger | lecturer | character | issued
+  const [step, setStep] = useState('role'); // role | return | student | stranger | lecturer | character | issued
 
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -84,6 +86,7 @@ export default function VisitorGate() {
   const [password, setPassword] = useState('');
 
   const [busy, setBusy] = useState(false);
+  const [dup, setDup] = useState(false); // v136: MSSV đã có thẻ với email khác
   const [error, setError] = useState('');
   const [issuedRole, setIssuedRole] = useState('student');
   // v33: nhân vật cư dân. needsAvatar = đã đăng ký từ trước nhưng chưa tạo nhân vật.
@@ -175,9 +178,12 @@ export default function VisitorGate() {
   const baseValid = fullName.trim().length > 1 && emailOk && !!resolvedField && agree && !busy;
   const canSubmit = step === 'student' ? baseValid && studentId.trim().length > 0 : baseValid;
 
-  async function handleDetailsSubmit(e) {
-    e.preventDefault();
-    setError('');
+  // v136: vào lại bằng hồ sơ cũ -> tải lại trang để mọi khu đọc đúng hồ sơ.
+  const reenter = () => window.location.reload();
+
+  async function handleDetailsSubmit(e, forceNew = false) {
+    e?.preventDefault();
+    setError(''); setDup(false);
     if (!canSubmit) {
       setError(
         !agree
@@ -197,6 +203,13 @@ export default function VisitorGate() {
         return;
       }
     }
+    // v136: đã có thẻ với đúng thông tin này -> vào lại luôn, không tạo hồ sơ trùng.
+    try {
+      const back = await returnLogin({ role: step, email, studentId, fullName });
+      if (back.ok) { reenter(); return; }
+      if (back.blocked) { setBusy(false); setError('Thẻ cư dân này đang bị khóa. Bạn liên hệ giảng viên để được mở lại nhé.'); return; }
+      if (!forceNew && step === 'student' && await studentRegistered(studentId)) { setBusy(false); setDup(true); return; }
+    } catch { /* không kiểm tra được thì vẫn cho đăng ký */ }
     const res = await registerVisitor({
       fullName, email, birthYear, field: resolvedField, role: step,
       studentId: step === 'student' ? studentId : null,
@@ -225,7 +238,7 @@ export default function VisitorGate() {
     return <DressUp3D options={{ ...startCfg, cfg: saved?.cfg || randomCfg(), name: saved?.name || lastWord(fullName), keepOnSkip: true, onDone: async (r) => { await characterDone(r); next(); } }} onFail={next} />;
   }
 
-  const go = (s) => { setError(''); setStep(s); };
+  const go = (s) => { setError(''); setDup(false); setStep(s); };
 
   return (
     <div className="kwg" role="dialog" aria-modal="true" aria-label="Knoworld City citizen registration">
@@ -240,6 +253,11 @@ export default function VisitorGate() {
 
         {step === 'role' && (
           <>
+            <button type="button" className="kwg-return" onClick={() => go('return')}>
+              <span className="material-symbols-outlined" aria-hidden="true">login</span>
+              <span><b>Đã có thẻ cư dân? Đăng nhập lại</b><small>Chỉ cần MSSV và email đã đăng ký</small></span>
+              <span className="material-symbols-outlined" aria-hidden="true">arrow_forward</span>
+            </button>
             <h1 className="kwg-h1">Become a citizen of Knoworld</h1>
             <p className="kwg-sub">Choose the permit that fits you. It takes under a minute.</p>
             <div className="kwg-permits">
@@ -263,6 +281,15 @@ export default function VisitorGate() {
               })}
             </div>
             <p className="kwg-foot">Already a council member? Choose <b>City Council Pass</b> to sign in.</p>
+          </>
+        )}
+
+        {step === 'return' && (
+          <>
+            <BackBar onBack={() => go('role')} permit={{ title: 'Đăng nhập lại', color: '#c6bfff' }} />
+            <h1 className="kwg-h1">Mừng bạn trở lại!</h1>
+            <p className="kwg-sub">Nhập thông tin đã đăng ký để lấy lại nhân vật, streak và tiến độ của bạn.</p>
+            <ReturnLogin initial={{ studentId, email, fullName }} onDone={reenter} onRegister={() => go('role')} />
           </>
         )}
 
@@ -322,6 +349,14 @@ export default function VisitorGate() {
               </label>
 
               {error && <p className="kwg-error">{error}</p>}
+
+              {dup && (
+                <div className="kwg-dup" role="alert">
+                  <p><b>MSSV này đã có thẻ cư dân</b> với một email khác. Đăng nhập lại bằng email cũ để giữ nhân vật và tiến độ của bạn.</p>
+                  <button type="button" className="kwg-submit" onClick={() => go('return')}>Đăng nhập lại</button>
+                  <button type="button" className="kwg-link" onClick={() => handleDetailsSubmit(null, true)}>Không nhớ email cũ, tạo thẻ mới</button>
+                </div>
+              )}
 
               <button type="submit" disabled={!canSubmit} className="kwg-submit" style={{ '--c': permit.color }}>
                 {busy ? (step === 'student' ? 'Checking the class list…' : 'Filing…') : `Issue my ${permit.title}`}

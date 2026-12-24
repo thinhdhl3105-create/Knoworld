@@ -1,0 +1,25 @@
+/* v136: đăng nhập lại */
+.rl { display: grid; gap: 14px; color: #ece9f5; font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
+.rl button { cursor: pointer; font: inherit; color: inherit; }
+.rl-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 12px; background: rgba(8, 7, 14, .6); }
+.rl-tabs button { border: 0; background: none; border-radius: 9px; padding: 10px; font-size: 14px; font-weight: 600; color: #a6a0ba; }
+.rl-tabs button[aria-pressed='true'] { background: #c6bfff; color: #1b1540; }
+.rl label { display: grid; gap: 6px; }
+.rl label span { font-size: 12.5px; font-weight: 600; color: #b9b3cb; }
+/* 16px: iPhone không tự phóng to khi chạm vào ô */
+.rl input { width: 100%; background: rgba(8, 7, 14, .6); border: 1px solid rgba(255, 255, 255, .16); border-radius: 10px; padding: 11px 13px; font: 16px/1.3 Inter, sans-serif; color: #ece9f5; }
+.rl input:focus { border-color: #c6bfff; outline: none; box-shadow: 0 0 0 3px rgba(198, 191, 255, .18); }
+.rl-err { margin: 0; font-size: 13.5px; line-height: 1.5; color: #ffb4ab; }
+.rl .rl-go { border: 0; border-radius: 11px; padding: 14px 16px; background: #c6bfff; color: #17132e; font: 700 15px/1 'Space Grotesk', Inter, sans-serif; }
+.rl .rl-go:disabled { opacity: .55; cursor: wait; }
+.rl-foot { margin: 0; text-align: center; font-size: 13px; color: #a6a0ba; }
+.rl-foot button { border: 0; background: none; padding: 4px; color: #c6bfff; font-weight: 600; }
+
+/* nút ở đầu cổng vào + khung gợi ý khi đăng ký trùng */
+.kwg .kwg-return { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; margin: 0 0 14px; padding: 13px 14px; border-radius: 14px; border: 1px solid #c6bfff; background: #c6bfff; color: #17132e; }
+.kwg .kwg-return:hover { background: #d5d0ff; }
+.kwg-return > span:nth-child(2) { flex: 1; display: grid; gap: 3px; min-width: 0; }
+.kwg-return b { font: 700 15.5px/1.25 'Space Grotesk', Inter, sans-serif; }
+.kwg-return small { font-size: 12.5px; line-height: 1.4; }
+.kwg-dup { display: grid; gap: 10px; padding: 14px; border-radius: 12px; border: 1px solid rgba(255, 210, 122, .5); background: rgba(255, 210, 122, .08); font-size: 13.5px; line-height: 1.5; }
+.kwg-dup p { margin: 0; }
