@@ -11,6 +11,7 @@ import { mountGiaoVu } from './giaovu'; // v122
 import * as hd from '@/lib/workstation/hoidong'; // v126: lớp của Phòng Hội Đồng cho Phòng Chấm Thi
 import { mountGradHall } from './gradhall'; // v127
 import { orderRows, readRoster, sttMap } from '@/lib/workstation/stt'; // v133
+import * as tb from '@/lib/workstation/trabai'; // v137: phiếu trả bài từng sinh viên
 
 export function mountWorkStation(host) {
 host.innerHTML = WS_HTML;
@@ -58,6 +59,7 @@ const LIBS = {
   jspdf: ['https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'],
   h2c: ['https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js'],
   zip: ['https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'],
+  exceljs: ['https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js'], // v137: Excel có tô màu, xuống dòng
 };
 const loaded = {};
 function loadLib(k) {
@@ -254,8 +256,8 @@ $('fCountAll').addEventListener('click', () => { $('fCount').value = Math.min(nb
 $('bankTpl').addEventListener('click', async () => {
   try {
     await loadLib('xlsx');
-    const ws = XLSX.utils.aoa_to_sheet([['Câu hỏi', 'Đáp án đúng', 'Đáp án sai 1', 'Đáp án sai 2', 'Đáp án sai 3', 'Question (TA)', 'Correct answer (TA)', 'Wrong answer 1 (TA)', 'Wrong answer 2 (TA)', 'Wrong answer 3 (TA)'], ...BANK.map((q) => [q.q, ...q.o, q.qe || '', ...[0, 1, 2, 3].map((k) => (Array.isArray(q.oe) && q.oe[k]) || '')])]);
-    ws['!cols'] = [{ wch: 60 }, { wch: 34 }, { wch: 30 }, { wch: 30 }, { wch: 30 }, { wch: 60 }, { wch: 34 }, { wch: 30 }, { wch: 30 }, { wch: 30 }];
+    const ws = XLSX.utils.aoa_to_sheet([['Câu hỏi', 'Đáp án đúng', 'Đáp án sai 1', 'Đáp án sai 2', 'Đáp án sai 3', 'Question (TA)', 'Correct answer (TA)', 'Wrong answer 1 (TA)', 'Wrong answer 2 (TA)', 'Wrong answer 3 (TA)', 'Vì sao đúng', 'Vì sao các lựa chọn khác sai', 'Xem lại slide'], ...BANK.map((q) => [q.q, ...q.o, q.qe || '', ...[0, 1, 2, 3].map((k) => (Array.isArray(q.oe) && q.oe[k]) || ''), q.gw || '', q.gx || '', q.gs || ''])]);
+    ws['!cols'] = [{ wch: 60 }, { wch: 34 }, { wch: 30 }, { wch: 30 }, { wch: 30 }, { wch: 60 }, { wch: 34 }, { wch: 30 }, { wch: 30 }, { wch: 30 }, { wch: 50 }, { wch: 50 }, { wch: 18 }];
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Ngân hàng câu hỏi');
     await saveFile('Mau ngan hang cau hoi.xlsx', XLSX.write(wb, { type: 'array', bookType: 'xlsx' }));
   } catch (e) { toast(e.message); }
@@ -272,6 +274,7 @@ $('bankFile').addEventListener('change', async (e) => {
       if (!vi && !en) { skipped++; return null; }
       const q = vi ? { q: r[0], o: r.slice(1, 5) } : { q: '', o: ['', '', '', ''] };
       if (en) { q.qe = r[5]; q.oe = r.slice(6, 10); }
+      if (r[10]) { q.gw = r[10]; q.gx = r[11] || ''; q.gs = r[12] || ''; } // v137: lời giải kèm ngân hàng (cột K–M)
       return q;
     }).filter(Boolean);
     if (!qs.length) return toast('Không thấy câu hỏi nào. Mỗi dòng cần đủ 5 cột tiếng Việt (A–E) hoặc đủ 5 cột tiếng Anh (F–J), hoặc cả hai.');
@@ -981,6 +984,21 @@ function openReview(id) {
   cur = RESULTS.find((r) => r.id === id); if (!cur) return; editQ = null;
   $('modal').hidden = false; drawReview();
 }
+/* khoanh đáp án đúng (xanh), tô ô sinh viên chọn (xanh = đúng, đỏ = sai); dùng cho màn duyệt và phiếu trả bài */
+function paintMarks(x, r, flagQ = new Set()) {
+  const L0 = sheetLayout(sheetN()), v = versionOf(r.code), picks = picksOf(r), K = OMR.K;
+  // v124: vẽ tại vị trí máy đã dò lệch (nếu có) để khung/ô khớp đúng vết tô trên ảnh
+  const A = r.omr.adj, L = A ? { ...L0, id: A.id.length ? L0.id.map((b) => A.id.find((x) => x.c === b.c && x.d === b.d) || b) : L0.id, code: A.code.length ? A.code : L0.code, q: L0.q.map((q, i) => (A.q[i] ? { ...q, opts: A.q[i], y: A.q[i][0].y } : q)) } : L0;
+  const circ = (b, stroke, fill, lw, grow) => { x.beginPath(); x.arc(b.x * K, b.y * K, (b.r + (grow || 0)) * K, 0, Math.PI * 2); if (fill) { x.fillStyle = fill; x.fill(); } if (stroke) { x.strokeStyle = stroke; x.lineWidth = lw || 3; x.stroke(); } };
+  L.q.forEach((q, i) => {
+    if (i >= n()) return;
+    if (v) circ(q.opts[v.items[i].key], '#12b76a', null, 3, 0.9);
+    const p = picks[i];
+    if (p != null && v) circ(q.opts[p], null, p === v.items[i].key ? 'rgba(18,183,106,.45)' : 'rgba(240,68,92,.5)');
+    if (flagQ.has(i)) { x.strokeStyle = '#f5a300'; x.lineWidth = 4; x.strokeRect((q.opts[0].x - 4.5) * K, (q.y - 3.6) * K, 33.5 * K, 7.2 * K); }
+  });
+  return { L, circ };
+}
 function drawReview() {
   const r = cur, cv = $('mCanvas'), x = cv.getContext('2d');
   $('mTitle').textContent = `Phiếu #${r.id}${r.name ? ' · ' + r.name : ''}`;
@@ -1002,17 +1020,8 @@ function drawReview() {
         .catch((e) => { r.loading = false; toast(e.message); });
     }
   } else { cv.width = src.width; cv.height = src.height; x.drawImage(src, 0, 0); }
-  const L0 = sheetLayout(sheetN()), v = versionOf(r.code), picks = picksOf(r), flagQ = new Set(r.flags.filter((f) => f.q != null).map((f) => f.q));
-  // v124: vẽ tại vị trí máy đã dò lệch (nếu có) để khung/ô khớp đúng vết tô trên ảnh
-  const A = r.omr.adj, L = A ? { ...L0, id: A.id.length ? L0.id.map((b) => A.id.find((x) => x.c === b.c && x.d === b.d) || b) : L0.id, code: A.code.length ? A.code : L0.code, q: L0.q.map((q, i) => (A.q[i] ? { ...q, opts: A.q[i], y: A.q[i][0].y } : q)) } : L0;
-  const circ = (b, stroke, fill, lw, grow) => { x.beginPath(); x.arc(b.x * K, b.y * K, (b.r + (grow || 0)) * K, 0, Math.PI * 2); if (fill) { x.fillStyle = fill; x.fill(); } if (stroke) { x.strokeStyle = stroke; x.lineWidth = lw || 3; x.stroke(); } };
-  L.q.forEach((q, i) => {
-    if (i >= n()) return;
-    if (v) circ(q.opts[v.items[i].key], '#12b76a', null, 3, 0.9);
-    const p = picks[i];
-    if (p != null && v) circ(q.opts[p], null, p === v.items[i].key ? 'rgba(18,183,106,.45)' : 'rgba(240,68,92,.5)');
-    if (flagQ.has(i)) { x.strokeStyle = '#f5a300'; x.lineWidth = 4; x.strokeRect((q.opts[0].x - 4.5) * K, (q.y - 3.6) * K, 33.5 * K, 7.2 * K); }
-  });
+  const v = versionOf(r.code), picks = picksOf(r), flagQ = new Set(r.flags.filter((f) => f.q != null).map((f) => f.q));
+  const { L, circ } = paintMarks(x, r, flagQ);
   const digits = (arr, val, cols) => { for (let c = 0; c < cols; c++) { const d = val[c]; if (d === '?' || d == null) { const b = arr.find((bb) => bb.c === c && bb.d === 0); x.strokeStyle = '#f5a300'; x.lineWidth = 4; x.strokeRect((b.x - 3) * K, (b.y - 3) * K, 6 * K, 48 * K); } else circ(arr.find((bb) => bb.c === c && bb.d === +d), '#2f7cf6', null, 3, 0.6); } };
   digits(L.id, r.omr.mssv.value, OPTS.idMode === 'stt' ? 3 : 7); digits(L.code, r.omr.code.value, 3);
   renderMv(); $('mMssv').value = r.mssv; mList.innerHTML = [...ROSTER.entries()].map(([id, nm]) => `<option value="${esc(id)}">${esc(nm)}${OPTS.idMode === 'stt' && sttOf(id) ? ' · STT ' + sttOf(id) : ''}</option>`).join('');
@@ -1106,8 +1115,99 @@ function drawLop() {
   lopBox.innerHTML = `<h3>Bảng điểm lớp ${esc(EXAM.hdClass ? clsName(EXAM.hdClass) : EXAM.className)} <small>bấm một dòng để xem phiếu</small></h3><div class="tw" style="max-height:460px;overflow:auto"><table><thead><tr><th class="num">STT</th><th>MSSV</th><th>Họ tên</th><th>Mã đề</th><th class="num">Đúng</th><th class="num">Điểm</th><th>Trạng thái</th></tr></thead><tbody>${ids.map((id, i) => { const r = by.get(id), [c, t] = r ? STATUS[r.status] : ['', ''], g = r ? null : guestRow(id);
     return `<tr${r ? ` data-id="${r.id}"` : ''}><td class="num">${stt ? sttOf(id) || '–' : i + 1}</td><td class="mono">${esc(id)}</td><td>${esc(ROSTER.get(id) || 'Chưa khớp danh sách')}${r ? guestTag(r) : ''}</td><td class="mono">${r ? esc(r.code) : '–'}</td><td class="num">${r && r.correct != null ? r.correct + '/' + n() : '–'}</td><td class="num"><span class="score">${r ? fmt(r.score) : g ? fmt(g.score) : '–'}</span></td><td>${r ? `<span class="pill ${c}">${t}</span>` : g ? `<span class="hint">${esc(guestNote(g))}</span>` : '<span class="hint">Chưa có phiếu</span>'}</td></tr>`; }).join('')}</tbody></table></div>`;
 }
+/* ---------- v137: Phiếu trả bài — mỗi sinh viên 1 thư mục: PDF phiếu scan đã khoanh + Excel lời giải theo mã đề ---------- */
+const tbBox = document.createElement('div'); tbBox.className = 'box tbx'; lopBox.after(tbBox);
+const TB = { pdf: true, xls: true, text: true, note: '', miss: false };
+const noLg = () => [...usedQ()].filter((i) => !tb.hasLg(BANK[i])).sort((a, b) => a - b);
+function drawTraBai() {
+  const U = usedQ().size, miss = noLg(), ok = U - miss.length, P = tbPlan(), hold = P.hold.length;
+  tbBox.innerHTML = `<h3>Phiếu trả bài cho từng sinh viên <small>${esc(EXAM.hdClass ? clsName(EXAM.hdClass) : EXAM.className)}</small></h3>
+    <div class="tbgrid"><div><b>1. Lời giải</b><p class="hint"><span class="pill ${miss.length ? 'warn' : 'ok'}">${ok}/${U} câu trong đề đã có lời giải</span></p>
+      <p class="hint">Nhập file Excel có cột “Câu hỏi” và “Vì sao đúng”. Hệ thống ghép theo nội dung câu hỏi. Đề, đáp án và điểm giữ nguyên.</p>
+      <div class="acts"><label class="btn sm${ok ? '' : ' pri'}"><input type="file" accept=".xlsx,.xls" data-tbfile hidden>Nhập lời giải</label><button class="btn sm" type="button" data-tbtpl>Tải file lời giải</button></div>
+      ${TB.miss && miss.length ? `<p class="hint">Chưa có lời giải: câu gốc ${miss.slice(0, 20).map((i) => i + 1).join(', ')}${miss.length > 20 ? '…' : ''}.</p>` : ''}</div>
+    <div><b>2. Xuất phiếu</b>
+      <label class="toggle"><input type="checkbox" data-tbo="pdf"${TB.pdf ? ' checked' : ''}>PDF phiếu scan, khoanh đáp án đúng</label>
+      <label class="toggle"><input type="checkbox" data-tbo="xls"${TB.xls ? ' checked' : ''}>Excel lời giải theo mã đề</label>
+      <label class="toggle"><input type="checkbox" data-tbo="text"${TB.text ? ' checked' : ''}${TB.xls ? '' : ' disabled'}>Ghi cả nội dung câu hỏi và đáp án trong Excel</label>
+      <div class="acts"><button class="btn sm pri" type="button" data-tbgo${P.ready.length ? '' : ' disabled'}>Xuất ${P.ready.length} sinh viên (.zip)</button></div>
+      <p class="hint" data-tbnote>${esc(TB.note)}</p>${hold ? `<p class="hint"><span class="pill warn">${hold} phiếu chưa xuất</span> ${esc(P.hold.slice(0, 4).map((h) => `${h.name || h.mssv || 'Phiếu #' + h.id}: ${h.note}`).join(' · '))}${hold > 4 ? ' · …' : ''}</p>` : ''}</div></div>`;
+}
+/* chỉ xuất phiếu máy đọc rõ hoặc đã duyệt, đã khớp sinh viên trong lớp; mỗi sinh viên 1 phiếu */
+function tbPlan(only) {
+  const src = RESULTS.some((r) => !r.sim) ? RESULTS.filter((r) => !r.sim) : RESULTS, by = new Map(), hold = [];
+  (only ? [only] : src).forEach((r) => {
+    const nm = ROSTER.get(r.mssv) || '', why = r.error ? 'không đọc được phiếu' : r.score == null ? 'mã đề chưa hợp lệ' : r.status === 'warn' ? 'cần duyệt trước' : !nm ? 'chưa khớp danh sách lớp' : '';
+    if (why) { hold.push({ id: r.id, mssv: r.mssv || '', name: nm, code: r.code, correct: r.correct, score: r.score, note: why }); return; }
+    const o = by.get(r.mssv); if (!o) by.set(r.mssv, r);
+    else { const drop = r.reviewed && !o.reviewed ? o : r; if (drop === o) by.set(r.mssv, r); hold.push({ id: drop.id, mssv: r.mssv, name: nm, code: drop.code, correct: drop.correct, score: drop.score, note: `trùng sinh viên, dùng phiếu #${by.get(r.mssv).id}` }); }
+  });
+  return { ready: [...by.values()], hold };
+}
+async function sheetCanvas(r) {
+  let src = r.omr.canvas;
+  if (!src) { if (!r.image_path) return null; const bm = await createImageBitmap(await store.downloadImage(r.image_path)); src = bm; }
+  const c = document.createElement('canvas'); c.width = src.width; c.height = src.height; const x = c.getContext('2d'); x.drawImage(src, 0, 0); src.close?.(); paintMarks(x, r); return c;
+}
+async function tbFiles(r, opt) {
+  const st = { mssv: r.mssv, name: ROSTER.get(r.mssv) || r.name || '', code: r.code, correct: r.correct, score: r.score }, exam = { title: EXAM.title, course: EXAM.course }, out = [], base = tb.folderOf(st); let noImg = false;
+  if (opt.pdf) {
+    const c = await sheetCanvas(r);
+    if (!c) noImg = true;
+    else { const pg = tb.scanPage(c, { exam, st, total: n() }), pdf = new jspdf.jsPDF({ unit: 'mm', format: 'a4', compress: true }); pdf.addImage(pg.toDataURL('image/jpeg', 0.86), 'JPEG', 0, 0, 210, 297); out.push([`${base} - Phieu cham.pdf`, pdf.output('arraybuffer')]); c.width = pg.width = 0; }
+  }
+  if (opt.xls) out.push([`${base} - Loi giai.xlsx`, await tb.studentBook(window.ExcelJS, { exam, st, showText: opt.text, rows: tb.answerRows({ version: versionOf(r.code), picks: picksOf(r), bank: BANK, lang: EXAM.lang || 'vi', showText: opt.text }) })]);
+  return { st, base, out, noImg };
+}
+const tbNote = (t) => { TB.note = t; const el = tbBox.querySelector('[data-tbnote]'); if (el) el.textContent = t; };
+async function exportTraBai(only) {
+  if (busy) return toast('Hệ thống đang chạy việc khác, chờ xong rồi xuất.');
+  const opt = { ...TB }; if (!opt.pdf && !opt.xls) return toast('Chọn ít nhất một loại file để xuất.');
+  const lack = noLg(); if (opt.xls && lack.length) { TB.miss = true; drawTraBai(); return toast(`Còn ${lack.length} câu trong đề chưa có lời giải. Nhập lời giải trước, hoặc bỏ chọn Excel để chỉ xuất PDF.`); }
+  const P = tbPlan(only); if (!P.ready.length) return toast(P.hold[0] ? `Chưa xuất được: ${P.hold[0].note}.` : 'Chưa có phiếu nào để xuất.');
+  busy = true; lockClass(true); tbBox.querySelectorAll('button,input').forEach((b) => { b.disabled = true; });
+  try {
+    tbNote('Đang chuẩn bị…'); await Promise.all([loadLib('zip'), loadLib('exceljs'), opt.pdf && loadLib('jspdf')]); try { await document.fonts.ready; } catch (e) { /* bỏ qua */ }
+    const z = new JSZip(), list = []; let i = 0;
+    const cls = tb.safeName(EXAM.hdClass ? clsName(EXAM.hdClass) : EXAM.className), title = tb.safeName(EXAM.title);
+    for (const r of P.ready) {
+      tbNote(`Đang dựng ${++i}/${P.ready.length}: ${ROSTER.get(r.mssv) || r.mssv}…`);
+      let f; try { f = await tbFiles(r, opt); } catch (e) { throw new Error(`Phiếu #${r.id} (${ROSTER.get(r.mssv) || r.mssv}): ${e.message}`); }
+      const dir = only ? z : z.folder(f.base); f.out.forEach(([nm, d]) => dir.file(nm, d));
+      list.push({ ...f.st, folder: f.out.length ? f.base : '', note: f.noImg ? 'Không có ảnh phiếu, thiếu PDF' : 'Đã xuất' }); await new Promise((ok) => setTimeout(ok));
+    }
+    if (!only) {
+      const seen = new Set([...P.ready.map((r) => r.mssv), ...P.hold.map((h) => h.mssv)]);
+      const absent = [...ROSTER].filter(([id]) => !seen.has(id)).map(([mssv, name]) => { const g = guestRow(mssv); return { mssv, name, score: g ? +g.score : null, note: g ? guestNote(g) + ' (xuất ở bài thi đó)' : 'Không có phiếu' }; });
+      z.file('0 - Tong hop (chi giang vien).xlsx', await tb.summaryBook(window.ExcelJS, { title: [title, cls].filter(Boolean).join(' · '), list: [...list, ...P.hold.map((h) => ({ ...h, note: 'Chưa xuất: ' + h.note })), ...absent] }));
+    }
+    tbNote('Đang nén…'); const blob = await z.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 3 } });
+    await saveFile(only ? `${tb.folderOf(list[0])}.zip` : `Phieu tra bai ${[cls, title].filter(Boolean).join(' - ')}.zip`, blob);
+    const bad = list.filter((s) => s.note !== 'Đã xuất').length; if (!only) TB.note = `Đã xuất ${list.length} sinh viên${bad ? `, ${bad} bạn thiếu ảnh phiếu` : ''}.`; else { TB.note = ''; if (bad) toast('Phiếu này không có ảnh nên không có PDF.'); }
+  } catch (e) { TB.note = 'Chưa xuất được. ' + e.message; toast(e.message); }
+  busy = false; lockClass(false); drawTraBai();
+}
+tbBox.addEventListener('click', async (e) => {
+  if (e.target.closest('[data-tbgo]')) return exportTraBai();
+  if (e.target.closest('[data-tbtpl]')) { try { await loadLib('xlsx'); const ws = XLSX.utils.aoa_to_sheet(tb.loiGiaiRows(BANK, usedQ())); ws['!cols'] = [8, 60, 40, 60, 60, 20].map((wch) => ({ wch })); const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Lời giải'); await saveFile(`Loi giai ${tb.safeName(EXAM.title)}.xlsx`, XLSX.write(wb, { type: 'array', bookType: 'xlsx' })); } catch (err) { toast(err.message); } }
+});
+tbBox.addEventListener('change', async (e) => {
+  const k = e.target.dataset.tbo; if (k) { TB[k] = e.target.checked; drawTraBai(); return; }
+  if (!e.target.matches('[data-tbfile]')) return; const f = e.target.files[0]; e.target.value = ''; if (!f) return; if (busy) return toast('Hệ thống đang chạy việc khác, chờ xong rồi nhập.');
+  const id = EXAM.id;
+  try {
+    await loadLib('xlsx'); const wb = XLSX.read(await f.arrayBuffer()); if (EXAM.id !== id) return toast('Bài kiểm tra vừa đổi, nhập lại lời giải.');
+    const got = tb.readLoiGiai(wb.SheetNames.map((name) => ({ name, rows: XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: '' }) })), BANK);
+    if (!got) return toast('File cần có cột “Câu hỏi” và “Vì sao đúng”.');
+    if (!got.hits.size) return toast(got.clash.length ? 'Đáp án đúng trong file khác với đề. Kiểm tra lại file lời giải.' : 'Không câu nào trong file trùng với đề này.');
+    got.hits.forEach((g, qi) => { BANK[qi].gw = g.w; BANK[qi].gx = g.x; BANK[qi].gs = g.s; }); saveExamSoon(0); TB.miss = true;
+    TB.note = [`Đã nhập lời giải cho ${got.hits.size} câu`, got.clash.length && `bỏ qua ${got.clash.length} câu vì đáp án đúng khác với đề (câu gốc ${got.clash.map((i) => i + 1).join(', ')})`, got.todo && `${got.todo} câu trong file còn đánh dấu “Cần sửa”`].filter(Boolean).join(', ') + '.';
+    drawTraBai(); toast(`Đã nhập lời giải cho ${got.hits.size} câu.`);
+  } catch (err) { toast('Không đọc được file: ' + err.message); }
+});
+{ const b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.id = 'mTra'; b.textContent = 'Tải phiếu trả bài'; $('mNext').after(b); b.addEventListener('click', () => { if (cur) exportTraBai(cur); }); }
 function renderReport() {
-  drawKho(); drawLop();
+  drawKho(); drawLop(); drawTraBai();
   const S = RESULTS.filter((r) => r.score != null);
   $('rEmpty').hidden = S.length > 0; $('rFull').hidden = !S.length; if (!S.length) return;
   const sc = S.map((r) => r.score).sort((a, b) => a - b), avg = sc.reduce((a, b) => a + b, 0) / sc.length;
