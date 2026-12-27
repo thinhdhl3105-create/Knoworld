@@ -144,6 +144,7 @@
 .wsx .hdlink-row { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; }
 .wsx .hdlink .exampick .in { max-width: 320px; }
 .wsx .hdlink .hint { margin: 0; }
+.wsx .colask { display: grid; gap: 8px; padding: 10px 12px; border-radius: var(--r); border: 1px solid color-mix(in srgb, var(--warn) 55%, var(--rule)); background: color-mix(in srgb, var(--warn) 8%, transparent); } .wsx .colask[hidden] { display: none; } .wsx .colask p { margin: 0; } .wsx .colask .acts { display: flex; flex-wrap: wrap; gap: 8px; }
 @media (max-width: 900px) { .wsx .hdlink .exampick { order: 0; width: 100%; } }
 .wsx .drop { border: 1.5px dashed color-mix(in srgb, var(--ok) 55%, var(--rule)); border-radius: var(--r); padding: 22px; text-align: center; background: color-mix(in srgb, var(--ok) 5%, var(--deck)); display: grid; gap: 10px; justify-items: center; }
 .wsx .drop.over { background: color-mix(in srgb, var(--ok) 14%, var(--deck)); }

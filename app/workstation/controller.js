@@ -9,6 +9,7 @@ import { mountCouncil } from './council'; // v99
 import { mountYearbook } from './yearbook'; // v116
 import { mountGiaoVu } from './giaovu'; // v122
 import * as hd from '@/lib/workstation/hoidong'; // v126: lớp của Phòng Hội Đồng cho Phòng Chấm Thi
+import { bestSheets, compare, copies, clearCopies, moveScores } from '@/lib/workstation/cotdiem';
 import { mountGradHall } from './gradhall'; // v127
 import { orderRows, readRoster, sttMap } from '@/lib/workstation/stt'; // v133
 import * as tb from '@/lib/workstation/trabai'; // v137: phiếu trả bài từng sinh viên
@@ -573,7 +574,7 @@ const hdBox = document.createElement('div');
 hdBox.className = 'hdlink';
 hdBox.innerHTML = '<div class="hdlink-row"><label class="exampick"><span>Lớp chấm (Phòng Hội Đồng)</span><select class="in" id="hdClassSel" aria-label="Chọn lớp từ Phòng Hội Đồng"></select></label>'
   + '<label class="exampick"><span>Lưu điểm vào cột</span><select class="in" id="hdAsmSel" aria-label="Cột điểm của lớp"></select></label>'
-  + '<button class="btn sm ghost" type="button" id="hdReload" title="Tải lại danh sách lớp từ Phòng Hội Đồng">↻</button></div><p class="hint" id="hdInfo"></p>';
+  + '<button class="btn sm ghost" type="button" id="hdReload" title="Tải lại danh sách lớp từ Phòng Hội Đồng">↻</button></div><p class="hint" id="hdInfo"></p><div class="colask" id="colAsk" role="status" hidden></div>';
 $('drop').before(hdBox); $('gStats').before(sttBox);
 const mList = document.createElement('datalist'); mList.id = 'mList'; $('mMssv').after(mList); $('mMssv').setAttribute('list', 'mList');
 function renderHdLink() {
@@ -586,7 +587,7 @@ function renderHdLink() {
   const man = hdManual(c);
   as.innerHTML = `<option value="">${c ? (man.length ? '— Không tự lưu —' : '— Lớp chưa có cột nhập điểm —') : '— Chọn lớp trước —'}</option>`
     + man.map((A) => `<option value="${esc(A.id)}"${A.id === EXAM.hdAsm ? ' selected' : ''}>${esc(A.short || '?')} · ${esc(A.name || '')} · ${A.weight ?? ''}%</option>`).join('');
-  as.disabled = !c || !man.length;
+  as.disabled = !c || !man.length || busy;
   const A = man.find((x) => x.id === EXAM.hdAsm);
   hdBox.classList.toggle('on', !!c);
   $('hdInfo').textContent = !LIVE ? 'Cần kết nối Supabase để chọn lớp từ Phòng Hội Đồng.'
@@ -594,6 +595,7 @@ function renderHdLink() {
     : `Đối chiếu ${ROSTER.size} SV của lớp ${c.name}. Phiếu có MSSV ngoài lớp sẽ vào mục "Cần xem".`
       + (A ? ` Điểm của phiếu máy chấm rõ hoặc đã duyệt tự ghi vào cột ${A.short} (phiếu "Cần xem" ghi sau khi thầy duyệt).` : hdManual(c).length ? ' ⚠ Chưa chọn cột nên điểm chỉ nằm ở Kho Điểm, chưa vào hồ sơ lớp.' : ' Lớp chưa có cột kiểu "Nhập điểm", thêm ở Phòng Hội Đồng để lưu điểm vào hồ sơ lớp.')
       + (hdInfo ? ' ' + hdInfo : '');
+  renderColAsk(c);
   const fc = $('fClass'); if (fc) { fc.readOnly = !!c; fc.title = c ? 'Lớp lấy từ Phòng Hội Đồng — đổi ở Phòng Chấm Thi' : ''; }
 }
 /* ---------- v134: mỗi phiếu thuộc hẳn một lớp ----------
@@ -814,9 +816,76 @@ $('hdClassSel').addEventListener('change', async (e) => {
     toast(`Lớp ${c.name}: ${ROSTER.size} SV, ${RESULTS.length} phiếu đã chấm.${auto ? ` Điểm sẽ lưu vào cột ${auto.short || auto.name}.` : EXAM.hdAsm || !hdManual(c).length ? '' : ' Chọn cột để lưu điểm.'}`);
   } catch (err) { toast(err.message); } finally { busy = false; lockClass(false); }
 });
-$('hdAsmSel').addEventListener('change', (e) => {
-  EXAM.hdAsm = e.target.value || null; hdInfo = ''; renderHdLink(); saveExamSoon(0);
-  if (EXAM.hdAsm) syncSoon(0);
+/* ---------- v139: điểm của một bài thi chỉ nằm ở một cột ----------
+   Đổi cột không tự chép điểm nữa: bài đã có điểm ở cột cũ thì hỏi thầy chuyển hẳn hay giữ nguyên. */
+let colAsk = null; // { exam, cls, was, from, to, n, diff } — đang chờ thầy quyết định
+const colNm = (A) => `${A.short || '?'} · ${A.name || ''}`;
+function setCol(aid) { EXAM.hdAsm = aid || null; hdInfo = ''; colAsk = null; renderHdLink(); saveExamSoon(0); if (EXAM.hdAsm) syncSoon(0); }
+function renderColAsk(c) {
+  const box = $('colAsk'); if (!box) return;
+  if (colAsk && (colAsk.exam !== EXAM.id || colAsk.cls !== EXAM.hdClass || colAsk.was !== (EXAM.hdAsm || null))) colAsk = null;
+  const man = hdManual(c), dis = busy ? ' disabled' : ''; let html = '';
+  if (colAsk) {
+    const F = man.find((A) => A.id === colAsk.from), T = man.find((A) => A.id === colAsk.to);
+    if (T) html = `<p>${F ? `<b>${colAsk.n} điểm</b> của bài "${esc(EXAM.title)}" đang nằm ở cột <b>${esc(colNm(F))}</b>.` : ''}${colAsk.diff ? ` Cột <b>${esc(colNm(T))}</b> đang có ${colAsk.diff} điểm khác, <b>sẽ bị ghi đè</b>.` : ''}</p>
+      <div class="acts"><button class="btn sm pri" type="button" data-col="go"${dis}>${F ? `Chuyển hẳn sang ${esc(T.short || T.name)}` : `Ghi đè cột ${esc(T.short || T.name)}`}</button><button class="btn sm" type="button" data-col="no"${dis}>${F ? `Giữ ở ${esc(F.short || F.name)}` : 'Không ghi'}</button></div>
+      ${F ? `<p class="hint">Muốn chấm một bài khác cho cột ${esc(T.short || T.name)} thì bấm "+ Bài kiểm tra mới" ở Xưởng Ra Đề, rồi chọn cột đó.</p>` : ''}`;
+  } else if (LIVE && c && EXAM.hdAsm && man.some((A) => A.id === EXAM.hdAsm)) {
+    const cur = man.find((A) => A.id === EXAM.hdAsm);
+    html = copies(c, bestSheets(RESULTS), EXAM.hdAsm).map((x) => `<p>Cột <b>${esc(colNm(x.A))}</b> đang có ${x.same} điểm trùng y hệt bài này (bài đang lưu ở cột ${esc(cur.short || cur.name)}).</p>
+      <div class="acts"><button class="btn sm" type="button" data-col="clear" data-aid="${esc(x.A.id)}"${dis}>Gỡ ${x.same} điểm trùng ở ${esc(x.A.short || x.A.name)}</button></div>`).join('');
+  }
+  if (box.dataset.h !== html) { box.innerHTML = html; box.dataset.h = html; } box.hidden = !html;
+}
+/* đọc hồ sơ lớp mới nhất → sửa → lưu; cùng khoá với syncScores để không ghi đè nhau */
+async function editClass(fn) {
+  clearTimeout(syncT);
+  for (let i = 0; syncing && i < 100; i++) await new Promise((r) => setTimeout(r, 100));
+  if (syncing) throw new Error('đang lưu điểm khác, thử lại sau vài giây.');
+  clearTimeout(syncT); syncing = true;
+  try {
+    await closeCouncil();
+    const c = await hd.getGradebook(EXAM.hdClass); if (!c) throw new Error('không thấy lớp này ở Phòng Hội Đồng.');
+    const col = (id) => { const A = (c.asm || []).find((x) => x.id === id && x.type === 'manual'); if (!A) throw new Error('cột điểm không còn trong lớp.'); return A; };
+    const out = fn(c, col); await hd.saveGradebook(c); HD = (HD || []).map((x) => (x.id === c.id ? c : x));
+    return out;
+  } finally { syncing = false; syncAgain = false; }
+}
+async function colBusy(fn) {
+  if (busy) return toast('Đang chấm dở, chờ xong rồi làm tiếp.');
+  busy = true; lockClass(true); renderHdLink();
+  try { await fn(); } catch (e) { toast('Chưa làm được: ' + e.message); } finally { busy = false; lockClass(false); renderHdLink(); }
+}
+$('hdAsmSel').addEventListener('change', async (e) => {
+  const to = e.target.value || null, was = EXAM.hdAsm || null; colAsk = null;
+  if (busy) { renderHdLink(); return toast('Đang chấm dở, chờ xong rồi đổi cột.'); }
+  if (!to) return setCol(null);
+  await colBusy(async () => {
+    for (let i = 0; syncing && i < 100; i++) await new Promise((r) => setTimeout(r, 100));
+    const best = bestSheets(RESULTS), c = best.size ? await hd.getGradebook(EXAM.hdClass) : null;
+    if (c) {
+      HD = (HD || []).map((x) => (x.id === c.id ? c : x));
+      const T = hdManual(c).find((A) => A.id === to), W = hdManual(c).find((A) => A.id === was); if (!T) throw new Error('cột điểm không còn trong lớp.');
+      const F = W && W !== T && compare(c, W, best).same ? W : copies(c, best, to)[0]?.A, diff = compare(c, T, best).diff;
+      if (F || diff) { colAsk = { exam: EXAM.id, cls: EXAM.hdClass, was, from: F?.id || null, to, n: F ? compare(c, F, best).same : 0, diff }; return; }
+    }
+    clearTimeout(syncT); setCol(to);
+  });
+});
+$('colAsk').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-col]'); if (!b) return;
+  if (b.dataset.col === 'no') { colAsk = null; renderHdLink(); return; }
+  if (b.dataset.col === 'clear') return colBusy(async () => {
+    const r = await editClass((c, col) => { const A = col(b.dataset.aid); return { k: clearCopies(c, A, bestSheets(RESULTS)), nm: A.short || A.name }; });
+    toast(`Đã gỡ ${r.k} điểm trùng ở cột ${r.nm}.`);
+  });
+  const q = colAsk; if (!q) return;
+  if (!q.from) return colBusy(async () => { clearTimeout(syncT); setCol(q.to); });
+  colBusy(async () => {
+    const r = await editClass((c, col) => { const F = col(q.from), T = col(q.to); return { ...moveScores(c, F, T, bestSheets(RESULTS)), f: F.short || F.name, t: T.short || T.name }; });
+    RESULTS.forEach((x) => { if (x.manual?.asm === q.from) { x.manual.asm = q.to; persistResult(x); } }); // phiếu thi ghép ca nhớ cột riêng
+    setCol(q.to); toast(`Đã chuyển ${r.put} điểm từ ${r.f} sang ${r.t}. Cột ${r.f} không còn điểm của bài này.`);
+  });
 });
 $('hdReload').addEventListener('click', async () => { await refreshHD(); toast('Đã tải lại danh sách lớp.'); });
 async function refreshHD() {
@@ -838,8 +907,7 @@ async function syncScores() {
     const A = (c.asm || []).find((x) => x.id === aid && x.type === 'manual'); if (!A) throw new Error('cột điểm đã chọn không còn trong lớp.');
     if (EXAM.id !== examId) return;
     A.scores = A.scores || {};
-    const best = new Map();
-    RS.forEach((r) => { if (r.sim || r.score == null || (r.status !== 'ok' && r.status !== 'done')) return; const k = keyM(r.mssv); if (!k) return; const b = best.get(k); if (!b || (r.reviewed && !b.reviewed)) best.set(k, r); });
+    const best = bestSheets(RS);
     let ok = 0, changed = 0;
     (c.students || []).forEach((s) => { const r = best.get(keyM(s.mssv)); if (!r) return; const v = Math.max(0, Math.min(10, Math.round(+r.score * 100) / 100)); ok++; if (A.scores[s.id] !== v) { A.scores[s.id] = v; changed++; } });
     // v133: gỡ điểm từng ghi nhầm cho bạn khác (chỉ khi ô vẫn đúng con điểm đó và bạn ấy chưa có phiếu nào được tính)
