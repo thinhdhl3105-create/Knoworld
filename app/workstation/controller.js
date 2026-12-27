@@ -6,6 +6,7 @@ import * as store from '@/lib/workstation/store';
 import { createWorkCity, WS_DISTRICTS } from '../components/city/createWorkCity';
 import { WS_HTML } from './view';
 import { mountCouncil } from './council'; // v99
+import { mountKhoLop } from './kholop'; // v141
 import { mountYearbook } from './yearbook'; // v116
 import { mountGiaoVu } from './giaovu'; // v122
 import * as hd from '@/lib/workstation/hoidong'; // v126: lớp của Phòng Hội Đồng cho Phòng Chấm Thi
@@ -1152,6 +1153,7 @@ function analysis() {
 /* v134: Kho Điểm theo lớp — mọi bài thi đã có phiếu, chia theo từng lớp */
 const khoBox = document.createElement('div'); khoBox.className = 'box kho'; $('rEmpty').before(khoBox);
 const lopBox = document.createElement('div'); lopBox.className = 'box'; $('rFull').firstElementChild.after(lopBox);
+const hdKho = mountKhoLop(khoBox, { toast, loadLib, saveFile, flush: () => council?.flush?.(), openClass: (cid) => { councilCid = cid; openPanel('council'); } }); // v141: điểm Phòng Hội Đồng theo lớp
 let KHO = null, khoBusy = false, GUESTS = []; // GUESTS: phiếu thi ghép ca ở bài thi khác, đã chuyển về lớp mình
 const guestRow = (id) => (EXAM.hdClass && EXAM.hdAsm ? GUESTS.find((g) => g.exam_id !== EXAM.id && g.cls === EXAM.hdClass && g.asm === EXAM.hdAsm && keyM(g.mssv) === keyM(id)) : null);
 const guestNote = (g) => `Thi ca ${clsName(g.from)} · ${EXAMS.find((e) => e.id === g.exam_id)?.title || 'bài khác'}`;
@@ -1162,17 +1164,17 @@ function drawKho() {
   const info = (r) => { const x = r.exam === EXAM.id ? { title: EXAM.title, class_name: EXAM.className } : EXAMS.find((e) => e.id === r.exam) || {}; return { ...r, title: x.title || 'Bài kiểm tra', name: r.cls ? clsName(r.cls) : r.exam === EXAM.id && EXAM.hdClass ? 'Chưa gắn lớp' : x.class_name || 'Chưa gắn lớp' }; };
   const list = rows.map(info).sort((a, b) => a.name.localeCompare(b.name, 'vi', { numeric: true }) || a.title.localeCompare(b.title, 'vi'));
   khoBox.hidden = !list.length && !!KHO;
-  khoBox.innerHTML = `<h3>Kho điểm theo lớp <small>bấm một lớp để mở bảng điểm</small></h3><div class="kholist">${list.map((r) => `<button type="button" data-exam="${esc(r.exam || '')}" data-cls="${esc(r.cls)}" class="${here(r) && r.cls === (EXAM.hdClass || '') ? 'on' : ''}"><b>${esc(r.name)}</b><span>${esc(r.title)}</span><small>${r.done} bài có điểm${r.done ? ` · TB ${fmt(r.sum / r.done)}` : ''}${r.warn ? ` · ${r.warn} cần xem` : ''}</small></button>`).join('') || '<span class="hint">Đang tải…</span>'}</div>`;
+  khoBox.innerHTML = `<h3>Điểm trắc nghiệm theo lớp <small>bấm một lớp để mở bảng điểm</small></h3><div class="kholist">${list.map((r) => `<button type="button" data-exam="${esc(r.exam || '')}" data-cls="${esc(r.cls)}" class="${here(r) && r.cls === (EXAM.hdClass || '') ? 'on' : ''}"><b>${esc(r.name)}</b><span>${esc(r.title)}</span><small>${r.done} bài có điểm${r.done ? ` · TB ${fmt(r.sum / r.done)}` : ''}${r.warn ? ` · ${r.warn} cần xem` : ''}</small></button>`).join('') || '<span class="hint">Đang tải…</span>'}</div>`;
 }
 async function loadKho() {
-  if (!LIVE || khoBusy) return; khoBusy = true;
+  hdKho.load(EXAM.hdClass); if (!LIVE || khoBusy) return; khoBusy = true;
   try { const rows = await store.listScores(), m = new Map(); if (!HD) await loadHD();
     rows.forEach((r) => { const k = r.exam_id + '|' + (r.cls || ''); if (!m.has(k)) m.set(k, { exam: r.exam_id, cls: r.cls || '', n: 0, done: 0, sum: 0, warn: 0 }); const g = m.get(k); g.n++; if (r.score != null) { g.done++; g.sum += +r.score; } if (r.status === 'warn') g.warn++; });
     GUESTS = rows.filter((r) => r.from && r.cls && r.from !== r.cls && r.score != null && (r.status === 'ok' || r.status === 'done')); KHO = [...m.values()]; } catch (e) { toast(e.message); KHO = KHO || []; }
   khoBusy = false; drawKho(); drawLop();
 }
 khoBox.addEventListener('click', async (e) => {
-  const b = e.target.closest('[data-exam]'); if (!b || busy) return; const { exam, cls } = b.dataset; busy = true; lockClass(true);
+  const b = e.target.closest('[data-exam]'); if (!b || busy) return; const { exam, cls } = b.dataset; if (cls) hdKho.select(cls); busy = true; lockClass(true);
   try { if (exam && exam !== EXAM.id) await loadExam(exam); if (cls !== (EXAM.hdClass || '') && (!cls || (HD || []).some((c) => c.id === cls))) await switchClass(cls); } catch (err) { toast(err.message); }
   busy = false; lockClass(false); renderReport();
 });
@@ -1369,10 +1371,11 @@ $('arcList').addEventListener('click', async (e) => {
 });
 
 // v99: Phòng Hội Đồng — dựng lần đầu khi mở trạm
-let council = null;
+let council = null, councilCid = null;
 function renderCouncil() {
-  if (council) { council.refresh(); return; }
-  council = mountCouncil(root.querySelector('[data-panel="council"]'), { toast, setSave, scroller: $('wsBody') });
+  const cid = councilCid; councilCid = null;
+  if (council) { if (cid) council.open(cid); else council.refresh(); return; }
+  council = mountCouncil(root.querySelector('[data-panel="council"]'), { toast, setSave, scroller: $('wsBody'), cid });
 }
 cleanups.push(() => { council?.destroy(); council = null; });
 // v116: Phòng Lưu Bút — dựng lần đầu khi mở trạm

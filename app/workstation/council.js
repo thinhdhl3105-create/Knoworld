@@ -4,8 +4,10 @@
 import * as store from '@/lib/workstation/hoidong';
 import * as wsStore from '@/lib/workstation/store';
 import { classStt, freezeStt } from '@/lib/workstation/stt'; // v133
+import { makeCalc } from '@/lib/workstation/diemlop'; // v141: cách tính điểm dùng chung với Kho Điểm
 
 export function mountCouncil(host, opts = {}) {
+const {r1,r2,normTpl,isPts,isHead,CR,sumMax,langMaxTop,outOf,mk,tplOf,gkey,val,contribOf,bwSrc,result,GRADES,letterOf,asmScore,record}=makeCalc(()=>S);
 host.innerHTML = '<div class="hd-banner" id="hd_banner" hidden></div><nav class="hd-tabs" id="hd_steps" aria-label="Các bước Phòng Hội Đồng"></nav><div id="hd_main"><p class="hint" style="padding:24px 0">Đang mở Phòng Hội Đồng…</p></div>';
 
 /* ---------- lưu: Supabase (ws_rubrics, ws_gradebooks) hoặc trình duyệt nếu chưa có bảng ---------- */
@@ -26,19 +28,12 @@ const armed=new WeakMap();
 function confirmDel(btn,label){if(armed.get(btn))return true;armed.set(btn,1);const old=btn.textContent;btn.textContent=label;setTimeout(()=>{armed.delete(btn);if(btn.isConnected)btn.textContent=old},3500);return false}
 const toTop=()=>{if(opts.scroller)opts.scroller.scrollTop=0};
 function blankClass(){const d=todayISO();return {id:uid(),name:'Lớp mới',course:'',date:d,lecturer:'ThS. Đỗ Huỳnh Lâm Thịnh',students:[],asm:[newAsm('Quá trình','QT',10,'manual'),newAsm('Giữa kỳ – Thuyết trình','GK',40,'rubric',S.templates[0]&&S.templates[0].id),newAsm('Cuối kỳ','CK',50,'manual')]}}
-function normTpl(t){return Object.assign(t,{mode:t.mode||'weighted',gMax:t.gMax!=null?t.gMax:7,iMax:t.iMax!=null?t.iMax:3,langOn:!!t.langOn,langDef:t.langDef||'TV',langs:Array.isArray(t.langs)&&t.langs.length?t.langs:[{k:'TA',name:'Tiếng Anh',max:3},{k:'TV',name:'Tiếng Việt',max:2.5}]})}
 /* v104: kiểu "cộng điểm thô" — nội dung tối đa gMax + thuyết trình tối đa iMax (hoặc theo ngôn ngữ TA/TV) */
-const isPts=t=>t&&t.mode==='points';
 /* v105: phần / mục con trong phiếu — mục tiêu đề nằm chung danh sách criteria với kind:'head', lv 1 (Phần) hoặc 2 (Mục con) */
-const isHead=x=>!!x&&x.kind==='head';
-const CR=t=>t.criteria.filter(x=>!isHead(x));
 function headMap(t){const m=new Map();let h1=null,h2=null;t.criteria.forEach(x=>{if(isHead(x)){if(x.lv===2)h2=x;else{h1=x;h2=null}}else m.set(x.id,{h1,h2})});return m}
 function secCrits(t,h,ids,hm){hm=hm||headMap(t);return CR(t).filter(cr=>{const x=hm.get(cr.id)||{};return (x.h1===h||x.h2===h)&&(!ids||ids.has(cr.id))})}
 function withHeads(t,list,crit,head){const hm=headMap(t),ids=new Set(list.map(x=>x.id));let c1=null,c2=null,out='';
   list.forEach(cr=>{const h=hm.get(cr.id)||{};if(h.h1!==c1){c1=h.h1;c2=null;if(c1)out+=head(c1,secCrits(t,c1,ids,hm))}if(h.h2!==c2){c2=h.h2;if(c2)out+=head(c2,secCrits(t,c2,ids,hm))}out+=crit(cr)});return out}
-const sumMax=cs=>r2(cs.reduce((a,x)=>a+(+x.max||0),0));
-const langMaxTop=t=>t.langOn?Math.max(...t.langs.map(l=>+l.max||0)):(+t.iMax||0);
-function outOf(t){if(!isPts(t))return +t.scale||10;const G=t.criteria.some(x=>x.scope==='group'),I=t.criteria.some(x=>x.scope==='indiv');return r2((G?+t.gMax||0:0)+(I?langMaxTop(t):0))||10}
 function normClass(c){c.students=c.students||[];c.asm=(c.asm||[]).map(A=>Object.assign({gs:{},is:{},gc:{},sc:{},topic:{},ct:{},scores:{},lang:{}},A));
   // v107: ngày thuyết trình riêng cho từng cột chấm bằng phiếu (GK, CK…). Dữ liệu cũ (ngày chung của lớp) được chép sang từng cột.
   c.asm.forEach(A=>{if(A.type!=='rubric')return;if(!Array.isArray(A.dates)){A.dates=Array.isArray(c.dates)&&c.dates.length?c.dates.slice():(c.date?[c.date]:[]);A.sdate={};c.students.forEach(st=>{if(st.date)A.sdate[st.id]=st.date});
@@ -81,8 +76,10 @@ async function init(){
   $('#hd_banner').hidden=!MISSING&&LIVE;
   $('#hd_banner').innerHTML=MISSING?'<b>Chưa chạy <code>migration_v99_hoi_dong.sql</code> trên Supabase.</b> Dữ liệu đang lưu tạm trên trình duyệt này; chạy SQL xong tải lại trang để lưu lên Supabase.':'<b>Chưa kết nối Supabase.</b> Dữ liệu đang lưu tạm trên trình duyệt này.';
   if(LIVE)await loadLocks();if(dead)return;
+  if(opts.cid)goto(opts.cid);
   render();if(dirty)save();
 }
+function goto(cid){const c=S.classes.find(x=>x.id===cid);if(!c)return;UI.cid=cid;UI.tab='rec';if(!inFilter(c)){UI.fs='';UI.ft='';saveFilter()}}
 
 const LS='ws-hoidong-local-v1';
 const $=s=>host.querySelector(s);
@@ -90,7 +87,6 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 const uid=()=>Math.random().toString(36).slice(2,8)+Date.now().toString(36).slice(-4);
 const num=v=>{if(v===''||v==null)return null;const x=parseFloat(String(v).replace(',','.'));return isNaN(x)?null:x};
 const fmt=(x,d=2)=>x==null||isNaN(x)?'–':String(+(+x).toFixed(d)).replace('.',',');
-const r2=x=>Math.round(x*100)/100;
 const LEVELS=[['Chưa đạt',.4],['Trung bình',.6],['Khá',.75],['Tốt',.9],['Xuất sắc',1]];
 const lvVal=(max,p)=>Math.round(max*p*4)/4;
 const levelsOf=max=>{const m=new Map();LEVELS.forEach(([n,p])=>m.set(lvVal(max,p),n));return [...m].map(([v,n])=>[n,v])};
@@ -144,12 +140,9 @@ const toast=m=>opts.toast?opts.toast(m):null;
 
 /* ---------- tính điểm ---------- */
 const cls=()=>S.classes.find(c=>c.id===UI.cid)||S.classes[0];
-function mk(c,A){return {id:c.id,aid:A.id,name:c.name,course:c.course,lecturer:c.lecturer,date:(A.dates&&A.dates[0])||c.date,dates:A.dates||(A.dates=[]),sdate:A.sdate||(A.sdate={}),students:c.students,asmName:A.name,asmW:A.weight,tpl:A.tpl,gs:A.gs,is:A.is,gc:A.gc,sc:A.sc,topic:A.topic,ct:A.ct||(A.ct={}),lang:A.lang||(A.lang={}),bw:A.bw||(A.bw={})}}
 const rubricAsms=c=>c.asm.filter(a=>a.type==='rubric');
 function curA(){const rs=rubricAsms(cls());let A=rs.find(a=>a.id===UI.aid);if(!A){A=rs[0];UI.aid=A&&A.id}return A}
 function ctx(){const A=curA();return A?mk(cls(),A):null}
-const tplOf=c=>S.templates.find(t=>t.id===c.tpl)||S.templates[0];
-const gkey=s=>s.group&&s.group.trim()?'g:'+s.group.trim():'s:'+s.id;
 const maxSum=t=>sumMax(CR(t));
 const natural=(a,b)=>a.localeCompare(b,'vi',{numeric:true,sensitivity:'base'});
 function groups(c){
@@ -157,25 +150,7 @@ function groups(c){
   c.students.forEach(s=>{const k=gkey(s);if(!m.has(k))m.set(k,{key:k,label:k.startsWith('g:')?s.group.trim():s.name,solo:!k.startsWith('g:'),members:[]});m.get(k).members.push(s)});
   return [...m.values()].sort((a,b)=>a.solo!==b.solo?(a.solo?1:-1):natural(a.label,b.label));
 }
-function val(c,cr,s){const o=cr.scope==='group'?c.gs[gkey(s)]:c.is[s.id];return o&&o[cr.id]!=null?o[cr.id]:null}
-const contribOf=(c,s)=>c.ct&&c.ct[s.id]!=null?c.ct[s.id]:100;
-/* v120: bạn vắng buổi thuyết trình ở cột này → lấy điểm thuyết trình (phần cá nhân) từ một cột chấm phiếu khác của cùng lớp.
-   A.bw[sid] = id cột nguồn. Điểm mượn theo tỉ lệ: (điểm TT nguồn / tối đa nguồn) × tối đa ở cột này, ngôn ngữ theo cột nguồn. Điểm nội dung nhóm giữ nguyên. */
-function bwSrc(c,s){const aid=c.bw&&c.bw[s.id];if(!aid||aid===c.aid)return null;const C=S.classes.find(x=>x.id===c.id);const A=C&&C.asm.find(a=>a.id===aid&&a.type==='rubric');if(!A)return null;if(!tplOf(A).criteria.some(x=>x.scope==='indiv'))return null;return {C,A}}
 function bwOpts(c){const C=S.classes.find(x=>x.id===c.id);return C?C.asm.filter(a=>a.type==='rubric'&&a.id!==c.aid&&tplOf(a).criteria.some(x=>x.scope==='indiv')):[]}
-function result(c,s){const t=tplOf(c);const G=t.criteria.filter(x=>x.scope==='group'),I=t.criteria.filter(x=>x.scope==='indiv');
-  const B=I.length&&!c._nb?bwSrc(c,s):null;let br=null;if(B){const X=mk(B.C,B.A);X._nb=1;br=result(X,s)}
-  let filled=0;const sum=arr=>arr.reduce((x,cr)=>{const v=val(c,cr,s);if(v!=null){filled++;return x+v}return x},0);
-  const gs=sum(G),fG=filled,is=br?0:sum(I),iF=filled-fG,gm=r2(G.reduce((a,x)=>a+(+x.max||0),0)),im=r2(I.reduce((a,x)=>a+(+x.max||0),0));
-  const bOk=!!(br&&br.iN&&br.iF===br.iN);if(br&&bOk)filled+=I.length;
-  const sc=+t.scale||10,ct=G.length&&t.useContrib?contribOf(c,s):100,mixed=!!(G.length&&I.length),pts=isPts(t);
-  let lang=null,gT=sc,iT=sc;
-  if(pts){gT=+t.gMax||0;iT=+t.iMax||0;if(t.langOn&&I.length){const k=(br&&br.lang)||(c.lang&&c.lang[s.id])||t.langDef;const L=t.langs.find(l=>l.k===k)||t.langs.find(l=>l.k===t.langDef)||t.langs[0];lang=L.k;iT=+L.max||0}}
-  const pG=gm?gs/gm*gT:0,pI=br?(bOk&&br.iT?br.pI/br.iT*iT:0):(im?is/im*iT:0),wg=pts?0:(mixed?Math.min(100,Math.max(0,+t.wG||0)):(G.length?100:0));
-  const conv=pts?pG*ct/100+pI:wg/100*pG*ct/100+(100-wg)/100*pI;
-  const max=pts?r2((G.length?gT:0)+(I.length?iT:0)):sc;
-  const bw=B?{aid:B.A.id,short:B.A.short||B.A.name,name:B.A.name,ok:bOk,pI:br.pI,iT:br.iT,lang:br.lang,iF:br.iF,iN:br.iN}:null;
-  return {tot:r2(gs+is),filled,need:CR(t).length,done:filled===CR(t).length,conv:r2(conv),ms:r2(gm+im),gs:r2(gs),is:r2(is),gm,im,pG:r2(pG),pI:r2(pI),gAdj:r2(pG*ct/100),ct,mixed,wg,hasG:!!G.length,hasI:!!I.length,useCt:!!(G.length&&t.useContrib),pts,lang,gT,iT,max,iF,iN:I.length,bw}}
 function bdText(r){const bt=r.bw?` (lấy từ ${r.bw.short}${r.bw.ok?'':' – chưa chấm'})`:'';if(r.pts)return [r.hasG?`Nội dung ${fmt(r.pG)}/${fmt(r.gT)}${r.useCt&&r.ct!==100?' × '+r.ct+'%':''}`:'',r.hasI?`Thuyết trình${r.lang?' '+r.lang:''}${bt} ${fmt(r.pI)}/${fmt(r.iT)}`:''].filter(Boolean).join('  +  ');
   if(r.bw&&r.mixed)return `Nhóm ${fmt(r.pG)}${r.useCt&&r.ct!==100?' × '+r.ct+'%':''} × ${r.wg}%  +  Cá nhân${bt} ${fmt(r.pI)} × ${100-r.wg}%`;
   if(r.bw)return `Thuyết trình${bt} ${fmt(r.pI)}/${fmt(r.iT)}`;
@@ -687,15 +662,8 @@ $('#hd_main').addEventListener('click',async e=>{
 });
 
 /* ---------- 5. HỒ SƠ LỚP ---------- */
-const GRADES=[{k:'A',min:8.5,r:'8,5 – 10',c:'#4fe0a0'},{k:'B',min:7,r:'7,0 – 8,4',c:'#7ee8ff'},{k:'C',min:6,r:'6,0 – 6,9',c:'#ffcf5a'},{k:'D',min:5,r:'5,0 – 5,9',c:'#ffa26b'},{k:'F',min:0,r:'dưới 5,0',c:'#ff6b7a'}];
-const letterOf=x=>x==null?null:GRADES.find(g=>x>=g.min-1e-9).k;
 const gcol=k=>(GRADES.find(g=>g.k===k)||{}).c;
-const r1=x=>Math.round((x+1e-9)*10)/10;
 const lpill=k=>k?`<span class="lp" style="--c:${gcol(k)}">${k}</span>`:'<span class="hint">–</span>';
-function asmScore(c,A,s){if(A.type==='rubric'){const X=mk(c,A),r=result(X,s);if(!r.done)return null;return r2(r.conv/outOf(tplOf(X))*10)}const v=A.scores[s.id];return v==null?null:v}
-function record(c,s){const parts=c.asm.map(A=>({A,v:asmScore(c,A,s)}));const W=c.asm.reduce((a,A)=>a+(+A.weight||0),0);
-  const miss=parts.filter(x=>x.v==null),sum=parts.reduce((a,x)=>a+(x.v||0)*(+x.A.weight||0),0);
-  const total=!miss.length&&W?r1(sum/W):null;return {parts,total,letter:letterOf(total),miss,W}}
 function classStats(c,list){list=list||c.students;const recs=list.map(s=>({s,R:record(c,s)}));const done=recs.filter(x=>x.R.total!=null);
   const cnt={};GRADES.forEach(g=>cnt[g.k]=0);done.forEach(x=>cnt[x.R.letter]++);
   const avg=done.length?r2(done.reduce((a,x)=>a+x.R.total,0)/done.length):null;
@@ -721,7 +689,7 @@ function profHTML(c,s){const R=record(c,s);const g=s.group&&s.group.trim();
 function rRec(){
   const c=cls();const gl=groups(c);const hasG=gl.some(g=>!g.solo);if(!hasG&&UI.rv==='group')UI.rv='all';
   if(!c.students.find(s=>s.id===UI.rsid))UI.rsid=c.students[0]&&c.students[0].id;
-  const manual=c.asm.filter(A=>A.type==='manual');
+  const manual=c.asm.filter(A=>A.type==='manual'),free=manual.filter(A=>!isLk(c,A)),pick=free.find(A=>A.id===UI.ma)||free[0]||manual[0];
   let body='';
   if(!c.students.length)body='<div class="box"><p class="hint">Lớp chưa có danh sách.</p></div>';
   else if(UI.rv==='enter')body=entryHTML(c,manual);
@@ -736,11 +704,13 @@ function rRec(){
   <div class="ph"><div><h2>Hồ sơ lớp · ${esc(c.name)}</h2><p>${esc(c.course)} · ${c.asm.map(A=>`${esc(A.short)} ${A.weight}%`).join(' + ')}. Ô điểm nhập tay gõ trực tiếp (Enter xuống dòng); ô thuyết trình bấm để mở phiếu chấm.</p></div>${classChips()}</div>
   <div id="hd_recStats">${recStatsHTML(c)}</div>
   <div class="rtool"><div class="seg lamp"><button class="${UI.rv==='all'?'on':''}" data-rv="all">Cả lớp</button>${hasG?`<button class="${UI.rv==='group'?'on':''}" data-rv="group">Theo nhóm</button>`:''}<button class="${UI.rv==='one'?'on':''}" data-rv="one">Từng bạn</button><button class="${UI.rv==='enter'?'on':''}" data-rv="enter">✎ Nhập điểm</button></div>
-   <div class="acts">${manual.length?'<button class="btn" id="hd_rPasteT">Dán cột điểm từ Excel</button>':''}<button class="btn" id="hd_rPrintAll">In hồ sơ cả lớp</button><button class="btn pri" id="hd_rXlsx">Xuất Excel hồ sơ lớp</button></div></div>
-  <div class="box" id="hd_rPasteBox" hidden><h3>Dán cột điểm <small>mỗi dòng: MSSV ⇥ Điểm (copy 2 cột từ Excel)</small></h3>
-    <div class="form" style="grid-template-columns:200px 1fr;align-items:start"><label class="lab">Vào cột<select class="in" id="hd_rPA">${manual.map(A=>`<option value="${A.id}">${esc(A.short)} · ${esc(A.name)}</option>`).join('')}</select></label>
-    <label class="lab">Dữ liệu<textarea class="in mono" id="hd_rPT" rows="5" placeholder="22191203&#9;8,5&#10;22191210&#9;7"></textarea></label></div>
-    <div class="acts" style="margin-top:8px"><button class="btn pri sm" id="hd_rPGo">Điền điểm</button><span class="hint" id="hd_rPMsg"></span></div></div>
+   <div class="acts">${manual.length?'<button class="btn" id="hd_rPasteT">Nhập cột điểm (Excel)</button>':''}<button class="btn" id="hd_rPrintAll">In hồ sơ cả lớp</button><button class="btn pri" id="hd_rXlsx">Xuất Excel hồ sơ lớp</button></div></div>
+  <div class="box" id="hd_rPasteBox" hidden><h3>Nhập một cột điểm <small>ví dụ điểm danh, bài tập, kiểm tra</small></h3>
+    <div class="pcol"><label class="lab">Vào cột<select class="in" id="hd_rPA">${manual.map(A=>`<option value="${A.id}"${A===pick?' selected':''}>${esc(A.short)} · ${esc(A.name)}</option>`).join('')}</select></label>
+    <div class="pcards"><div class="ecard"><h4>Bằng file Excel</h4><p class="hint">Xuất file có sẵn danh sách lớp, điền điểm vào cột cuối rồi tải lên. Ô để trống giữ nguyên điểm đang có.</p>
+      <div class="acts"><button class="btn sm" id="hd_rPTpl">⬇ Xuất file Excel</button><label class="btn pri sm" style="cursor:pointer">⬆ Tải file đã điền<input type="file" id="hd_rPFile" accept=".xlsx,.xls,.csv" hidden></label></div></div>
+    <div class="ecard"><h4>Hoặc dán từ Excel</h4><p class="hint">Mỗi dòng: MSSV ⇥ Điểm (copy 2 cột).</p><textarea class="in mono" id="hd_rPT" rows="4" aria-label="Dán MSSV và điểm" placeholder="22191203&#9;8,5&#10;22191210&#9;7"></textarea>
+      <div class="acts" style="margin-top:8px"><button class="btn pri sm" id="hd_rPGo">Điền điểm</button></div></div></div></div></div>
   ${body}</div>`;
   lockRec();
 }
@@ -762,25 +732,28 @@ function entryHTML(c,manual){
   ${c.students.map((s,i)=>{const R=record(c,s),v=A.scores[s.id];return `<tr data-rsid="${s.id}" style="cursor:default"><td class="mono" style="color:var(--muted)">${i+1}</td><td class="mono">${esc(s.mssv)}</td><td>${esc(s.name)}</td><td>${esc(s.group||'—')}</td><td class="num"><input class="cell-in num mono" data-ma="${A.id}" value="${v==null?'':fmt(v)}" placeholder="–" inputmode="decimal" style="width:80px"></td><td class="num"><b data-rt>${R.total==null?'<span class="hint">thiếu</span>':fmt(R.total,1)}</b></td><td data-rl>${lpill(R.letter)}</td></tr>`}).join('')}
   </tbody></table></div></div>`}
 async function loadExams(){if(UI.exams||!wsStore.wsReady()||UI.exLoading)return;UI.exLoading=true;try{UI.exams=await wsStore.listExams()}catch(e){UI.exams=[];toast(e.message)}UI.exLoading=false;if(UI.tab==='rec'&&UI.rv==='enter')rRec()}
-async function entryTemplate(c){const X=await loadXLSX(),M=c.asm.filter(A=>A.type==='manual');
+/* one = chỉ một cột (hộp “Nhập một cột điểm”); không có thì mọi cột nhập tay */
+async function entryTemplate(c,one){const X=await loadXLSX(),M=one?[one]:c.asm.filter(A=>A.type==='manual');
   const head=['STT','MSSV','Họ tên','Nhóm',...M.map(A=>A.short||A.name)];
   const ws=X.utils.aoa_to_sheet([head,...c.students.map((s,i)=>[classStt(c.students)[i],s.mssv||'',s.name,s.group||'',...M.map(A=>A.scores[s.id]??null)])]);
   for(let r=1;r<=c.students.length;r++){const a=X.utils.encode_cell({r,c:1});ws[a]={t:'s',v:String(c.students[r-1].mssv||''),z:'@'}}
   ws['!cols']=[{wch:5},{wch:13},{wch:28},{wch:10},...M.map(()=>({wch:10}))];
-  const g=X.utils.aoa_to_sheet([['NHẬP ĐIỂM — '+c.name+(c.course?' · '+c.course:'')],[],['Cột','Tên đầy đủ','Trọng số'],...M.map(A=>[A.short,A.name,A.weight/100]),[],['Gõ điểm thang 10 (dùng dấu phẩy hoặc chấm đều được). Ô bỏ trống sẽ không ghi đè điểm đang có.'],['Có thể xoá bớt cột không cần; có thể thêm dòng nhưng MSSV phải có trong lớp.'],['Nhập: WorkStation → Phòng Hội Đồng → Hồ sơ lớp → ✎ Nhập điểm → ⬆ Nhập từ file.']]);
+  const g=X.utils.aoa_to_sheet([['NHẬP ĐIỂM — '+c.name+(c.course?' · '+c.course:'')],[],['Cột','Tên đầy đủ','Trọng số'],...M.map(A=>[A.short,A.name,A.weight/100]),[],['Gõ điểm thang 10 (dùng dấu phẩy hoặc chấm đều được). Ô bỏ trống sẽ không ghi đè điểm đang có.'],['Có thể xoá bớt cột không cần; có thể thêm dòng nhưng MSSV phải có trong lớp.'],[one?'Nhập: WorkStation → Phòng Hội Đồng → Hồ sơ lớp → Nhập cột điểm (Excel) → ⬆ Tải file đã điền.':'Nhập: WorkStation → Phòng Hội Đồng → Hồ sơ lớp → ✎ Nhập điểm → ⬆ Nhập từ file.']]);
   g['!cols']=[{wch:14},{wch:40},{wch:10}];
   const wb=X.utils.book_new();X.utils.book_append_sheet(wb,ws,'Nhập điểm');X.utils.book_append_sheet(wb,g,'Hướng dẫn');
-  X.writeFile(wb,`Nhap diem ${String(c.name||'lop').replace(/[\\/:*?"<>|]/g,'-')}.xlsx`);toast('Đã tải file nhập điểm')}
-async function entryImport(c,f){const X=await loadXLSX(),wb=X.read(await f.arrayBuffer());const aoa=X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:true,defval:''});
+  X.writeFile(wb,`Nhap diem ${String((c.name||'lop')+(one?' - '+(one.short||one.name).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d').replace(/Đ/g,'D'):'')).replace(/[\\/:*?"<>|]/g,'-')}.xlsx`);toast(one?`Đã xuất file cột ${one.short||one.name}`:'Đã tải file nhập điểm')}
+async function entryImport(c,f,one){const X=await loadXLSX(),wb=X.read(await f.arrayBuffer());const aoa=X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:true,defval:''});
   const hi=aoa.findIndex(r=>r.some(v=>/mssv|mã\s*s|họ.*tên/i.test(String(v))));if(hi<0)throw new Error('Không thấy dòng tiêu đề có cột MSSV hoặc Họ tên');
   const h=aoa[hi].map(v=>String(v).trim()),hl=h.map(v=>v.toLowerCase());const iM=hl.findIndex(v=>/mssv|mã\s*s/.test(v)),iN=hl.findIndex(v=>/họ.*tên|ho.*ten/.test(v));
-  const M=c.asm.filter(A=>A.type==='manual'&&!isLk(c,A));if(!M.length)throw new Error('Các cột nhập tay đang khoá điểm.');const norm=v=>v.toLowerCase().replace(/\(.*?\)/g,'').replace(/\s+/g,' ').trim();
+  const M=one?[one]:c.asm.filter(A=>A.type==='manual'&&!isLk(c,A));if(!M.length)throw new Error('Các cột nhập tay đang khoá điểm.');const norm=v=>v.toLowerCase().replace(/\(.*?\)/g,'').replace(/\s+/g,' ').trim();
   const map=[];M.forEach(A=>{const j=h.findIndex((v,i)=>i!==iM&&i!==iN&&v&&(norm(v)===norm(A.short||'#')||norm(v)===norm(A.name)));if(j>=0)map.push([A,j])});
+  if(one&&!map.length){const B=c.asm.find(A=>A!==one&&h.some((v,i)=>i!==iM&&i!==iN&&v&&(norm(v)===norm(A.short||'#')||norm(v)===norm(A.name))));if(B)throw new Error(`File này là của cột ${B.short||B.name}, không phải ${one.short||one.name}. Chọn đúng cột rồi tải lên lại.`)}
   if(!map.length){const cand=h.map((v,i)=>i).filter(i=>i!==iM&&i!==iN&&!/stt|nhóm|nhom|group|lớp/i.test(h[i])&&aoa.slice(hi+1).some(r=>num(r[i])!=null));const A=M.find(x=>x.id===UI.ma)||M[0];if(cand.length===1&&A)map.push([A,cand[0]]);else throw new Error('Không khớp được cột điểm nào. Đặt tên cột trùng với '+M.map(x=>x.short).join(', '))}
-  let ok=0,miss=[];const per=new Map(map.map(([A])=>[A.id,0]));
+  let ok=0,miss=[],clip=0;const per=new Map(map.map(([A])=>[A.id,0]));
   aoa.slice(hi+1).forEach(r=>{const st=findSt(c,iM>=0?r[iM]:'',iN>=0?r[iN]:'');const vals=map.map(([A,j])=>[A,num(r[j])]).filter(x=>x[1]!=null);if(!vals.length)return;if(!st){miss.push(String(r[iM]||r[iN]||'?'));return}
-    vals.forEach(([A,v])=>{A.scores[st.id]=Math.max(0,Math.min(10,r2(v)));per.set(A.id,per.get(A.id)+1)});ok++});
-  save();rRec();toast(`Đã nhập ${ok} bạn · ${map.map(([A])=>A.short+': '+per.get(A.id)).join(' · ')}${miss.length?` · ${miss.length} dòng không có trong lớp (${miss.slice(0,3).join(', ')})`:''}`)}
+    vals.forEach(([A,v])=>{if(v<0||v>10)clip++;A.scores[st.id]=Math.max(0,Math.min(10,r2(v)));per.set(A.id,per.get(A.id)+1)});ok++});
+  if(!ok)throw new Error(miss.length?`Không dòng nào khớp danh sách lớp (${miss.slice(0,3).join(', ')}).`:'File chưa có điểm nào. Điền điểm rồi tải lên lại.');
+  save();rRec();toast(`Đã nhập ${ok} bạn · ${map.map(([A])=>A.short+': '+per.get(A.id)).join(' · ')}${miss.length?` · ${miss.length} dòng không có trong lớp (${miss.slice(0,3).join(', ')})`:''}${clip?` · ${clip} ô ngoài thang 0–10 đã đưa về 0 hoặc 10`:''}`)}
 async function entryFromExam(c){const id=$('#hd_eExam').value;if(!id)return;const A=c.asm.find(x=>x.id===UI.ma);if(isLk(c,A)){toast('Cột '+A.short+' đang khoá điểm');return}const msg=$('#hd_eExamMsg');msg.textContent='Đang lấy kết quả…';
   try{const rows=(await wsStore.listResults(id)).filter(r=>!(r.manual&&r.manual.cls)||r.manual.cls===c.id);/* v134: chỉ phiếu của lớp này */const best=new Map();rows.forEach(r=>{if(r.score==null||!r.mssv||/\?/.test(r.mssv))return;const k=keyM(r.mssv);if(!best.has(k)||(r.reviewed&&!best.get(k).reviewed))best.set(k,r)});
     let ok=0,out=[];best.forEach((r,k)=>{const st=findSt(c,k);if(!st){out.push(r.mssv);return}A.scores[st.id]=Math.max(0,Math.min(10,r2(+r.score)));ok++});
@@ -796,7 +769,8 @@ $('#hd_main').addEventListener('input',e=>{if(UI.tab!=='rec'||!e.target.dataset.
 $('#hd_main').addEventListener('keydown',e=>{if(UI.tab!=='rec'||e.key!=='Enter'||!e.target.dataset.ma)return;e.preventDefault();const all=[...e.target.closest('table').querySelectorAll(`[data-ma="${e.target.dataset.ma}"]`)];const n=all[all.indexOf(e.target)+1];if(n){n.focus();n.select()}});
 $('#hd_main').addEventListener('focusout',e=>{if(UI.tab==='rec'&&e.target.dataset.ma){const v=num(e.target.value);e.target.value=v==null?'':fmt(v)}});
 $('#hd_main').addEventListener('change',e=>{if(UI.tab==='rec'&&e.target.id==='hd_pSel'){UI.rsid=e.target.value;rRec()}
-  if(UI.tab==='rec'&&e.target.id==='hd_eFile'){const f=e.target.files[0];e.target.value='';if(f)entryImport(cls(),f).catch(err=>toast(err.message))}});
+  if(UI.tab==='rec'&&e.target.id==='hd_eFile'){const f=e.target.files[0];e.target.value='';if(f)entryImport(cls(),f).catch(err=>toast(err.message))}
+  if(UI.tab==='rec'&&e.target.id==='hd_rPFile'){const f=e.target.files[0],c=cls(),A=c.asm.find(a=>a.id===$('#hd_rPA').value);e.target.value='';if(!f||!A)return;if(isLk(c,A)){toast('Cột '+A.short+' đang khoá điểm');return}UI.ma=A.id;entryImport(c,f,A).catch(err=>toast(err.message))}});
 function recSheetHTML(c,s){return `<div class="sheet"><h1>HỒ SƠ ĐIỂM HỌC PHẦN</h1><div class="sub">Môn: ${esc(c.course)} · Lớp: ${esc(c.name)}${c.term?' · '+esc(c.term):''}</div><div class="psheet">${profHTML(c,s)}</div><div class="sign"><div><i>Ngày ..... tháng ..... năm ${(c.date||'').slice(0,4)||'......'}</i><b>Giảng viên</b><div style="margin-top:4px">${esc(c.lecturer||'')}</div></div></div></div>`}
 $('#hd_main').addEventListener('click',async e=>{
   if(UI.tab!=='rec')return;const c=cls();
@@ -808,6 +782,7 @@ $('#hd_main').addEventListener('click',async e=>{
   if(e.target.id==='hd_eTpl'){entryTemplate(c).catch(err=>toast(err.message));return}
   if(e.target.id==='hd_eExamGo'){entryFromExam(c);return}
   if(e.target.id==='hd_rPasteT'){$('#hd_rPasteBox').hidden=!$('#hd_rPasteBox').hidden;return}
+  if(e.target.id==='hd_rPTpl'){const A=c.asm.find(a=>a.id===$('#hd_rPA').value);if(A)entryTemplate(c,A).catch(err=>toast(err.message));return}
   if(e.target.id==='hd_rPGo'){const A=c.asm.find(a=>a.id===$('#hd_rPA').value);if(isLk(c,A)){toast('Cột '+A.short+' đang khoá điểm');return}let ok=0,miss=[];
     $('#hd_rPT').value.split(/\r?\n/).map(l=>l.trim()).filter(Boolean).forEach(l=>{let p=l.split(/\t|;/).map(x=>x.trim()).filter(Boolean);if(p.length<2){const m=l.match(/^(.*?)[\s,]+(\d+(?:[.,]\d+)?)$/);p=m?[m[1].trim(),m[2]]:[]}if(p.length<2)return;const key=p[0],v=num(p[p.length-1]);if(v==null)return;
       const st=c.students.find(s=>s.mssv&&s.mssv===key)||c.students.find(s=>s.name.toLowerCase()===key.toLowerCase());if(st){A.scores[st.id]=Math.max(0,Math.min(10,v));ok++}else miss.push(key)});
@@ -962,6 +937,8 @@ $('#hd_main').addEventListener('click',async e=>{if(UI.tab!=='safe')return;const
 init();
 return {
   refresh() { if (S.classes.length) render(); },
+  open(cid) { goto(cid); render(); }, // v141: Kho Điểm mở thẳng hồ sơ một lớp
+  flush() { return saveT ? flush() : null; }, // v141: ghi thay đổi đang chờ trước khi Kho Điểm đọc
   destroy() { dead = true; if (saveT) { clearTimeout(saveT); flush(); } host.innerHTML = ''; },
 };
 }
