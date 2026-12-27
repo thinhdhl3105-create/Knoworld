@@ -981,3 +981,27 @@
 .wsx .tbgrid p { margin: 0; line-height: 1.5; }
 .wsx .tbgrid .acts { display: flex; flex-wrap: wrap; gap: 8px; }
 .wsx .tbgrid label.btn { cursor: pointer; }
+/* v140: khoá điểm & sao lưu */
+.wsx .hdx .hd-lock,.wsx .hdx .hd-ask{border:1px solid color-mix(in srgb,var(--lamp) 45%,var(--rule));background:color-mix(in srgb,var(--lamp) 9%,var(--deck));border-radius:10px;padding:10px 14px;font-size:13.5px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.wsx .hdx .panel>.hd-lock{margin-bottom:0}
+.wsx .hdx .hd-lock span,.wsx .hdx .hd-ask p{flex:1 1 280px;margin:0;line-height:1.5}
+.wsx .hdx .hd-ask{margin-top:6px}
+.wsx .hdx .asm-row.lk{opacity:.75}
+.wsx .hdx section input:disabled,.wsx .hdx section textarea:disabled,.wsx .hdx .rec input:disabled{opacity:.8;cursor:not-allowed}
+.wsx .hdx .hd-pw{display:grid;gap:8px;border:1px solid var(--lamp);border-radius:10px;padding:14px;margin-bottom:12px}
+.wsx .hdx .hd-pw .in{width:auto;flex:1 1 170px;max-width:260px}
+.wsx .hdx .hd-pw .acts{display:flex;gap:8px;flex-wrap:wrap}
+.wsx .hdx .hd-err{margin:0;color:var(--bad);font-weight:600;font-size:13.5px}
+.wsx .hdx .hd-lks,.wsx .hdx .hd-bks{display:grid;gap:6px}
+.wsx .hdx .hd-bks{max-height:360px;overflow:auto}
+.wsx .hdx .hd-lkr{display:grid;grid-template-columns:44px 1fr auto;gap:12px;align-items:center;border:1px solid var(--rule);background:var(--deck-2);border-radius:10px;padding:10px 12px}
+.wsx .hdx .hd-lkr.on{border-color:color-mix(in srgb,var(--lamp) 55%,var(--rule))}
+.wsx .hdx .hd-lkr .ab{font-weight:700;color:var(--lamp)}
+.wsx .hdx .hd-lkr small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+.wsx .hdx .hd-lkr small.w{color:var(--warn)}
+.wsx .hdx .hd-bkr{display:grid;grid-template-columns:minmax(190px,auto) 1fr auto;gap:12px;align-items:center;border-bottom:1px solid var(--rule);padding:7px 4px;font-size:13px}
+.wsx .hdx .hd-bkr span{color:var(--muted)}
+.wsx .hdx .hd-bkr.on{background:color-mix(in srgb,var(--lamp) 10%,transparent)}
+.wsx .hdx .hd-df{background:color-mix(in srgb,var(--lamp) 16%,transparent)}
+.wsx .hdx .hd-df small{display:block;color:var(--muted);font-size:11px}
+@media (max-width:640px){.wsx .hdx .hd-bkr{grid-template-columns:1fr auto}.wsx .hdx .hd-bkr span{grid-column:1/-1;grid-row:2}}
