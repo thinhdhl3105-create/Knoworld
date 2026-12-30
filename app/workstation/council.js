@@ -7,7 +7,7 @@ import { classStt, freezeStt } from '@/lib/workstation/stt'; // v133
 import { makeCalc } from '@/lib/workstation/diemlop'; // v141: cách tính điểm dùng chung với Kho Điểm
 
 export function mountCouncil(host, opts = {}) {
-const {r1,r2,normTpl,isPts,isHead,CR,sumMax,langMaxTop,outOf,mk,tplOf,gkey,val,contribOf,bwSrc,result,GRADES,letterOf,asmScore,record}=makeCalc(()=>S);
+const {r1,r2,normTpl,isPts,isHead,CR,sumMax,langMaxTop,outOf,mk,tplOf,gkey,val,contribOf,bwSrc,result,GRADES,letterOf,adjOf,setAdj,asmScore,record}=makeCalc(()=>S);
 host.innerHTML = '<div class="hd-banner" id="hd_banner" hidden></div><nav class="hd-tabs" id="hd_steps" aria-label="Các bước Phòng Hội Đồng"></nav><div id="hd_main"><p class="hint" style="padding:24px 0">Đang mở Phòng Hội Đồng…</p></div>';
 
 /* ---------- lưu: Supabase (ws_rubrics, ws_gradebooks) hoặc trình duyệt nếu chưa có bảng ---------- */
@@ -677,13 +677,20 @@ function recStatsHTML(c){const st=classStats(c);const W=c.asm.reduce((a,A)=>a+(+
   <div class="box"><h3>Các cột điểm <small>${W===100?'tổng trọng số 100%':'<span style="color:var(--warn)">tổng trọng số '+W+'%</span>'}</small></h3>
    ${st.asmAvg.map(x=>`<div class="arow"><span class="ab">${esc(x.A.short||'?')}</span><div><b>${esc(x.A.name)}</b><small>${x.A.type==='rubric'?'Phiếu thuyết trình':'Nhập điểm'} · đã có ${x.n}/${c.students.length}</small></div><span class="w mono">${x.A.weight}%</span><span class="mono avg">TB ${fmt(x.avg)}</span></div>`).join('')}
    <div class="hint" style="margin-top:8px">Cao nhất ${fmt(st.hi)} · thấp nhất ${fmt(st.lo)}</div></div></div>`}
-function cellFor(c,A,s,v){return A.type==='manual'?`<input class="cell-in num mono" data-ma="${A.id}" value="${v==null?'':fmt(v)}" placeholder="–" inputmode="decimal">`:`<button class="cbtn mono" data-goa="${A.id}" data-gos="${s.id}" title="Mở phiếu chấm">${v==null?'<span class="hint">chấm</span>':fmt(v)}</button>`}
-function recRow(c,s,i,showGroup){const R=record(c,s);return `<tr data-rsid="${s.id}"><td class="mono" style="color:var(--muted)">${i+1}</td><td class="mono">${esc(s.mssv)}</td><td><button class="lnk" data-prof="${s.id}">${esc(s.name)}</button></td>${showGroup?`<td>${esc(s.group||'—')}</td>`:''}${R.parts.map(x=>`<td class="num">${cellFor(c,x.A,s,x.v)}</td>`).join('')}<td class="num"><b data-rt>${R.total==null?'<span class="hint" title="Thiếu '+R.miss.map(m=>esc(m.A.short)).join(', ')+'">thiếu</span>':fmt(R.total,1)}</b></td><td data-rl>${lpill(R.letter)}</td></tr>`}
+/* v143: ô hiện điểm thực tế, nhãn bên cạnh là phần cộng thêm */
+const sgn=d=>(d>0?'+':'−')+fmt(Math.abs(d));
+const hasAdj=(c,A)=>c.students.some(s=>adjOf(A,s));
+const adjTip=x=>`${x.b==null?'Chưa có điểm thực tế, sẽ cộng khi có điểm':`Thực tế ${fmt(x.b)}, tính ${fmt(x.v)}`}${x.a.w?' · '+x.a.w:''}`;
+function adjTag(c,x){return x.a?`<button type="button" class="adjb${x.a.d<0?' neg':''}" data-goadj="${x.A.id}" title="${esc(adjTip(x))}">${sgn(x.a.d)}</button>`:hasAdj(c,x.A)?'<span class="adjb none"></span>':''}
+function cellFor(c,x,s){return `<span class="adjc">${rawCell(x.A,s,x.b)}${adjTag(c,x)}</span>`}
+function rawCell(A,s,v){return A.type==='manual'?`<input class="cell-in num mono" data-ma="${A.id}" value="${v==null?'':fmt(v)}" placeholder="–" inputmode="decimal">`:`<button class="cbtn mono" data-goa="${A.id}" data-gos="${s.id}" title="Mở phiếu chấm">${v==null?'<span class="hint">chấm</span>':fmt(v)}</button>`}
+function recRow(c,s,i,showGroup){const R=record(c,s);return `<tr data-rsid="${s.id}"><td class="mono" style="color:var(--muted)">${i+1}</td><td class="mono">${esc(s.mssv)}</td><td><button class="lnk" data-prof="${s.id}">${esc(s.name)}</button></td>${showGroup?`<td>${esc(s.group||'—')}</td>`:''}${R.parts.map(x=>`<td class="num">${cellFor(c,x,s)}</td>`).join('')}<td class="num"><b data-rt>${R.total==null?'<span class="hint" title="Thiếu '+R.miss.map(m=>esc(m.A.short)).join(', ')+'">thiếu</span>':fmt(R.total,1)}</b></td><td data-rl>${lpill(R.letter)}</td></tr>`}
 function recHead(c,showGroup){return `<tr><th>#</th><th>MSSV</th><th>Họ tên</th>${showGroup?'<th>Nhóm</th>':''}${c.asm.map(A=>`<th class="num" title="${esc(A.name)}">${esc(A.short||A.name)}<br><span style="font-weight:500">${A.weight}%</span></th>`).join('')}<th class="num">Tổng kết</th><th>Loại</th></tr>`}
+const adjDet=x=>x.a?`<div>${x.b==null?`Chờ điểm thực tế, ${x.a.d>0?'cộng':'trừ'} ${fmt(Math.abs(x.a.d))}`:`Thực tế ${fmt(x.b)}, ${x.a.d>0?'cộng thêm':'trừ'} ${fmt(Math.abs(x.a.d))}`}${x.a.w?` <span class="hint">(${esc(x.a.w)})</span>`:''}</div>`:'';
 function profHTML(c,s){const R=record(c,s);const g=s.group&&s.group.trim();
   return `<div class="prof"><header><div><h3>${esc(s.name)}</h3><span class="hint mono">${esc(s.mssv)}${g?' · '+esc(g):''}</span></div><div class="big">${R.total==null?'<span class="hint">chưa đủ</span>':fmt(R.total,1)}${lpill(R.letter)}</div></header>
   <table><thead><tr><th>Cột điểm</th><th class="num">Trọng số</th><th class="num">Điểm</th><th class="num">Đóng góp</th><th>Chi tiết</th></tr></thead><tbody>
-  ${R.parts.map(x=>{let det='';if(x.A.type==='rubric'){const X=mk(c,x.A),r=result(X,s);det=r.filled?esc(bdText(r)):'';const cm=[X.gc[gkey(s)],X.sc[s.id]].filter(Boolean).join(' ');if(cm)det+=`<div class="hint" style="white-space:normal">“${esc(cm)}”</div>`}
+  ${R.parts.map(x=>{let det='';if(x.A.type==='rubric'){const X=mk(c,x.A),r=result(X,s);det=r.filled?esc(bdText(r)):'';const cm=[X.gc[gkey(s)],X.sc[s.id]].filter(Boolean).join(' ');if(cm)det+=`<div class="hint" style="white-space:normal">“${esc(cm)}”</div>`}det+=adjDet(x);
     return `<tr style="cursor:default"><td><b>${esc(x.A.short)}</b> <span class="hint">${esc(x.A.name)}</span></td><td class="num">${x.A.weight}%</td><td class="num"><b>${x.v==null?'–':fmt(x.v)}</b></td><td class="num">${x.v==null?'–':fmt(r2(x.v*x.A.weight/100))}</td><td style="white-space:normal;max-width:360px">${det}</td></tr>`}).join('')}
   </tbody><tfoot><tr><td><b>Tổng kết</b></td><td class="num">${R.W}%</td><td class="num"></td><td class="num"><b>${R.total==null?'–':fmt(R.total,1)}</b></td><td>${R.letter?'Xếp loại '+R.letter:''}</td></tr></tfoot></table></div>`}
 function rRec(){
@@ -693,6 +700,7 @@ function rRec(){
   let body='';
   if(!c.students.length)body='<div class="box"><p class="hint">Lớp chưa có danh sách.</p></div>';
   else if(UI.rv==='enter')body=entryHTML(c,manual);
+  else if(UI.rv==='adj')body=adjHTML(c);
   else if(UI.rv==='all')body=`<div class="tw" style="max-height:70vh;overflow:auto"><table class="rec"><thead>${recHead(c,hasG)}</thead><tbody>${c.students.map((s,i)=>recRow(c,s,i,hasG)).join('')}</tbody></table></div>`;
   else if(UI.rv==='group')body=`<div class="gcards">${gl.filter(g=>!g.solo).concat(gl.some(g=>g.solo)?[{label:'Chưa có nhóm',members:gl.filter(g=>g.solo).map(g=>g.members[0]),solo:true}]:[]).map(g=>{const st=classStats(c,g.members);const topic=c.asm.filter(A=>A.type==='rubric').map(A=>A.topic&&A.topic['g:'+g.label]).find(Boolean);
     return `<div class="box gcard"><h3><span>${esc(g.label)} <small>${g.members.length} bạn${topic?' · '+esc(topic):''}</small></span><span class="gsum">TB <b>${fmt(st.avg)}</b> ${GRADES.filter(x=>st.cnt[x.k]).map(x=>`<span class="lp sm" style="--c:${x.c}">${x.k}×${st.cnt[x.k]}</span>`).join('')}</span></h3>
@@ -701,9 +709,9 @@ function rRec(){
     body=`<div class="pnav"><button class="btn sm" data-pstep="-1"${i?'':' disabled'}>←</button><select class="in" id="hd_pSel">${c.students.map(x=>`<option value="${x.id}"${x.id===UI.rsid?' selected':''}>${esc(x.name)} · ${esc(x.mssv)}</option>`).join('')}</select><button class="btn sm" data-pstep="1"${i<c.students.length-1?'':' disabled'}>→</button><button class="btn sm" id="hd_pPrint">In hồ sơ bạn này</button></div>${profHTML(c,s)}`}
   if(UI.rv==='enter')loadExams();
   $('#hd_main').innerHTML=`<div class="panel">
-  <div class="ph"><div><h2>Hồ sơ lớp · ${esc(c.name)}</h2><p>${esc(c.course)} · ${c.asm.map(A=>`${esc(A.short)} ${A.weight}%`).join(' + ')}. Ô điểm nhập tay gõ trực tiếp (Enter xuống dòng); ô thuyết trình bấm để mở phiếu chấm.</p></div>${classChips()}</div>
+  <div class="ph"><div><h2>Hồ sơ lớp · ${esc(c.name)}</h2><p>${esc(c.course)} · ${c.asm.map(A=>`${esc(A.short)} ${A.weight}%`).join(' + ')}. Ô điểm nhập tay gõ trực tiếp (Enter xuống dòng); ô thuyết trình bấm để mở phiếu chấm.${c.asm.some(A=>hasAdj(c,A))?' Ô điểm là điểm thực tế, nhãn +/− bên cạnh là phần cộng thêm đã tính vào tổng kết.':''}</p></div>${classChips()}</div>
   <div id="hd_recStats">${recStatsHTML(c)}</div>
-  <div class="rtool"><div class="seg lamp"><button class="${UI.rv==='all'?'on':''}" data-rv="all">Cả lớp</button>${hasG?`<button class="${UI.rv==='group'?'on':''}" data-rv="group">Theo nhóm</button>`:''}<button class="${UI.rv==='one'?'on':''}" data-rv="one">Từng bạn</button><button class="${UI.rv==='enter'?'on':''}" data-rv="enter">✎ Nhập điểm</button></div>
+  <div class="rtool"><div class="seg lamp"><button class="${UI.rv==='all'?'on':''}" data-rv="all">Cả lớp</button>${hasG?`<button class="${UI.rv==='group'?'on':''}" data-rv="group">Theo nhóm</button>`:''}<button class="${UI.rv==='one'?'on':''}" data-rv="one">Từng bạn</button><button class="${UI.rv==='enter'?'on':''}" data-rv="enter">✎ Nhập điểm</button><button class="${UI.rv==='adj'?'on':''}" data-rv="adj">± Cộng điểm</button></div>
    <div class="acts">${manual.length?'<button class="btn" id="hd_rPasteT">Nhập cột điểm (Excel)</button>':''}<button class="btn" id="hd_rPrintAll">In hồ sơ cả lớp</button><button class="btn pri" id="hd_rXlsx">Xuất Excel hồ sơ lớp</button></div></div>
   <div class="box" id="hd_rPasteBox" hidden><h3>Nhập một cột điểm <small>ví dụ điểm danh, bài tập, kiểm tra</small></h3>
     <div class="pcol"><label class="lab">Vào cột<select class="in" id="hd_rPA">${manual.map(A=>`<option value="${A.id}"${A===pick?' selected':''}>${esc(A.short)} · ${esc(A.name)}</option>`).join('')}</select></label>
@@ -729,8 +737,29 @@ function entryHTML(c,manual){
     <div class="ecard"><h4>③ Phòng Chấm Thi <small>điểm trắc nghiệm đã quét</small></h4>${wsStore.wsReady()?`<div class="acts"><select class="in" id="hd_eExam" style="max-width:260px">${UI.exams?(UI.exams.length?exOpts:'<option value="">Chưa có bài thi nào đã lưu</option>'):'<option value="">Đang tải danh sách bài thi…</option>'}</select><button class="btn pri sm" id="hd_eExamGo"${UI.exams&&UI.exams.length?'':' disabled'}>Lấy điểm vào ${esc(A.short)}</button></div><p class="hint" id="hd_eExamMsg" style="margin:6px 0 0">Khớp theo MSSV, điểm thang 10 của phiếu đã chấm.</p>`:'<p class="hint" style="margin:0">Cần đăng nhập Supabase (admin) để lấy kết quả từ Phòng Chấm Thi.</p>'}</div>
   </div>
   <div class="tw" style="max-height:62vh;overflow:auto"><table class="rec"><thead><tr><th>#</th><th>MSSV</th><th>Họ tên</th><th>Nhóm</th><th class="num">${esc(A.short)} <span style="font-weight:500">${A.weight}%</span></th><th class="num">Tổng kết</th><th>Loại</th></tr></thead><tbody>
-  ${c.students.map((s,i)=>{const R=record(c,s),v=A.scores[s.id];return `<tr data-rsid="${s.id}" style="cursor:default"><td class="mono" style="color:var(--muted)">${i+1}</td><td class="mono">${esc(s.mssv)}</td><td>${esc(s.name)}</td><td>${esc(s.group||'—')}</td><td class="num"><input class="cell-in num mono" data-ma="${A.id}" value="${v==null?'':fmt(v)}" placeholder="–" inputmode="decimal" style="width:80px"></td><td class="num"><b data-rt>${R.total==null?'<span class="hint">thiếu</span>':fmt(R.total,1)}</b></td><td data-rl>${lpill(R.letter)}</td></tr>`}).join('')}
+  ${c.students.map((s,i)=>{const R=record(c,s),v=A.scores[s.id];return `<tr data-rsid="${s.id}" style="cursor:default"><td class="mono" style="color:var(--muted)">${i+1}</td><td class="mono">${esc(s.mssv)}</td><td>${esc(s.name)}</td><td>${esc(s.group||'—')}</td><td class="num"><span class="adjc"><input class="cell-in num mono" data-ma="${A.id}" value="${v==null?'':fmt(v)}" placeholder="–" inputmode="decimal" style="width:80px">${adjTag(c,R.parts.find(x=>x.A===A))}</span></td><td class="num"><b data-rt>${R.total==null?'<span class="hint">thiếu</span>':fmt(R.total,1)}</b></td><td data-rl>${lpill(R.letter)}</td></tr>`}).join('')}
   </tbody></table></div></div>`}
+/* v143: CỘNG ĐIỂM — chọn vài bạn rồi cộng/trừ ở một cột bất kỳ; điểm thực tế không đổi */
+const parseAdj=v=>num(String(v==null?'':v).replace(/[−–]/g,'-').replace(/\s+/g,''));
+function adjPick(c){const A=c.asm.find(x=>x.id===UI.xa)||c.asm.find(x=>x.id===UI.ma)||c.asm.find(x=>x.type==='manual')||c.asm[0];if(A)UI.xa=A.id;return A}
+function adjSel(c){const ids=new Set(c.students.map(s=>s.id));UI.xs=new Set([...(UI.xs||[])].filter(i=>ids.has(i)));return UI.xs}
+function adjOut(c,A,s,R){const x=R.parts.find(p=>p.A===A);return {v:x.v==null?'<span class="hint">chưa có</span>':`<b${x.a?' class="adjv"':''}>${fmt(x.v)}</b>${x.a&&x.v!==r2(x.b+x.a.d)?`<small>${x.v===10?'tối đa 10':'thấp nhất 0'}</small>`:''}`,t:R.total==null?'<span class="hint">thiếu</span>':fmt(R.total,1)+(R.total!==R.total0?`<small>thực tế ${fmt(R.total0,1)}</small>`:'')}}
+function adjHTML(c){
+  const A=adjPick(c);if(!A)return '<div class="box"><p>Lớp này chưa có cột điểm.</p></div>';const X=adjSel(c),n=X.size,nA=x=>c.students.filter(s=>adjOf(x,s)).length;
+  return `<div class="box entry adjbox">
+  <div class="cls-chips" style="margin-bottom:12px"><span class="hint">Cộng vào cột:</span>${c.asm.map(x=>`<button class="cchip${x===A?' on':''}" data-xasel="${x.id}">${esc(x.short||'?')} · ${esc(x.name)} · ${x.weight}%<small>${nA(x)?nA(x)+' bạn được cộng':'chưa cộng'}${isLk(c,x)?' · 🔒':''}</small></button>`).join('')}</div>
+  <div class="adjbar"><label class="lab">Số điểm<input class="in mono" id="hd_xD" inputmode="text" value="${esc(UI.xd==null?'0,5':UI.xd)}" autocomplete="off"></label>
+    <div class="acts">${[.25,.5,1].map(d=>`<button class="btn sm" data-xq="${d}">+${fmt(d)}</button>`).join('')}</div>
+    <label class="lab grow">Lý do (không bắt buộc)<input class="in" id="hd_xW" value="${esc(UI.xw||'')}" placeholder="vd Phát biểu tích cực" maxlength="120" autocomplete="off"></label>
+    <div class="acts"><button class="btn pri" id="hd_xGo"${n?'':' disabled'}>${n?`Cộng cho ${n} bạn`:'Chọn bạn ở bảng dưới'}</button>${n&&[...X].some(id=>adjOf(A,{id}))?'<button class="btn" id="hd_xClr">Bỏ phần cộng</button>':''}</div></div>
+  <p class="hint" style="margin:0 0 10px">Điểm thực tế luôn giữ nguyên. Cộng nhiều lần thì cộng dồn; gõ số âm (vd −0,5) để trừ; hoặc sửa thẳng ở cột Cộng thêm. Điểm tính nằm trong khoảng 0 đến 10.</p>
+  <div class="tw" style="max-height:62vh;overflow:auto"><table class="rec"><thead><tr><th><input type="checkbox" id="hd_xAll" aria-label="Chọn cả lớp"${n&&n===c.students.length?' checked':''}></th><th>MSSV</th><th>Họ tên</th><th>Nhóm</th><th class="num">${esc(A.short||A.name)} thực tế</th><th class="num">Cộng thêm</th><th class="num">Điểm tính</th><th>Lý do</th><th class="num">Tổng kết</th><th>Loại</th></tr></thead><tbody>
+  ${c.students.map(s=>{const R=record(c,s),x=R.parts.find(p=>p.A===A),o=adjOut(c,A,s,R);return `<tr data-rsid="${s.id}"${X.has(s.id)?' class="sel"':''}><td><input type="checkbox" data-xs aria-label="Chọn ${esc(s.name)}"${X.has(s.id)?' checked':''}></td><td class="mono">${esc(s.mssv)}</td><td><button type="button" class="lnk" data-xn>${esc(s.name)}</button></td><td>${esc(s.group||'—')}</td><td class="num">${fmt(x.b)}</td><td class="num"><input class="cell-in num mono" data-xd value="${x.a?sgn(x.a.d):''}" placeholder="–" inputmode="text" aria-label="Điểm cộng thêm của ${esc(s.name)}"></td><td class="num" data-xv>${o.v}</td><td><input class="cell-in" data-xw value="${esc(x.a?x.a.w:'')}" maxlength="120" style="min-width:150px" aria-label="Lý do cộng điểm của ${esc(s.name)}"${x.a?'':' disabled'}></td><td class="num" data-rt>${o.t}</td><td data-rl>${lpill(R.letter)}</td></tr>`}).join('')}
+  </tbody></table></div></div>`}
+/* vẽ lại nhưng giữ chỗ đang cuộn trong bảng */
+function adjDraw(){const y=($('.adjbox .tw')||{}).scrollTop||0;rRec();const t=$('.adjbox .tw');if(t)t.scrollTop=y}
+function adjRow(c,A,sid){const s=c.students.find(x=>x.id===sid),tr=$(`.adjbox tr[data-rsid="${sid}"]`);if(!s||!tr)return;const R=record(c,s),o=adjOut(c,A,s,R),w=tr.querySelector('[data-xw]');
+  tr.querySelector('[data-xv]').innerHTML=o.v;tr.querySelector('[data-rt]').innerHTML=o.t;tr.querySelector('[data-rl]').innerHTML=lpill(R.letter);w.disabled=!adjOf(A,s)}
 async function loadExams(){if(UI.exams||!wsStore.wsReady()||UI.exLoading)return;UI.exLoading=true;try{UI.exams=await wsStore.listExams()}catch(e){UI.exams=[];toast(e.message)}UI.exLoading=false;if(UI.tab==='rec'&&UI.rv==='enter')rRec()}
 /* one = chỉ một cột (hộp “Nhập một cột điểm”); không có thì mọi cột nhập tay */
 async function entryTemplate(c,one){const X=await loadXLSX(),M=one?[one]:c.asm.filter(A=>A.type==='manual');
@@ -759,13 +788,36 @@ async function entryFromExam(c){const id=$('#hd_eExam').value;if(!id)return;cons
     let ok=0,out=[];best.forEach((r,k)=>{const st=findSt(c,k);if(!st){out.push(r.mssv);return}A.scores[st.id]=Math.max(0,Math.min(10,r2(+r.score)));ok++});
     const none=c.students.filter(s=>!best.has(keyM(s.mssv))).length;save();rRec();
     toast(`Đã lấy ${ok} điểm vào ${A.short}`+(out.length?` · ${out.length} MSSV không thuộc lớp`:'')+(none?` · ${none} bạn chưa có phiếu (vắng?)`:''))}catch(e){msg.textContent=e.message}}
-function recRefresh(){const c=cls();$('#hd_recStats').innerHTML=recStatsHTML(c);
-  host.querySelectorAll('tr[data-rsid]').forEach(tr=>{const s=c.students.find(x=>x.id===tr.dataset.rsid);const R=record(c,s);tr.querySelector('[data-rt]').innerHTML=R.total==null?'<span class="hint">thiếu</span>':fmt(R.total,1);tr.querySelector('[data-rl]').innerHTML=lpill(R.letter)});
+function recRefresh(){const c=cls();$('#hd_recStats').innerHTML=recStatsHTML(c);if(UI.rv==='adj')return;
+  host.querySelectorAll('tr[data-rsid]').forEach(tr=>{const s=c.students.find(x=>x.id===tr.dataset.rsid);const R=record(c,s);tr.querySelector('[data-rt]').innerHTML=R.total==null?'<span class="hint">thiếu</span>':fmt(R.total,1);tr.querySelector('[data-rl]').innerHTML=lpill(R.letter);
+    tr.querySelectorAll('[data-goadj]').forEach(b=>{const x=R.parts.find(p=>p.A.id===b.dataset.goadj);if(x&&x.a)b.title=adjTip(x)})});
   host.querySelectorAll('.gcard').forEach(card=>{});}
 let recT;
 $('#hd_main').addEventListener('input',e=>{if(UI.tab!=='rec'||!e.target.dataset.ma)return;const c=cls(),A=c.asm.find(a=>a.id===e.target.dataset.ma),sid=e.target.closest('[data-rsid]').dataset.rsid;let v=num(e.target.value);
   if(v==null)delete A.scores[sid];else A.scores[sid]=Math.max(0,Math.min(10,v));e.target.classList.toggle('bad',v!=null&&(v<0||v>10));save();clearTimeout(recT);recT=setTimeout(recRefresh,120);
   host.querySelectorAll(`tr[data-rsid="${sid}"] [data-ma="${A.id}"]`).forEach(x=>{if(x!==e.target)x.value=e.target.value})});
+$('#hd_main').addEventListener('input',e=>{if(UI.tab!=='rec'||UI.rv!=='adj')return;const t=e.target,c=cls(),A=adjPick(c);
+  if(t.id==='hd_xD'){UI.xd=t.value;return}if(t.id==='hd_xW'){UI.xw=t.value;return}
+  if((t.dataset.xd==null&&t.dataset.xw==null)||isLk(c,A))return;const sid=t.closest('[data-rsid]').dataset.rsid,o=adjOf(A,{id:sid}),w=t.closest('tr').querySelector('[data-xw]').value;
+  if(t.dataset.xd!=null){const d=parseAdj(t.value);t.classList.toggle('bad',d!=null&&Math.abs(d)>10);setAdj(A,sid,d,w)}else if(o)setAdj(A,sid,o.d,w);else return;
+  save();adjRow(c,A,sid);clearTimeout(recT);recT=setTimeout(()=>{if(UI.tab==='rec'&&!dead)recRefresh()},120)});
+$('#hd_main').addEventListener('change',e=>{if(UI.tab!=='rec'||UI.rv!=='adj')return;const t=e.target,c=cls(),X=adjSel(c);
+  if(t.id==='hd_xAll'){UI.xs=new Set(t.checked?c.students.map(s=>s.id):[]);adjDraw()}
+  else if(t.dataset.xs!=null){const id=t.closest('[data-rsid]').dataset.rsid;if(t.checked)X.add(id);else X.delete(id);adjDraw();const n=$(`tr[data-rsid="${id}"] [data-xs]`);if(n)n.focus({preventScroll:true})}
+  else if(t.dataset.xd!=null){const o=adjOf(adjPick(c),{id:t.closest('[data-rsid]').dataset.rsid});t.value=o?sgn(o.d):'';t.classList.remove('bad')}});
+$('#hd_main').addEventListener('click',e=>{if(UI.tab!=='rec')return;const c=cls();
+  const g=e.target.closest('[data-goadj]');if(g){UI.xa=g.dataset.goadj;UI.xs=new Set();UI.rv='adj';rRec();return}
+  if(UI.rv!=='adj')return;const A=adjPick(c),X=adjSel(c);
+  const a=e.target.closest('[data-xasel]');if(a){UI.xa=a.dataset.xasel;UI.xs=new Set();rRec();return}
+  const q=e.target.closest('[data-xq]');if(q){UI.xd=fmt(+q.dataset.xq);$('#hd_xD').value=UI.xd;return}
+  const nm=e.target.closest('[data-xn]');if(nm){const id=nm.closest('[data-rsid]').dataset.rsid;if(X.has(id))X.delete(id);else X.add(id);adjDraw();return}
+  if(e.target.id!=='hd_xGo'&&e.target.id!=='hd_xClr')return;if(isLk(c,A)){toast('Cột '+A.short+' đang khoá điểm');return}if(!X.size)return;
+  if(e.target.id==='hd_xClr'){if(!confirmDel(e.target,'Bấm lần nữa để bỏ'))return;let k=0;X.forEach(id=>{if(adjOf(A,{id})){setAdj(A,id,0);k++}});UI.xs=new Set();save();adjDraw();toast(`Đã bỏ phần cộng của ${k} bạn ở ${A.short||A.name}, điểm về lại điểm thực tế`);return}
+  const d=parseAdj($('#hd_xD').value),w=$('#hd_xW').value.trim();if(!d||Math.abs(d)>10){toast('Nhập số điểm cộng, vd 0,5 (hoặc −0,5 để trừ)');$('#hd_xD').focus();return}
+  let wait=0;const n=X.size;X.forEach(id=>{const o=adjOf(A,{id}),ws=o&&o.w?o.w.split('; '):[];if(w&&!ws.includes(w))ws.push(w);setAdj(A,id,(o?o.d:0)+d,ws.join('; '));if(baseOf(c,A,id)==null)wait++});
+  UI.xs=new Set();save();adjDraw();toast(`${d>0?'Đã cộng':'Đã trừ'} ${fmt(Math.abs(d))} ở ${A.short||A.name} cho ${n} bạn`+(wait?` · ${wait} bạn chưa có điểm thực tế, sẽ tính khi có điểm`:''))});
+const baseOf=(c,A,id)=>record(c,c.students.find(s=>s.id===id)).parts.find(x=>x.A===A).b;
+$('#hd_main').addEventListener('keydown',e=>{if(UI.tab!=='rec'||UI.rv!=='adj'||e.key!=='Enter')return;const k=e.target.dataset.xd!=null?'[data-xd]':e.target.dataset.xw!=null?'[data-xw]:not(:disabled)':'';if(!k)return;e.preventDefault();const all=[...e.target.closest('table').querySelectorAll(k)],n=all[all.indexOf(e.target)+1];if(n){n.focus();n.select()}else e.target.blur()});
 $('#hd_main').addEventListener('keydown',e=>{if(UI.tab!=='rec'||e.key!=='Enter'||!e.target.dataset.ma)return;e.preventDefault();const all=[...e.target.closest('table').querySelectorAll(`[data-ma="${e.target.dataset.ma}"]`)];const n=all[all.indexOf(e.target)+1];if(n){n.focus();n.select()}});
 $('#hd_main').addEventListener('focusout',e=>{if(UI.tab==='rec'&&e.target.dataset.ma){const v=num(e.target.value);e.target.value=v==null?'':fmt(v)}});
 $('#hd_main').addEventListener('change',e=>{if(UI.tab==='rec'&&e.target.id==='hd_pSel'){UI.rsid=e.target.value;rRec()}
@@ -796,7 +848,7 @@ async function recExcel(c){
   const wb=X.utils.book_new(),n=c.students.length,A=c.asm,W=A.reduce((a,x)=>a+(+x.weight||0),0);
   // Sheet 1: Tổng kết (có công thức)
   const head=['STT','MSSV','Họ tên','Nhóm',...A.map(x=>`${x.short} (${x.weight}%)`),'Tổng kết','Xếp loại'];
-  const aoa=[[`HỒ SƠ ĐIỂM — ${c.course} — Lớp ${c.name}`],[`Tổng kết = ${A.map(x=>x.short+'×'+x.weight+'%').join(' + ')} (làm tròn 1 chữ số). Xếp loại: A 8,5–10 · B 7–8,4 · C 6–6,9 · D 5–5,9 · F < 5`],[],head];
+  const aoa=[[`HỒ SƠ ĐIỂM — ${c.course} — Lớp ${c.name}`],[`Tổng kết = ${A.map(x=>x.short+'×'+x.weight+'%').join(' + ')} (làm tròn 1 chữ số). Xếp loại: A 8,5–10 · B 7–8,4 · C 6–6,9 · D 5–5,9 · F < 5${A.some(x=>hasAdj(c,x))?'. Điểm cột đã gồm phần cộng thêm, điểm thực tế xem sheet Cộng điểm':''}`],[],head];
   const R0=4,c0=4,ct=c0+A.length;
   const nos=classStt(c.students);c.students.forEach((s,i)=>{const R=record(c,s);aoa.push([nos[i],s.mssv,s.name,s.group||'',...R.parts.map(x=>x.v),R.total,R.letter||''])});
   const ws=X.utils.aoa_to_sheet(aoa);
@@ -827,6 +879,9 @@ async function recExcel(c){
   A.filter(x=>x.type==='rubric').forEach(x=>{const Xc=mk(c,x),t=tplOf(Xc);const hh=['MSSV','Họ tên','Nhóm','Ngày TT','Đề tài',...CR(t).map(cr=>`${cr.name} (${fmt(cr.max)})`),'Điểm nhóm','% đóng góp','Ngôn ngữ','Điểm cá nhân','Tổng /'+fmt(outOf(t)),'Nhận xét nhóm','Nhận xét riêng'];
     const rr=c.students.map(s=>{const r=result(Xc,s),k=gkey(s);return [s.mssv,s.name,s.group||'',dmy(stDate(Xc,s)),Xc.topic[k]||'',...CR(t).map(cr=>val(Xc,cr,s)),r.hasG&&r.filled?r.pG:null,r.useCt?r.ct/100:null,r.lang||'',r.hasI&&r.filled?r.pI:null,r.filled?r.conv:null,Xc.gc[k]||'',(r.bw?`[Thuyết trình lấy từ ${r.bw.short}] `:'')+(Xc.sc[s.id]||'')]});
     const w=X.utils.aoa_to_sheet([hh,...rr]);w['!cols']=hh.map((h,i)=>({wch:i===1?24:i===4?28:i>=hh.length-2?40:11}));X.utils.book_append_sheet(wb,w,(x.short+' chi tiết').slice(0,31))});
+  // v143: sheet Cộng điểm — điểm thực tế và phần cộng thêm của từng bạn
+  const ad=c.students.flatMap(s=>record(c,s).parts.filter(x=>x.a).map(x=>[s.mssv,s.name,s.group||'',x.A.short||x.A.name,x.b,x.a.d,x.v,x.a.w]));
+  if(ad.length){const w=X.utils.aoa_to_sheet([['MSSV','Họ tên','Nhóm','Cột điểm','Điểm thực tế','Cộng thêm','Điểm tính','Lý do'],...ad]);ad.forEach((r,i)=>{if(r[4]!=null)w[E(i+1,6)]={t:'n',v:r[6],f:`MAX(0,MIN(10,ROUND(${E(i+1,4)}+${E(i+1,5)},2)))`}});w['!cols']=[{wch:12},{wch:26},{wch:10},{wch:10},{wch:12},{wch:11},{wch:10},{wch:40}];X.utils.book_append_sheet(wb,w,'Cộng điểm')}
   // Sheet nhập hệ thống
   const ws5=X.utils.aoa_to_sheet([['MSSV','Họ tên',...A.map(x=>x.short),'Tổng kết','Xếp loại'],...c.students.map(s=>{const R=record(c,s);return [s.mssv,s.name,...R.parts.map(p=>p.v),R.total,R.letter||'']})]);ws5['!cols']=[{wch:12},{wch:26}];X.utils.book_append_sheet(wb,ws5,'Nhập hệ thống');
   X.writeFile(wb,`Ho so diem ${c.name}.xlsx`);toast('Đã xuất Excel hồ sơ lớp');
@@ -872,7 +927,8 @@ function lockGrade(){const c=cls(),A=curA();if(!isLk(c,A)){if(lockedOf(c).some(x
   const sec=$('#hd_main .gwrap section');if(!sec)return;off(sec,'input,textarea,select,button:not([data-gnav])',WHY);
   sec.insertAdjacentHTML('afterbegin',lockNote(`Cột <b>${esc(A.short||A.name)}</b> đang khoá điểm, chỉ xem được.`))}
 function lockRec(){const c=cls();lockedOf(c).forEach(A=>{off($('#hd_main'),`[data-ma="${A.id}"],#hd_rPA option[value="${A.id}"]`,WHY)});
-  const A=c.asm.find(x=>x.id===UI.ma);if(UI.rv==='enter'&&isLk(c,A))off($('#hd_main'),'#hd_eExamGo',WHY)}
+  const A=c.asm.find(x=>x.id===UI.ma);if(UI.rv==='enter'&&isLk(c,A))off($('#hd_main'),'#hd_eExamGo',WHY);
+  if(UI.rv==='adj'&&isLk(c,adjPick(c)))off($('#hd_main'),'[data-xd],[data-xw],[data-xs],#hd_xAll,#hd_xD,#hd_xW,[data-xq],#hd_xGo,#hd_xClr',WHY)}
 host.addEventListener('click',e=>{if(e.target.closest('[data-tab-safe]')){UI.tab='safe';BK.gid=null;render();toTop()}});
 
 const REASON={auto:'Tự động khi đang chấm',big:'Trước khi nhiều điểm bị đổi hoặc xoá',tpl:'Trước khi đổi phiếu của cột',rubric:'Trước khi sửa mẫu phiếu',delete:'Trước khi xoá lớp',lock:'Lúc khoá điểm',manual:'Bạn bấm sao lưu',before_restore:'Trước khi khôi phục',first:'Bản đầu tiên'};
