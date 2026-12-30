@@ -73,3 +73,11 @@
 @media(max-aspect-ratio:95/100){.kwdx #dx-exit{left:10px;top:10px;padding:8px 13px}.kwdx #dx-head{flex-wrap:wrap}.kwdx #dx-group button{padding:6px 10px;font-size:12.5px}.kwdx.m-home #dx-title{display:none}.kwdx.m-home #dx-who{width:auto;flex:1;min-width:96px}}
 .kwdx-over{position:fixed;inset:0;z-index:2147482000}
 .kwdx #dx-foot{flex-wrap:wrap}.kwdx #dx-foot .btn{padding-left:13px;padding-right:13px}
+/* v142: chọn giới tính */
+.kwdx .sex{display:flex;align-items:center;gap:8px}.kwdx #dx-sex{width:100%}
+.kwdx .sex b{font:700 16px "Baloo 2",sans-serif;margin-right:4px;white-space:nowrap}
+.kwdx .sex button{flex:1;display:flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:8px 14px;border-radius:14px;background:var(--tile);box-shadow:inset 0 0 0 1.5px var(--line);font-weight:700}
+.kwdx .sex svg{width:20px;height:20px;flex:none}
+.kwdx .sex button[aria-pressed=true]{background:var(--leaf);color:#fff;box-shadow:none}
+@media(max-aspect-ratio:95/100){.kwdx #dx-head{gap:8px}.kwdx.m-reg #dx-head h1{width:40%}.kwdx .sex button{min-height:40px;padding:6px 10px}}
+.kwdx .sex+.cl{margin-top:16px}

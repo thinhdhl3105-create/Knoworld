@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import * as tn from '@/lib/workstation/totnghiep';
 import DressUp3D from '../components/DressUp3D';
 import { localCharacter } from '@/lib/characters';
-import { DEF_CFG, LOOKS, fromOldLook } from '@/lib/char3d/data';
+import { DEF_CFG, looksOf, fromOldLook } from '@/lib/char3d/data';
 
 const LS = 'kw-tn-me';
 const FONTS = 'https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;800&family=Playfair+Display:wght@600&display=swap';
@@ -91,9 +91,11 @@ export default function TotNghiepPage() {
 
   // v132: tạo nhân vật trong căn phòng ấm rồi mới vào trường. Đã từng xem thì mở lại đúng nhân vật lần trước.
   if (step === 'dress' && film) {
-    const girl = /^n[ữu]$/i.test(String(film.me?.gender || '').trim());
-    const first = { ...DEF_CFG, ...LOOKS[0][1], hair: girl ? 'long' : 'short', hairColor: '#2a1f1d', eyeColor: '#2b2140' };
-    return <DressUp3D options={{ mode: 'grad', cfg: fromOldLook(film.look) || localCharacter()?.cfg || first, name: film.name, keepOnSkip: true, onDone: ({ cfg }) => { setChar(cfg); setStep('film'); } }} onFail={() => setStep('film')} />;
+    // v142: giới tính trong danh sách chỉ là gợi ý ban đầu, sinh viên tự đổi được
+    const gt = String(film.me?.gender || '').normalize('NFC').trim(), sex = /^n[ữu]$/i.test(gt) ? 'f' : /^nam$/i.test(gt) ? 'm' : '';
+    const first = { ...DEF_CFG, ...looksOf(sex)[0][1], hair: sex === 'f' ? 'long' : 'short', hairColor: '#2a1f1d', eyeColor: '#2b2140' };
+    const start = fromOldLook(film.look) || localCharacter()?.cfg || first;
+    return <DressUp3D options={{ mode: 'grad', cfg: { ...start, gender: start.gender || sex }, name: film.name, keepOnSkip: true, onDone: ({ cfg }) => { setChar(cfg); setStep('film'); } }} onFail={() => setStep('film')} />;
   }
   if (step === 'film') return <><div ref={host} />{building && <div className="tnl"><p style={{ margin: 'auto', color: '#fff1d6', fontWeight: 700, fontSize: 18 }}>Đang dựng hội trường…</p></div>}</>;
 
