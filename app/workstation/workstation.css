@@ -933,6 +933,28 @@ body.hd-shooting img{display:inline!important;max-width:none!important} /* html2
 @media (max-width:560px){.wsx .gvx .gv-share{grid-template-columns:1fr}}
 .wsx .gvx .gv-note{border-left:3px solid var(--info);padding:8px 12px;background:color-mix(in srgb,var(--info) 8%,transparent);border-radius:0 8px 8px 0;font-size:12.5px;color:var(--muted)}
 .wsx .gvx .gv-note b{color:var(--fg)}
+/* v146: xoá lớp, tự điền, nhóm */
+.wsx .gvx .gv-del{border-color:color-mix(in srgb,var(--bad) 60%,transparent)}
+.wsx .gvx .gv-del p{margin:0 0 10px}
+.wsx .gvx .gv-tmp{font-style:normal;font-family:var(--f-body);font-size:10.5px;font-weight:600;color:var(--info);border:1px solid color-mix(in srgb,var(--info) 45%,transparent);border-radius:999px;padding:0 6px;white-space:nowrap}
+.wsx .gvx .gv-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.wsx .gvx .gv-opt{background:var(--deck-2);border:1px solid var(--rule);border-radius:10px;padding:14px;display:grid;gap:8px;justify-items:start;align-content:start}
+.wsx .gvx .gv-opt p{margin:0}
+.wsx .gvx .gv-regs{max-height:46vh;overflow:auto}
+.wsx .gvx .gv-vrow{align-items:center}
+.wsx .gvx .gv-vrow>span:first-child{min-width:0}
+.wsx .gvx .gv-vrow small{display:block;color:var(--muted);font-size:11.5px}
+.wsx .gvx .gv-vrow select.in{padding:4px 8px;font-size:12.5px;max-width:190px;width:auto}
+.wsx .gvx .gv-regs .gv-vrow{flex-wrap:wrap}
+.wsx .gvx .gv-pk{justify-content:flex-start;cursor:pointer}
+.wsx .gvx .gv-pk input{width:17px;height:17px;flex:none;accent-color:var(--ok)}
+.wsx .gvx .gv-gcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px;align-items:start}
+.wsx .gvx .gv-vcol.none{border-color:color-mix(in srgb,var(--bad) 45%,transparent);max-height:60vh;overflow:auto}
+.wsx .gvx .gv-vrow select.gv-mv{flex:none;max-width:104px}
+.wsx .gvx .gv-pjg{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px;margin-bottom:16px;max-height:44vh;overflow:auto}
+.wsx .gvx .gv-pjg div{display:flex;justify-content:space-between;gap:6px;background:var(--deck);border:1px solid var(--rule);border-radius:8px;padding:7px 10px;font-size:13.5px}
+.wsx .gvx .gv-pjg span{color:var(--ok);font-family:var(--f-mono)}
+.wsx .gvx .gv-pjg .full{opacity:.6}.wsx .gvx .gv-pjg .full span{color:var(--muted)}
 .wsx .gvx .gv-proj{position:fixed;inset:0;z-index:80;background:radial-gradient(ellipse at top,#1c2550,#070a16 70%);display:grid;place-items:center;padding:24px;overflow:auto}
 .wsx .gvx .gv-pj{position:relative;display:grid;grid-template-columns:auto minmax(0,400px);gap:40px;align-items:center;max-width:1040px;width:100%}
 .wsx .gvx .gv-pjx{position:fixed;top:16px;right:16px}

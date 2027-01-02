@@ -23,7 +23,13 @@
 textarea.ddp-in{resize:vertical}
 .ddp-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:10px;padding:10px 16px;border:1px solid var(--rule);background:var(--deck-2);font-weight:700;font-size:14px}
 .ddp-btn.pri{background:var(--lamp);color:var(--lamp-ink);border-color:var(--lamp)}
-.ddp-btn:disabled{opacity:.55;cursor:wait}
+.ddp-btn:disabled{opacity:.55;cursor:default}
+.ddp-btn.sm{padding:8px 12px;font-size:13px;width:100%}
+.ddp-grps{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
+.ddp-grp{background:var(--deck-2);border:1px solid var(--rule);border-radius:10px;padding:12px;display:grid;gap:8px;grid-template-rows:auto 1fr auto}
+.ddp-grp.on{border-color:var(--info);box-shadow:0 0 0 1px var(--info) inset}
+.ddp-grp p{margin:0;font-size:12.5px;color:var(--muted)}
+.ddp-grt{display:flex;justify-content:space-between;gap:8px}.ddp-grt span{color:var(--ok)}
 .ddp-sess{text-align:center;font-size:12px;color:var(--muted);background:var(--deck-2);border:1px solid var(--rule);border-radius:10px;padding:8px 12px}
 .ddp-sess b{color:var(--fg)}
 .ddp-ctabs{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px;scrollbar-width:thin}

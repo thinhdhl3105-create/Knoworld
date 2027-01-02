@@ -1374,7 +1374,7 @@ cleanups.push(() => { yearbook?.destroy(); yearbook = null; });
 // v122: Phòng Giáo Vụ — điểm danh; đổi hồ sơ lớp thì dựng lại Phòng Hội Đồng lần mở sau để không ghi đè
 function renderGiaoVu() {
   if (giaovu) { giaovu.refresh(); return; }
-  giaovu = mountGiaoVu(root.querySelector('[data-panel="giaovu"]'), { toast, setSave, scroller: $('wsBody'), openPanel, onGradebook: () => { council?.destroy(); council = null; } });
+  giaovu = mountGiaoVu(root.querySelector('[data-panel="giaovu"]'), { toast, setSave, scroller: $('wsBody'), openPanel, flush: () => council?.flush?.(), onGradebook: () => { council?.destroy(); council = null; } });
 }
 cleanups.push(() => { giaovu?.destroy(); giaovu = null; });
 // v127: Hội Trường Tốt Nghiệp — tạo lớp mới thì dựng lại Phòng Hội Đồng / Giáo Vụ lần mở sau

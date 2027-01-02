@@ -1,8 +1,9 @@
 // v122: Phòng Giáo Vụ — điểm danh theo lớp (dùng chung danh sách lớp với Phòng Hội Đồng: ws_gradebooks).
 // JS thuần như council.js: mountGiaoVu(host, opts) dựng giao diện trong host, trả về { refresh, destroy }.
 // Mỗi buổi: ô chính (cuối giờ / điểm danh chính: ✓ T ✗ P) + ô ★ đầu giờ (điểm cộng) nếu lớp bật "điểm danh 2 lần".
+// v146: xoá lớp (cả hai phòng), lớp chưa có danh sách thì sinh viên quét QR tự điền rồi đối chiếu, chia nhóm / cho sinh viên đăng ký nhóm.
 // Sinh viên xem ở /diem-danh (trang riêng, nhập MSSV + họ tên, không phải tài khoản Knoworld).
-import { classStt } from '@/lib/workstation/stt'; // v133
+import { classStt, freezeStt, readRoster } from '@/lib/workstation/stt'; // v133, v146
 import * as dd from '@/lib/workstation/diemdanh';
 import * as hd from '@/lib/workstation/hoidong';
 
@@ -14,7 +15,8 @@ export function mountGiaoVu(host, opts = {}) {
   const toast = opts.toast || (() => {});
   const setSave = (t, err) => opts.setSave && opts.setSave(t, err);
   let dead = false, LIVE = false, MISSING = false, timer = null, tick = 0;
-  const S = { gbs: [], dd: {}, gid: null, fs: '', ft: '', tab: 'grid', sel: 0, data: null, mm: {}, imp: false, push: false, proj: false, live: null, offset: 0, code: '', w: -1, impText: '', loading: false };
+  const S = { gbs: [], dd: {}, gid: null, fs: '', ft: '', tab: 'grid', sel: 0, data: null, mm: {}, imp: false, push: false, proj: false, live: null, offset: 0, code: '', w: -1, impText: '', loading: false,
+    regs: [], grp: {}, xMiss: '', xv: 0, del: null, gproj: false, offText: '', offSkip: new Set(), offOk: new Set(), busy: false }; // v146
   try { const f = JSON.parse(localStorage.getItem('ws_gv_filter') || '{}'); S.fs = f.fs || ''; S.ft = f.ft || ''; S.gid = f.gid || null; } catch (e) { /* ignore */ }
   const saveFilter = () => { try { localStorage.setItem('ws_gv_filter', JSON.stringify({ fs: S.fs, ft: S.ft, gid: S.gid })); } catch (e) { /* ignore */ } };
   host.innerHTML = '<div class="gv-root"><p class="hint" style="padding:24px 0">Đang mở Phòng Giáo Vụ…</p></div><div class="gv-proj" hidden></div>';
@@ -26,7 +28,11 @@ export function mountGiaoVu(host, opts = {}) {
   const ddc = () => (S.gid ? S.dd[S.gid] : null);
   const opt = () => dd.optOf(ddc());
   const sess = () => (ddc() && ddc().sessions) || [];
-  const studs = () => ((gb() && gb().students) || []).filter((s) => s && s.id);
+  const inClass = () => ((gb() && gb().students) || []).filter((s) => s && s.id);
+  // v146: danh sách + các bạn tự điền chưa đối chiếu (tmp). Trùng MSSV với danh sách thì để ở mục Đối chiếu, không hiện hai dòng.
+  const temps = () => { const has = new Set(inClass().map((s) => dd.keyMssv(s.mssv))); return S.regs.filter((x) => !has.has(dd.keyMssv(x.mssv))).map((x) => ({ id: x.id, mssv: x.mssv, name: x.name, group: '', tmp: true })); };
+  const studs = () => inClass().concat(temps());
+  const grpOf = (s) => (S.grp[s.id] ? S.grp[s.id].grp : String(s.group || '').trim());
   const cell = (sid, k) => (S.mm[sid] && S.mm[sid][k]) || { cg: null, dg: false };
   const schools = () => [...new Set(S.gbs.map((g) => (g.school || '').trim()).filter(Boolean))].sort();
   const terms = () => [...new Set(S.gbs.filter((g) => !S.fs || (g.school || '').trim() === S.fs).map((g) => (g.term || '').trim()).filter(Boolean))].sort().reverse();
@@ -44,16 +50,54 @@ export function mountGiaoVu(host, opts = {}) {
     await openClass(S.gid, true);
   }
   async function openClass(gid, first) {
-    S.gid = gid; saveFilter(); S.data = null; S.mm = {}; S.push = false;
+    S.gid = gid; saveFilter(); S.data = null; S.mm = {}; S.push = false; S.regs = []; S.grp = {}; S.xMiss = ''; S.del = null; S.gproj = false; S.offText = ''; S.offSkip = new Set(); S.offOk = new Set(); paintProj();
     if (gid && S.dd[gid]) {
       S.loading = true; render();
-      try { S.data = await dd.loadClass(gid); S.mm = dd.markMap(S.data.marks); S.live = S.data.live ? { ...S.data.live } : null; staleLive(); }
+      try { S.data = await dd.loadClass(gid); S.mm = dd.markMap(S.data.marks); S.live = S.data.live ? { ...S.data.live } : null; staleLive(); await loadX(); await autoMerge(); }
       catch (e) { toast(e.message); }
+      if (S.gid !== gid) return;
       S.loading = false;
       S.sel = dd.curSession(sess());
     }
     if (!first || !dead) render();
   }
+
+  /* ---------- v146: bạn tự điền + nhóm nháp ---------- */
+  async function loadX() {
+    const g = S.gid, v = S.xv;
+    try { const x = await dd.loadExtra(g); if (S.gid !== g || S.xv !== v) return false; const ch = JSON.stringify([x.regs, x.groups]) !== JSON.stringify([S.regs, S.grp]); S.regs = x.regs; S.grp = x.groups; S.xMiss = ''; return ch; }
+    catch (e) { if (!e.missing) throw e; S.xMiss = e.message; return false; }
+  }
+  // MSSV và họ tên đều khớp thì ghép luôn, không cần hỏi
+  async function autoMerge() {
+    if (!S.regs.length || !inClass().length) return;
+    const m = dd.matchRegs(S.regs, inClass()).exact; if (!m.length) return;
+    await doMerge(m); toast(`${m.length} bạn tự điền đã khớp với danh sách lớp, dấu điểm danh được chuyển sang.`);
+  }
+  async function doMerge(list) {
+    if (!list.length) return; const g = S.gid;
+    await dd.mergeRegs(g, list.map((x) => ({ from: x.r.id, to: x.o.id })));
+    const r = await dd.loadClass(g); S.xv++; if (S.gid !== g) return; S.data = r; S.mm = dd.markMap(r.marks); await loadX();
+  }
+  // đọc bản mới nhất của hồ sơ lớp, sửa, ghi lại. Phòng Hội Đồng dựng lại ở lần mở sau.
+  async function editBook(fn) {
+    if (opts.flush) await opts.flush();
+    const g = await hd.getGradebook(S.gid); if (!g) throw new Error('Lớp này đã bị xoá ở nơi khác. Bấm Làm mới.');
+    g.students = g.students || []; g.asm = g.asm || [];
+    const out = fn(g); await hd.saveGradebook(g);
+    const i = S.gbs.findIndex((x) => x.id === g.id); if (i >= 0) S.gbs[i] = g; opts.onGradebook && opts.onGradebook();
+    return out;
+  }
+  // mở lại trạm: lấy danh sách lớp mới nhất (Phòng Hội Đồng có thể vừa thêm, sửa, xoá lớp)
+  async function syncList() {
+    try {
+      if (opts.flush) await opts.flush();
+      const r = await dd.loadAdmin(); if (dead) return; S.gbs = r.gradebooks; S.dd = r.dd;
+      if (!gb()) { await openClass((shown()[0] || S.gbs[0] || {}).id || null); return; }
+      await autoMerge(); if (!root.querySelector('input:focus,textarea:focus,select:focus')) render();
+    } catch (e) { /* giữ màn hình đang có */ }
+  }
+  function setOpt(patch) { const d = { ...(ddc() || {}) }; d.opt = { ...opt(), ...patch }; S.dd[S.gid] = d; setSave('Đang lưu…'); return dd.saveDD(S.gid, d).then(() => setSave('Đã lưu')).catch((er) => { setSave('Lỗi lưu', true); toast(er.message); throw er; }); }
 
   function staleLive() { if (S.live && S.live.opened_at && Date.now() - new Date(S.live.opened_at).getTime() > 4 * 3600e3) S.live.closed = true; }
   /* ---------- lưu từng ô (gộp các lần bấm nhanh) ---------- */
@@ -81,7 +125,10 @@ export function mountGiaoVu(host, opts = {}) {
   function afterRender() {
     if (S.tab === 'settings' && ddc()) { const el = q('#gv_shareQR'); if (el) qrInto(el, shareURL(), 132); }
     const pv = q('#gv_impPrev'); if (pv) pv.innerHTML = importPreview();
+    const of = q('#gv_offPrev'); if (of) of.innerHTML = offPreview();
+    const gq = q('#gv_grpQR'); if (gq) qrInto(gq, grpURL(), 132);
   }
+  const grpURL = () => `${shareURL(S.gid)}&g=1`;
   const shareURL = (gid) => `${location.origin}/diem-danh${gid ? `?l=${encodeURIComponent(gid)}` : ''}`;
   let QR = null;
   async function qrInto(el, text, size) {
@@ -93,26 +140,52 @@ export function mountGiaoVu(host, opts = {}) {
     const g = gb();
     return `
     <div class="ph"><div><h2>Phòng Giáo Vụ</h2><p>Điểm danh theo lớp. Danh sách lớp dùng chung với <b>Phòng Hội Đồng</b>. Sinh viên xem ở <span class="mono" style="color:var(--info)">${esc(location.host)}/diem-danh</span> bằng MSSV + họ tên, không cần tài khoản Knoworld.</p></div>
-      <div class="acts"><button class="btn sm ${S.imp ? '' : 'pri'}" data-act="imp">${S.imp ? '✕ Đóng' : '＋ Nhập danh sách lớp'}</button><button class="btn sm" data-act="reload">↻ Làm mới</button></div></div>
+      <div class="acts"><button class="btn sm ${S.imp ? '' : 'pri'}" data-act="imp">${S.imp ? '✕ Đóng' : '＋ Tạo lớp / nhập danh sách'}</button><button class="btn sm" data-act="reload">↻ Làm mới</button></div></div>
     ${S.imp ? importBox() : ''}
     <div class="gv-pick">
       <label class="exampick"><span>Trường</span><select class="in" data-f="fs"><option value="">Tất cả</option>${schools().map((x) => `<option ${x === S.fs ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label>
       <label class="exampick"><span>Học kỳ</span><select class="in" data-f="ft"><option value="">Tất cả</option>${terms().map((x) => `<option ${x === S.ft ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label>
-      <div class="gv-chips">${shown().map((c) => `<button class="gv-chip${c.id === S.gid ? ' on' : ''}" data-gid="${esc(c.id)}"><b>${esc(c.name || 'Lớp')}${S.dd[c.id] ? '' : ' <span class="hint">· chưa bật</span>'}</b><small>${esc(c.course || '')}${c.school ? ' · ' + esc(c.school) : ''} · ${(c.students || []).length} SV</small></button>`).join('') || '<span class="hint">Chưa có lớp nào. Bấm “Nhập danh sách lớp”.</span>'}</div>
+      <div class="gv-chips">${shown().map((c) => `<button class="gv-chip${c.id === S.gid ? ' on' : ''}" data-gid="${esc(c.id)}"><b>${esc(c.name || 'Lớp')}${S.dd[c.id] ? '' : ' <span class="hint">· chưa bật</span>'}</b><small>${esc(c.course || '')}${c.school ? ' · ' + esc(c.school) : ''} · ${(c.students || []).length} SV</small></button>`).join('') || '<span class="hint">Chưa có lớp nào. Bấm “Tạo lớp / nhập danh sách”.</span>'}</div>
     </div>
+    ${g && S.del === g.id ? delBox(g) : ''}
     ${!g ? '' : !ddc() ? enableBox(g) : S.loading ? '<p class="hint">Đang tải…</p>' : classView(g)}`;
   }
 
+  /* v146: xoá lớp ở cả hai phòng */
+  const delBtn = () => `<button class="btn sm danger" data-act="delAsk">🗑 Xoá lớp</button>`;
+  const hasScore = (g) => (g.asm || []).some((A) => Object.keys(A.scores || {}).length || [...Object.values(A.gs || {}), ...Object.values(A.is || {})].some((o) => o && Object.keys(o).length));
+  function delBox(g) {
+    const n = (g.students || []).length, marks = Object.values(S.mm).reduce((a, m) => a + Object.keys(m).length, 0);
+    return `<section class="box gv-del" role="alert"><h3>Xoá lớp ${esc(g.name)}? <small>${[g.course, g.school, g.term].filter(Boolean).map(esc).join(' · ')}</small></h3>
+      <p>Lớp sẽ biến mất ở <b>cả Phòng Giáo Vụ và Phòng Hội Đồng</b>, sinh viên cũng không xem được nữa. Lớp đang có ${n} sinh viên${S.regs.length ? `, ${S.regs.length} bạn tự điền` : ''}${marks ? `, ${marks} dấu điểm danh` : ''}${hasScore(g) ? ', <b>đã có điểm chấm</b>' : ''}.</p>
+      <p class="hint">${S.canRestore ? 'Xoá nhầm thì vào Phòng Hội Đồng → Khoá & sao lưu → Lớp đã xoá để lấy lại, cả điểm lẫn điểm danh.' : S.canRestore === false ? '<b style="color:var(--bad)">Chưa có bản sao lưu (chưa chạy migration_v140), nên xoá rồi không lấy lại được.</b>' : 'Đang kiểm tra sao lưu…'}</p>
+      <div class="acts"><button class="btn sm" data-act="delNo">Giữ lại</button><button class="btn sm danger" data-act="delYes"${S.busy || S.canRestore == null ? ' disabled' : ''}>Xoá ở cả hai phòng</button></div></section>`;
+  }
+  async function deleteClass() {
+    const g = gb(); if (!g || S.busy) return; S.busy = true; setSave('Đang xoá…');
+    try {
+      if (opts.flush) await opts.flush();
+      pending.forEach((t) => clearTimeout(t)); pending.clear();
+      if (liveOpen()) await dd.endLive(g.id, true);
+      await hd.deleteGradebook(g.id); // dấu điểm danh để nguyên trong kho: khôi phục lớp thì có lại
+      S.gbs = S.gbs.filter((x) => x.id !== g.id); S.live = null; S.proj = false; S.tab = 'grid'; opts.onGradebook && opts.onGradebook();
+      setSave('Đã lưu'); toast(`Đã xoá lớp ${g.name} ở cả hai phòng.`); S.busy = false;
+      if (!shown().length) { S.fs = ''; S.ft = ''; }
+      await openClass((shown()[0] || S.gbs[0] || {}).id || null);
+    } catch (e) { S.busy = false; setSave('Chưa xoá', true); toast(e.message); render(); }
+  }
+
   function enableBox(g) {
+    const n0 = !(g.students || []).length;
     return `<section class="box gv-enable">
-      <h3>${esc(g.name)} chưa bật điểm danh <small>${(g.students || []).length} sinh viên · từ Phòng Hội Đồng</small></h3>
+      <h3><span>${esc(g.name)} chưa bật điểm danh <small>${(g.students || []).length} sinh viên · từ Phòng Hội Đồng</small></span> ${delBtn()}</h3>
       <form id="gv_enable" class="gv-form">
         <label class="lab">Ngày buổi 1<input class="in" type="date" name="start" value="${dd.todayISO()}" required></label>
         <label class="lab">Số buổi<input class="in" type="number" name="n" value="15" min="1" max="60"></label>
         <label class="lab">Cách nhau (ngày)<input class="in" type="number" name="step" value="7" min="1" max="30"></label>
         <button class="btn pri" type="submit">Bật điểm danh cho lớp này</button>
       </form>
-      <p class="hint" style="margin:8px 0 0">Bật xong có thể sửa từng ngày học, bật phiếu xin nghỉ, Trễ, điểm danh 2 lần (đầu giờ ★) ở tab Cài đặt.</p>
+      <p class="hint" style="margin:8px 0 0">Bật xong có thể sửa từng ngày học, bật phiếu xin nghỉ, Trễ, điểm danh 2 lần (đầu giờ ★) ở tab Cài đặt.${n0 ? ' <b>Lớp chưa có danh sách:</b> cứ bật, rồi mở QR cho sinh viên tự điền MSSV + họ tên, hoặc nhập danh sách ở tab Danh sách lớp.' : ''}</p>
     </section>`;
   }
 
@@ -144,7 +217,7 @@ export function mountGiaoVu(host, opts = {}) {
     <section class="box gv-hero">
       <div class="gv-bld">${building()}</div>
       <div>
-        <h3 style="margin-bottom:4px">${esc(g.name)} <small>${esc(g.course || '')}${g.school ? ' · ' + esc(g.school) : ''}${g.term ? ' · ' + esc(g.term) : ''}</small></h3>
+        <h3 style="margin-bottom:4px"><span>${esc(g.name)} <small>${esc(g.course || '')}${g.school ? ' · ' + esc(g.school) : ''}${g.term ? ' · ' + esc(g.term) : ''}</small></span> ${delBtn()}</h3>
         <div class="gv-kpis">
           <div class="gv-kpi"><small>Buổi ${k + 1}${ss[k] ? ' · ' + wday(ss[k]) + ' ' + fmtD(ss[k]) : ''}</small><b>${present}/${st.length}</b></div>
           <div class="gv-kpi"><small>Đã điểm danh buổi này</small><b>${marked}/${st.length}</b></div>
@@ -156,11 +229,13 @@ export function mountGiaoVu(host, opts = {}) {
     </section>
     <nav class="gv-tabs">
       <button class="${S.tab === 'grid' ? 'on' : ''}" data-tab="grid">Bảng điểm danh</button>
+      <button class="${S.tab === 'list' ? 'on' : ''}" data-tab="list">Danh sách lớp${S.regs.length ? `<span class="gv-badge" title="Bạn tự điền chưa đối chiếu">${S.regs.length}</span>` : ''}</button>
+      <button class="${S.tab === 'groups' ? 'on' : ''}" data-tab="groups">Nhóm${o.grpOpen ? ' <span class="gv-dot" title="Đang mở đăng ký"></span>' : ''}</button>
       ${o.leave ? `<button class="${S.tab === 'leave' ? 'on' : ''}" data-tab="leave">Phiếu xin nghỉ${pend ? `<span class="gv-badge">${pend}</span>` : ''}</button>` : ''}
       <button class="${S.tab === 'visits' ? 'on' : ''}" data-tab="visits">Ai đã vào xem <span class="hint">${nv}/${st.length}</span></button>
       <button class="${S.tab === 'settings' ? 'on' : ''}" data-tab="settings">Cài đặt lớp & link</button>
     </nav>
-    ${S.tab === 'leave' && o.leave ? leaveTab() : S.tab === 'visits' ? visitsTab() : S.tab === 'settings' ? settingsTab() : gridTab()}`;
+    ${S.tab === 'leave' && o.leave ? leaveTab() : S.tab === 'visits' ? visitsTab() : S.tab === 'settings' ? settingsTab() : S.tab === 'list' ? listTab() : S.tab === 'groups' ? groupsTab() : gridTab()}`;
   }
 
   function legend(o) {
@@ -169,20 +244,23 @@ export function mountGiaoVu(host, opts = {}) {
   }
   function rowHTML(s, i) {
     const o = opt(), ss = sess(), k = S.sel, t = dd.stats(o, S.mm[s.id]);
-    return `<td class="sl mono gv-n">${i + 1}</td><td class="sl2 gv-nm"><b>${esc(s.name)}</b><small>${esc(s.mssv || '')}</small></td>
+    return `<td class="sl mono gv-n">${i + 1}</td><td class="sl2 gv-nm"><b>${esc(s.name)}</b><small>${esc(s.mssv || '')}${s.tmp ? ' <em class="gv-tmp">tự điền</em>' : ''}</small></td>
       ${ss.map((d, j) => { const c = cell(s.id, j); return `<td class="${j === k ? 'cur' : ''}">${o.early ? `<button class="gv-eg${c.dg ? ' on' : ''}" data-eg="${j}" title="Đầu giờ">${c.dg ? '★' : '☆'}</button>` : ''}<button class="gv-cell ${c.cg || ''}" data-cg="${j}" aria-label="${esc(s.name)} buổi ${j + 1}">${SYM[c.cg] || '·'}</button></td>`; }).join('')}
       <td class="sum">${t.present}/${t.rec}</td>${o.late ? `<td class="sum">${t.T}</td>` : ''}<td class="sum${t.V ? ' bad' : ''}">${t.V}</td>${o.leave ? `<td class="sum${t.P >= o.leaveMax ? ' pk' : ''}">${t.P}/${o.leaveMax}</td>` : ''}
       ${o.early ? `<td class="sum">${t.E}${t.missE ? ` <span class="bad">(−${t.missE})</span>` : ''}</td><td class="sum gv-bonus${t.bonus === 0 ? ' zero' : ''}">+${fx(t.bonus)}</td>` : ''}`;
   }
   function gridTab() {
     const o = opt(), ss = sess(), k = S.sel, st = studs();
-    if (!st.length) return `<section class="box"><p>Lớp chưa có sinh viên. Thêm danh sách ở <a href="#council" data-go-council="1" style="color:var(--info)">Phòng Hội Đồng</a> hoặc nhập lớp mới ở trên.</p></section>`;
+    if (!st.length && !o.selfReg) return `<section class="box"><h3>Lớp chưa có sinh viên</h3><div class="gv-two">
+      <div class="gv-opt"><b>Đã có danh sách</b><p class="hint">Chọn file Excel hoặc dán MSSV + họ tên.</p><button class="btn sm pri" data-tab="list">Nhập danh sách lớp</button></div>
+      <div class="gv-opt"><b>Chưa có danh sách</b><p class="hint">Buổi đầu chiếu QR, sinh viên tự điền MSSV + họ tên và được điểm danh luôn. Có danh sách thật thì đối chiếu sau.</p><button class="btn sm" data-act="selfOn">Cho sinh viên tự điền</button></div></div></section>`;
     if (!ss.length) return `<section class="box"><p>Lớp chưa có buổi học nào. Thêm ngày ở tab <b>Cài đặt lớp & link</b>.</p></section>`;
     const lv = liveOpen() && S.live.k === k ? S.live.phase : '';
     return `<section class="box">
       <div class="gv-tool">
         <b>Buổi ${k + 1} · ${wday(ss[k])} ${fmtD(ss[k])}${ss[k] === dd.todayISO() ? ' <span class="pill ok">hôm nay</span>' : ''}</b>
         <button class="btn sm" data-act="allC">✓ Ô trống → Có mặt</button>
+        <button class="btn sm" data-act="allV" title="Sau khi đóng QR: bạn nào chưa quét thì ghi Vắng">✗ Ô trống → Vắng</button>
         ${o.early ? `<button class="btn sm pri" data-act="live" data-ph="dau">📽 QR đầu giờ ★${lv === 'dau' ? ' · đang mở' : ''}</button><button class="btn sm" data-act="live" data-ph="cuoi">📽 QR cuối giờ${lv === 'cuoi' ? ' · đang mở' : ''}</button>`
           : `<button class="btn sm pri" data-act="live" data-ph="one">📽 Mở QR điểm danh${lv === 'one' ? ' · đang mở' : ''}</button>`}
         <span style="flex:1"></span>
@@ -190,6 +268,7 @@ export function mountGiaoVu(host, opts = {}) {
         <button class="btn sm${S.push ? ' pri' : ''}" data-act="push">→ Đổ sang Phòng Hội Đồng</button>
       </div>
       ${S.push ? pushBox() : ''}
+      ${!st.length ? '<div class="gv-note" style="margin-bottom:12px"><b>Lớp chưa có danh sách.</b> Mở QR, sinh viên quét rồi tự điền MSSV + họ tên, tên sẽ hiện dần ở bảng dưới.</div>' : S.regs.length ? `<div class="gv-note" style="margin-bottom:12px"><b>${S.regs.length} bạn tự điền tên</b>, chưa đối chiếu với danh sách chính thức. <button class="btn sm" data-tab="list">Đối chiếu</button></div>` : ''}
       ${legend(o)}
       <p class="hint" style="margin:-2px 0 10px">Bấm ô để đổi: · → ✓ → ${o.late ? 'T → ' : ''}✗ → ${o.leave ? 'P → ' : ''}·${o.early ? '. Bấm ☆ phía trên để bật/tắt đầu giờ' : ''}. Bấm tiêu đề cột để chọn buổi.</p>
       <div class="gv-gwrap"><table class="gv-g">
@@ -214,6 +293,144 @@ export function mountGiaoVu(host, opts = {}) {
       <button class="btn pri sm" type="submit">Đổ điểm</button>
       <span class="hint">Ghi đè cột đó trong hồ sơ điểm lớp ${esc(g.name)} ở Phòng Hội Đồng. Chuyên cần thang 10 = số buổi có mặt / số buổi đã điểm danh × 10${o.late && o.lateRule ? ` (cứ ${o.lateRule} lần trễ tính 1 vắng)` : ''}.</span>
     </form>`;
+  }
+
+  /* ---------- v146: danh sách lớp, tự điền và đối chiếu ---------- */
+  const missBox = () => `<div class="gv-banner"><b>Chưa chạy <code>supabase/migration_v146_tu_dien_va_nhom.sql</code>.</b> Mở Supabase → SQL Editor, dán file đó và bấm Run, rồi tải lại trang.</div>`;
+  function official() { // danh sách đang có + file vừa dán
+    const cur = inClass(), by = new Set(cur.map((s) => dd.keyMssv(s.mssv))), file = parsePeople(S.offText), add = file.filter((p) => !by.has(dd.keyMssv(p.mssv)));
+    return { cur, file, add, all: cur.concat(add) };
+  }
+  const near = (a, b) => { const x = dd.norm(a).split(' '), y = new Set(dd.norm(b).split(' ')); return x.filter((w) => y.has(w)).length >= Math.ceil(Math.max(x.length, y.size) / 2); };
+  const willDo = (kind, x) => (S.offOk.has(x.r.id) ? true : S.offSkip.has(x.r.id) ? false : kind === 'typo' || near(x.r.name, x.o.name));
+  function offPreview() {
+    const O = official(); if (S.offText.trim() && !O.file.length) return '<p class="hint" style="margin:0">Chưa đọc được dòng nào. Mỗi dòng cần có MSSV và họ tên.</p>';
+    if (!O.file.length && !(O.cur.length && S.regs.length)) return S.regs.length ? '<p class="hint" style="margin:0">Chọn file hoặc dán danh sách chính thức để bắt đầu đối chiếu.</p>' : '';
+    const M = dd.matchRegs(S.regs, O.all); M.absent = M.absent.filter((o) => !(o.id && Object.values(S.mm[o.id] || {}).some((c) => c.cg || c.dg))); // bạn đã có dấu thì không tính là chưa điền
+    const names = (l, f) => l.slice(0, 60).map(f).join('') + (l.length > 60 ? `<div class="hint">… và ${l.length - 60} bạn nữa</div>` : '');
+    const row = (a, b) => `<div class="gv-vrow"><span>${a}</span><span class="mono hint">${b}</span></div>`;
+    const pick = (kind, x) => `<label class="gv-vrow gv-pk"><input type="checkbox" data-mt="${esc(x.r.id)}" ${willDo(kind, x) ? 'checked' : ''}><span><b>${esc(x.o.name)}</b> <span class="mono">${esc(x.o.mssv)}</span><small>bạn ấy điền: ${esc(x.r.name)} · <span class="mono">${esc(x.r.mssv)}</span></small></span></label>`;
+    const gone = O.file.length ? O.cur.filter((s) => !O.file.some((p) => dd.keyMssv(p.mssv) === dd.keyMssv(s.mssv))) : [];
+    const col = (cls, t, n, body, hint) => (n ? `<div class="gv-vcol"><h4>${t} <span class="pill ${cls}">${n}</span></h4>${hint ? `<p class="hint" style="margin:0 0 6px">${hint}</p>` : ''}${body}</div>` : '');
+    const nPick = [...M.rename.filter((x) => willDo('rename', x)), ...M.typo.filter((x) => willDo('typo', x))].length, nm = M.exact.length + nPick;
+    return `${O.file.length ? `<div class="gv-note" style="margin-bottom:12px">Đọc được <b>${O.file.length} sinh viên</b>: ${O.add.length ? `<b>${O.add.length}</b> bạn mới sẽ thêm vào lớp` : 'không có bạn nào mới'}${O.file.length - O.add.length ? `, ${O.file.length - O.add.length} bạn đã có sẵn` : ''}.</div>` : ''}
+      <div class="gv-vis">
+        ${col('ok', 'Khớp hoàn toàn', M.exact.length, names(M.exact, (x) => row(esc(x.o.name), esc(x.o.mssv))))}
+        ${col('warn', 'Cùng MSSV, khác tên', M.rename.length, M.rename.map((x) => pick('rename', x)).join(''), 'Tick thì ghép, lớp dùng tên trong danh sách chính thức.')}
+        ${col('warn', 'Cùng tên, lệch MSSV', M.typo.length, M.typo.map((x) => pick('typo', x)).join(''), 'Có thể gõ nhầm MSSV. Tick thì ghép.')}
+        ${S.regs.length ? col('bad', 'Có trong danh sách, chưa điền', M.absent.length, names(M.absent, (o) => row(esc(o.name), esc(o.mssv))), 'Có thể vắng buổi đó.') : ''}
+        ${col('bad', 'Tự điền, không có trong danh sách', M.extra.length, names(M.extra, (x) => row(esc(x.name), esc(x.mssv))), 'Giữ nguyên ở mục bên trên để bạn quyết từng người.')}
+        ${col('warn', 'Có trong lớp, không có trong file', gone.length, names(gone, (s) => row(esc(s.name), esc(s.mssv))), 'Không tự xoá. Muốn bỏ thì xoá ở Phòng Hội Đồng.')}
+      </div>
+      ${O.add.length || nm ? `<div class="acts" style="margin-top:12px"><button class="btn pri" data-act="offApply"${S.busy ? ' disabled' : ''}>${[O.add.length ? `Thêm ${O.add.length} bạn vào lớp` : '', nm ? `${O.add.length ? 'ghép' : 'Ghép'} ${nm} bạn tự điền` : ''].filter(Boolean).join(', ')}</button></div>` : ''}`;
+  }
+  async function applyOfficial() {
+    if (S.busy) return; S.busy = true; setSave('Đang lưu…');
+    try {
+      const O = official(); let added = 0;
+      if (O.add.length) await editBook((g) => {
+        const has = new Set(g.students.map((s) => dd.keyMssv(s.mssv))), was = g.students.length; if (was) freezeStt(g.students);
+        O.add.forEach((p) => { if (has.has(dd.keyMssv(p.mssv))) return; has.add(dd.keyMssv(p.mssv)); g.students.push({ id: uid(), mssv: p.mssv, name: p.name, group: '', ...(!was && p.stt ? { stt: p.stt } : {}) }); added++; });
+      });
+      const M = dd.matchRegs(S.regs, inClass()), list = [...M.exact, ...M.rename.filter((x) => willDo('rename', x)), ...M.typo.filter((x) => willDo('typo', x))];
+      await doMerge(list); S.offText = ''; S.offSkip.clear(); S.offOk.clear(); setSave('Đã lưu');
+      toast(`${added ? `Đã thêm ${added} bạn vào lớp. ` : ''}${list.length ? `Đã ghép ${list.length} bạn tự điền, dấu điểm danh giữ nguyên. ` : ''}${S.regs.length ? `Còn ${S.regs.length} bạn cần xem.` : ''}`);
+    } catch (e) { setSave('Lỗi lưu', true); toast(e.message); }
+    S.busy = false; render();
+  }
+  async function takeRegs(ids) { // nhận bạn tự điền vào danh sách chính thức
+    if (S.busy || !ids.length) return; S.busy = true; setSave('Đang lưu…');
+    try {
+      const list = S.regs.filter((x) => ids.includes(x.id));
+      await editBook((g) => { const has = new Set(g.students.map((s) => dd.keyMssv(s.mssv))); if (g.students.length) freezeStt(g.students); list.forEach((p) => { if (!has.has(dd.keyMssv(p.mssv))) g.students.push({ id: uid(), mssv: p.mssv, name: p.name, group: '' }); }); });
+      await doMerge(dd.matchRegs(list, inClass()).exact); setSave('Đã lưu'); toast(`Đã nhận ${list.length} bạn vào danh sách lớp.`);
+    } catch (e) { setSave('Lỗi lưu', true); toast(e.message); }
+    S.busy = false; render();
+  }
+  function listTab() {
+    const o = opt(), n = inClass().length, ss = sess(), by = new Set(inClass().map((s) => dd.keyMssv(s.mssv)));
+    const t = (iso) => new Date(iso).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    return `${S.xMiss ? missBox() : `<section class="box"><h3><span>Sinh viên tự điền <small>${S.regs.length ? `${S.regs.length} bạn chưa đối chiếu` : 'chưa có bạn nào cần đối chiếu'}</small></span>${S.regs.length ? `<button class="btn sm" data-act="regAll">Nhận tất cả vào lớp</button>` : ''}</h3>
+      <label class="gv-sw" style="margin-bottom:12px"><input type="checkbox" class="gv-tg" data-opt="selfReg" ${o.selfReg ? 'checked' : ''}><span><b>Cho sinh viên tự điền tên khi quét QR</b><span class="hint">Dùng cho buổi đầu chưa có danh sách. Bạn nào chưa có tên trong lớp thì quét QR điểm danh, điền MSSV + họ tên và được điểm danh luôn. Có danh sách thật rồi thì tắt đi.</span></span></label>
+      ${S.regs.length ? `<div class="gv-regs">${S.regs.map((x) => `<div class="gv-vrow"><span><b>${esc(x.name)}</b> <span class="mono hint">${esc(x.mssv)}</span><small>buổi ${x.k + 1}${ss[x.k] ? ' · ' + fmtD(ss[x.k]) : ''} · điền lúc ${t(x.created_at)}</small></span><span class="acts">${by.has(dd.keyMssv(x.mssv)) ? '<span class="pill warn">MSSV đã có tên khác</span>' : `<button class="btn sm" data-reg="take" data-id="${esc(x.id)}">Nhận vào lớp</button>`}
+        ${n ? `<select class="in" data-regto="${esc(x.id)}" aria-label="Ghép ${esc(x.name)} với sinh viên trong danh sách"><option value="">Ghép với…</option>${inClass().map((s) => `<option value="${esc(s.id)}">${esc(s.name)} · ${esc(s.mssv || '')}</option>`).join('')}</select>` : ''}<button class="btn sm ghost" data-reg="drop" data-id="${esc(x.id)}">Xoá</button></span></div>`).join('')}</div>` : ''}</section>`}
+    <section class="box"><h3>${S.regs.length ? 'Đối chiếu với danh sách chính thức' : 'Nhập danh sách chính thức'} <small>lớp đang có ${n} sinh viên · chỉ cần MSSV và Họ tên, chưa có nhóm cũng được</small></h3>
+      <div style="display:grid;gap:12px"><label class="lab">File Excel (.xlsx, .csv)<input class="in" type="file" id="gv_offFile" accept=".xlsx,.xls,.csv"></label>
+      <label class="lab">…hoặc dán danh sách (mỗi dòng: MSSV, Họ tên)<textarea class="in mono" id="gv_offText" rows="5" placeholder="2273010002	Trần Thị Mai Anh">${esc(S.offText)}</textarea></label>
+      <div id="gv_offPrev"></div></div>
+      <p class="hint" style="margin:10px 0 0">Sửa tên, xoá sinh viên ở <a href="#council" data-go-council="1" style="color:var(--info)">Phòng Hội Đồng</a>.</p></section>`;
+  }
+
+  /* ---------- v146: nhóm ---------- */
+  const nat = (a, b) => a.localeCompare(b, 'vi', { numeric: true, sensitivity: 'base' });
+  function groupMap() {
+    const o = opt(), m = new Map(); for (let i = 1; i <= (+o.grpN || 0); i++) m.set('Nhóm ' + i, []);
+    const none = []; studs().forEach((s) => { const g = grpOf(s); if (!g) none.push(s); else { if (!m.has(g)) m.set(g, []); m.get(g).push(s); } });
+    return { list: [...m.entries()].sort((a, b) => nat(a[0], b[0])), none };
+  }
+  const grpDiff = () => inClass().filter((s) => S.grp[s.id] && S.grp[s.id].grp !== String(s.group || '').trim());
+  function groupsTab() {
+    if (S.xMiss) return missBox();
+    const o = opt(), G = groupMap(), st = studs(), df = grpDiff().length, labels = G.list.map((x) => x[0]), tmp = temps().length;
+    const mv = (s) => `<select class="in gv-mv" data-gmv="${esc(s.id)}" aria-label="Chuyển nhóm cho ${esc(s.name)}"><option value="">${grpOf(s) ? '⇄' : 'Xếp vào…'}</option>${labels.filter((l) => l !== grpOf(s)).map((l) => `<option value="g:${esc(l)}">${esc(l)}</option>`).join('')}<option value="new">＋ Nhóm mới</option>${grpOf(s) ? '<option value="out">Bỏ khỏi nhóm</option>' : ''}</select>`;
+    const person = (s) => `<div class="gv-vrow"><span>${esc(s.name)}${S.grp[s.id] && S.grp[s.id].by_sv ? ' <em class="gv-tmp" title="Sinh viên tự chọn">tự chọn</em>' : ''}<small class="mono">${esc(s.mssv || '')}</small></span>${mv(s)}</div>`;
+    return `<section class="box"><h3>Sinh viên tự đăng ký nhóm <small>Quét QR, nhập MSSV + họ tên, chọn nhóm còn chỗ</small></h3>
+      <div class="gv-share"><div class="gv-qr" id="gv_grpQR"></div><div style="display:grid;gap:10px;min-width:0">
+        <label class="gv-sw"><input type="checkbox" class="gv-tg" data-opt="grpOpen" ${o.grpOpen ? 'checked' : ''}><span><b>${o.grpOpen ? 'Đang mở đăng ký' : 'Mở đăng ký nhóm'}</b><span class="hint">${o.grpOpen ? 'Sinh viên vào nhóm, đổi nhóm được cho tới khi bạn tắt hoặc chốt.' : 'Tắt thì sinh viên chỉ xem được nhóm của mình.'}</span></span></label>
+        <div class="gv-sub">Số nhóm <input class="in mono" type="number" data-num="grpN" value="${+o.grpN || 0}" min="0" max="60"> tối đa <input class="in mono" type="number" data-num="grpMax" value="${+o.grpMax || 5}" min="1" max="60"> bạn / nhóm ${+o.grpN && o.grpN * o.grpMax < st.length ? `<span class="pill warn">chỉ đủ chỗ cho ${o.grpN * o.grpMax}/${st.length} bạn</span>` : ''}</div>
+        <div class="acts"><button class="btn sm pri" data-act="grpProj">📽 Chiếu QR đăng ký nhóm</button><button class="btn sm" data-act="grpLink">Sao chép link</button></div>
+      </div></div></section>
+    <section class="box"><div class="gv-tool"><b>${G.list.filter((x) => x[1].length).length} nhóm · ${st.length - G.none.length}/${st.length} bạn đã có nhóm</b>
+        <button class="btn sm" data-act="grpRnd"${G.none.length ? '' : ' disabled'}>🎲 Xếp ngẫu nhiên ${G.none.length} bạn còn lại</button><span style="flex:1"></span>
+        <button class="btn sm" data-act="grpXlsx">⬇ Xuất Excel</button>${df ? '<button class="btn sm ghost" data-act="grpUndo">Bỏ thay đổi</button>' : ''}<button class="btn sm pri" data-act="grpCommit"${df && !S.busy ? '' : ' disabled'}>✓ Chốt nhóm sang Phòng Hội Đồng${df ? ` (${df})` : ''}</button></div>
+      <p class="hint" style="margin:-2px 0 12px">${df ? `${df} bạn vừa được xếp hoặc tự chọn nhóm, <b>chưa chốt</b>. Chốt xong Phòng Hội Đồng mới thấy nhóm mới.` : 'Nhóm ở đây đang giống Phòng Hội Đồng.'}${tmp ? ` ${tmp} bạn tự điền chưa đối chiếu sẽ chốt được sau khi vào danh sách lớp.` : ''}</p>
+      <div class="gv-gcards">${G.none.length ? `<div class="gv-vcol none"><h4>Chưa có nhóm <span class="pill bad">${G.none.length}</span></h4>${G.none.map(person).join('')}</div>` : ''}
+      ${G.list.map(([l, m]) => `<div class="gv-vcol"><h4>${esc(l)} <span class="pill ${m.length > o.grpMax ? 'warn' : m.length ? 'ok' : ''}">${m.length}/${o.grpMax}</span></h4>${m.map(person).join('') || '<p class="hint" style="margin:0">Còn trống</p>'}</div>`).join('')}</div>
+      ${!st.length ? '<p class="hint">Lớp chưa có sinh viên. Nhập danh sách trước.</p>' : ''}</section>`;
+  }
+  async function putGroups(rows) {
+    S.xv++; rows.forEach((x) => { S.grp[x.sid] = { sid: x.sid, grp: x.grp, by_sv: false }; }); render(); setSave('Đang lưu…');
+    try { await dd.setGroups(S.gid, rows); S.xv++; setSave('Đã lưu'); } catch (e) { setSave('Lỗi lưu', true); toast(e.message); S.xv++; await loadX().catch(() => {}); render(); }
+  }
+  function randomGroups() {
+    const o = opt(), G = groupMap(), pool = [...G.none]; if (!pool.length) return;
+    if (!G.list.length) { const n = Math.max(1, Math.ceil(pool.length / (o.grpMax || 5))); for (let i = 1; i <= n; i++) G.list.push(['Nhóm ' + i, []]); setOpt({ grpN: n }).catch(() => {}); }
+    for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+    const cnt = G.list.map(([l, m]) => ({ l, n: m.length })), rows = pool.map((s) => { cnt.sort((a, b) => a.n - b.n || nat(a.l, b.l)); cnt[0].n++; return { sid: s.id, grp: cnt[0].l }; });
+    putGroups(rows); const mx = Math.max(...cnt.map((c) => c.n)); toast(`Đã xếp ${rows.length} bạn.${mx > o.grpMax ? ` Không đủ chỗ nên có nhóm ${mx} bạn.` : ''}`);
+  }
+  async function commitGroups() {
+    if (S.busy) return; S.busy = true; setSave('Đang lưu…');
+    try {
+      if (opt().grpOpen) await setOpt({ grpOpen: false }); // đóng trước để không ai đổi trong lúc chốt
+      S.xv++; await loadX(); const ids = grpDiff().map((s) => s.id);
+      if (ids.length) {
+        if (hasScore(gb())) await hd.backupNow(S.gid).catch((e) => { if (!e.missing) throw e; });
+        await editBook((g) => {
+          const ch = g.students.filter((s) => S.grp[s.id] && S.grp[s.id].grp !== String(s.group || '').trim()); ch.forEach((s) => { s.group = S.grp[s.id].grp; });
+          const cs = new Set(ch.map((s) => s.id)); // cả nhóm chung ngày thuyết trình
+          g.asm.forEach((A) => { if (A.type !== 'rubric' || !A.sdate) return; ch.forEach((s) => { const mate = s.group && g.students.find((x) => !cs.has(x.id) && String(x.group || '').trim() === s.group && A.sdate[x.id]); if (mate) A.sdate[s.id] = A.sdate[mate.id]; }); });
+        });
+      }
+      await dd.clearGroups(S.gid, inClass().filter((s) => S.grp[s.id]).map((s) => s.id)); S.xv++; await loadX(); setSave('Đã lưu');
+      toast(`Đã chốt nhóm cho ${ids.length} bạn sang Phòng Hội Đồng và đóng đăng ký.`);
+    } catch (e) { setSave('Chưa chốt', true); toast(e.message); }
+    S.busy = false; render(); paintProj();
+  }
+  async function groupsXlsx() {
+    const X = await import('xlsx'), g = gb(), no = classStt(studs()), rows = studs().map((s, i) => [no[i], s.mssv || '', s.name, grpOf(s)]).sort((a, b) => (!a[3] - !b[3]) || nat(a[3], b[3]) || a[0] - b[0]);
+    const ws = X.utils.aoa_to_sheet([['STT', 'MSSV', 'Họ tên', 'Nhóm'], ...rows]); ws['!cols'] = [{ wch: 5 }, { wch: 13 }, { wch: 30 }, { wch: 10 }];
+    const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, 'Nhom'); X.writeFile(wb, `Nhom ${(g.name || 'lop').replace(/[\\/:*?"<>|]/g, '')}.xlsx`);
+  }
+  function groupProj() {
+    const G = groupMap(), o = opt(), n = studs().length, fresh = projEl.hidden || !q('#gv_gpqr');
+    const right = `<div class="gv-pjk">${esc(gb().name)} · ĐĂNG KÝ NHÓM</div><h2>Quét để chọn nhóm</h2><div class="hint">Nhập MSSV + họ tên rồi bấm vào nhóm còn chỗ, tối đa ${o.grpMax} bạn mỗi nhóm</div>
+      <div class="gv-pjn"><div><b>${n - G.none.length}</b><span>/${n}</span><div class="hint">đã có nhóm</div></div></div>
+      <div class="gv-pjg">${G.list.map(([l, m]) => `<div class="${m.length >= o.grpMax ? 'full' : ''}"><b>${esc(l)}</b><span>${m.length >= o.grpMax ? 'Đủ' : `${m.length}/${o.grpMax}`}</span></div>`).join('')}</div>
+      <div class="acts"><button class="btn sm danger" data-act="grpClose">Đóng đăng ký</button></div>`;
+    projEl.hidden = false;
+    if (fresh) { projEl.innerHTML = `<div class="gv-pj"><button class="btn sm gv-pjx" data-act="grpHide">✕ Thu nhỏ</button><div class="gv-pjq" id="gv_gpqr"></div><div class="gv-pjt" id="gv_gpr"></div></div>`; qrInto(q('#gv_gpqr'), grpURL(), Math.min(380, Math.floor(innerWidth * 0.42))); }
+    q('#gv_gpr').innerHTML = right;
   }
 
   function leaveTab() {
@@ -263,13 +480,19 @@ export function mountGiaoVu(host, opts = {}) {
       <div class="gv-share"><div class="gv-qr" id="gv_shareQR"></div><div style="display:grid;gap:8px;min-width:0">
         <code class="mono" style="font-size:15px;color:var(--info);word-break:break-all">${esc(shareURL())}</code>
         <div class="acts"><button class="btn sm" data-act="copyLink">Sao chép link</button><a class="btn sm" href="${esc(shareURL(S.gid))}" target="_blank" rel="noopener">Mở thử trang sinh viên ↗</a></div>
-        <p class="hint" style="margin:0">Danh sách sinh viên sửa ở <a href="#council" data-go-council="1" style="color:var(--info)">Phòng Hội Đồng</a>. Sinh viên học nhiều lớp sẽ thấy tab để chuyển lớp.</p>
+        <p class="hint" style="margin:0">Nhập danh sách ở tab Danh sách lớp. Sinh viên học nhiều lớp sẽ thấy tab để chuyển lớp.</p>
       </div></div></section>
-    <section class="box"><h3>Tắt điểm danh lớp này <small>Xoá mọi dấu điểm danh, phiếu xin nghỉ, lượt vào xem của lớp. Danh sách lớp ở Phòng Hội Đồng giữ nguyên.</small></h3><button class="btn sm danger" data-act="disable">Tắt và xoá dữ liệu điểm danh</button></section>`;
+    <section class="box"><h3>Tắt điểm danh lớp này <small>Xoá mọi dấu điểm danh, phiếu xin nghỉ, lượt vào xem, bạn tự điền chưa đối chiếu. Danh sách lớp ở Phòng Hội Đồng giữ nguyên. Muốn xoá hẳn lớp thì bấm 🗑 Xoá lớp ở trên.</small></h3><button class="btn sm danger" data-act="disable">Tắt và xoá dữ liệu điểm danh</button></section>`;
   }
 
   /* ---------- nhập danh sách lớp → tạo hồ sơ lớp mới (dùng chung Phòng Hội Đồng) ---------- */
+  const fixMssv = (x) => String(x || '').replace(/\s+/g, '');
   function parsePeople(txt) {
+    // v146: có cột rõ ràng (Excel) thì đọc theo tiêu đề, gộp đúng "Họ và tên lót" + "Tên"
+    const lines = String(txt || '').split(/\r?\n/); if (lines.some((l) => l.includes('\t'))) {
+      const R = readRoster(lines.map((l) => l.split('\t'))), ok = R.rows.filter((x) => /^[A-Za-z]{0,3}\d{6,12}$/.test(fixMssv(x[0])) && /\p{L}.*\s.*\p{L}/u.test(x[1]));
+      if (ok.length && ok.length >= lines.filter((l) => /\d{6,12}/.test(l)).length * 0.8) return ok.map((x) => ({ mssv: fixMssv(x[0]), name: x[1].replace(/\s+/g, ' ').trim(), stt: R.hasStt ? x[2] : null }));
+    }
     const out = [], seen = new Set();
     String(txt || '').split(/\r?\n/).forEach((l) => {
       const m = l.match(/([A-Za-z]{0,3}\d{6,12})/); if (!m) return;
@@ -280,13 +503,13 @@ export function mountGiaoVu(host, opts = {}) {
     return out;
   }
   function importPreview() {
-    const p = parsePeople(S.impText); if (!p.length) return '<p class="hint" style="margin:0">Dán danh sách hoặc chọn file để xem trước.</p>';
+    const p = parsePeople(S.impText); if (!p.length) return '<div class="gv-note"><b>Chưa có danh sách?</b> Cứ để trống rồi tạo lớp. Buổi đầu mở QR, sinh viên tự điền MSSV + họ tên, có danh sách thật thì đối chiếu sau.</div>';
     const all = new Map(); S.gbs.forEach((g) => (g.students || []).forEach((s) => { if (s.mssv) all.set(s.mssv, (all.get(s.mssv) || 0) + 1); }));
     const multi = p.filter((x) => all.has(x.mssv));
     return `<div class="gv-note"><b>${p.length} sinh viên</b>, ví dụ ${p.slice(0, 3).map((x) => esc(x.name)).join(', ')}… ${multi.length ? `<b>${multi.length}</b> bạn đã có ở lớp khác, khi đăng nhập sẽ thấy thêm lớp này.` : ''}</div>`;
   }
   function importBox() {
-    return `<section class="box"><h3>Nhập danh sách lớp <small>Tạo lớp mới dùng chung cho Phòng Giáo Vụ và Phòng Hội Đồng · cột MSSV + Họ tên</small></h3>
+    return `<section class="box"><h3>Nhập danh sách lớp <small>Tạo lớp mới dùng chung cho Phòng Giáo Vụ và Phòng Hội Đồng · cột MSSV + Họ tên, chưa có nhóm cũng được</small></h3>
       <form id="gv_imp" style="display:grid;gap:12px">
         <div class="gv-form">
           <label class="lab">Tên lớp<input class="in" name="name" required placeholder="VD: MKT-K18-03"></label>
@@ -346,6 +569,7 @@ export function mountGiaoVu(host, opts = {}) {
       .map((m) => `<div><span>${esc((by.get(m.sid) || {}).name || '')}</span><span>${L.phase === 'dau' ? '★' : m.cg === 'T' ? 'Trễ' : '✓'} · ${new Date(m.updated_at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span></div>`).join('');
   }
   function paintProj() {
+    if (S.gproj && ddc()) { groupProj(); return; }
     if (!S.proj || !liveOpen()) { projEl.hidden = true; projEl.innerHTML = ''; return; }
     const L = S.live, g = gb(), ss = sess();
     projEl.hidden = false;
@@ -355,18 +579,18 @@ export function mountGiaoVu(host, opts = {}) {
       <div class="gv-pjt">
         <div class="gv-pjk">${esc(g.name)} · BUỔI ${L.k + 1}${ss[L.k] ? ' · ' + fmtD(ss[L.k]) : ''}</div>
         <h2>${L.phase === 'dau' ? 'Điểm danh đầu giờ ★' : L.phase === 'cuoi' ? 'Điểm danh cuối giờ' : 'Quét để điểm danh'}</h2>
-        <div class="hint">Hoặc vào <span class="mono" style="color:var(--info)">${esc(location.host)}/diem-danh</span> và nhập mã</div>
+        <div class="hint">${opt().selfReg ? '<b style="color:var(--fg)">Lần đầu vào lớp? Quét QR rồi điền MSSV + họ tên đầy đủ có dấu.</b> Đã có tên trong lớp thì' : 'Hoặc'} vào <span class="mono" style="color:var(--info)">${esc(location.host)}/diem-danh</span> và nhập mã</div>
         <div class="gv-code" id="gv_code">····</div>
         <div class="gv-bar"><i id="gv_bar"></i></div>
         <div class="hint">Mã đổi mỗi 20 giây, chụp màn hình gửi bạn sẽ không dùng được</div>
-        <div class="gv-pjn"><div><b id="gv_pjn">${projCount()}</b><span>/${studs().length}</span><div class="hint">đã điểm danh</div></div><div><b class="mono" id="gv_left">--:--</b><div class="hint" id="gv_leftL"></div></div></div>
+        <div class="gv-pjn"><div><b id="gv_pjn">${projCount()}</b><span id="gv_pjt">/${studs().length}</span><div class="hint">đã điểm danh</div></div><div><b class="mono" id="gv_left">--:--</b><div class="hint" id="gv_leftL"></div></div></div>
         <div class="gv-feed" id="gv_feed">${feedHTML()}</div>
         <div class="acts">${L.phase !== 'cuoi' ? '<button class="btn sm" data-act="liveEnd">⏹ Hết giờ ngay</button>' : ''}<button class="btn sm danger" data-act="liveClose">Đóng điểm danh</button></div>
       </div></div>`;
     S.w = -1; projTick();
   }
   async function projTick() {
-    if (!S.proj || !liveOpen() || projEl.hidden) return;
+    if (!S.proj || S.gproj || !liveOpen() || projEl.hidden) return;
     const now = Date.now() + S.offset, w = dd.winOf(now), L = S.live;
     const left = Math.max(0, new Date(L.until).getTime() - now);
     const lf = q('#gv_left'), ll = q('#gv_leftL'), bar = q('#gv_bar');
@@ -411,6 +635,11 @@ export function mountGiaoVu(host, opts = {}) {
       paintRow(sid); if (+(t.dataset.cg ?? t.dataset.eg) === S.sel) paintHead();
       return;
     }
+    if (t.dataset.reg) {
+      const id = t.dataset.id; if (t.dataset.reg === 'take') { takeRegs([id]); return; }
+      if (!arm(t, 'Xoá cả dấu điểm danh?')) return;
+      dd.dropReg(S.gid, id).then(() => { S.xv++; S.regs = S.regs.filter((x) => x.id !== id); delete S.mm[id]; toast('Đã xoá.'); render(); }).catch((er) => toast(er.message)); return;
+    }
     if (t.dataset.lv) { onLeave(t.dataset.lv, t.dataset.id); return; }
     if (t.dataset.rmses != null) {
       const i = +t.dataset.rmses, n = Object.values(S.mm).filter((m) => m[i] && (m[i].cg || m[i].dg)).length;
@@ -421,6 +650,32 @@ export function mountGiaoVu(host, opts = {}) {
     e.preventDefault();
     if (a === 'imp') { S.imp = !S.imp; render(); }
     else if (a === 'reload') { const g = S.gid; init().then(() => { if (g) toast('Đã làm mới.'); }); }
+    else if (a === 'delAsk') {
+      S.del = S.gid; S.canRestore = null; render(); root.querySelector('.gv-del')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      hd.lockStatus().then(() => { S.canRestore = true; render(); }).catch((er) => { S.canRestore = er.missing ? false : null; if (!er.missing) { S.del = null; toast(er.message); } render(); });
+    }
+    else if (a === 'delNo') { S.del = null; render(); }
+    else if (a === 'delYes') deleteClass();
+    else if (a === 'selfOn') setOpt({ selfReg: true }).then(() => { toast('Đã bật. Bấm “Mở QR điểm danh” để chiếu lên lớp.'); render(); }).catch(() => {});
+    else if (a === 'regAll') takeRegs(temps().map((x) => x.id));
+    else if (a === 'offApply') applyOfficial();
+    else if (a === 'grpProj') {
+      const o = opt(), p = {}; if (!o.grpOpen) p.grpOpen = true; if (!+o.grpN) p.grpN = defN();
+      (Object.keys(p).length ? setOpt(p) : Promise.resolve()).then(() => { S.gproj = true; render(); paintProj(); }).catch(() => {});
+    }
+    else if (a === 'grpHide') { S.gproj = false; projEl.hidden = true; projEl.innerHTML = ''; paintProj(); render(); }
+    else if (a === 'grpClose') setOpt({ grpOpen: false }).then(() => { S.gproj = false; projEl.hidden = true; projEl.innerHTML = ''; toast('Đã đóng đăng ký nhóm. Xem lại rồi bấm Chốt.'); render(); }).catch(() => {});
+    else if (a === 'grpLink') { navigator.clipboard?.writeText(grpURL()).then(() => toast('Đã sao chép link đăng ký nhóm.')).catch(() => toast(grpURL())); }
+    else if (a === 'grpRnd') randomGroups();
+    else if (a === 'grpXlsx') groupsXlsx().catch((er) => toast(er.message));
+    else if (a === 'grpUndo') { if (!arm(t, 'Bấm lần nữa để bỏ')) return; dd.clearGroups(S.gid, Object.keys(S.grp)).then(() => { S.xv++; S.grp = {}; toast('Đã trả về nhóm đang có ở Phòng Hội Đồng.'); render(); }).catch((er) => toast(er.message)); }
+    else if (a === 'grpCommit') { if (hasScore(gb()) && !arm(t, 'Lớp đã có điểm, đổi nhóm sẽ đổi điểm nhóm. Bấm lần nữa')) return; commitGroups(); }
+    else if (a === 'allV') {
+      if (liveOpen() && S.live.k === S.sel && !arm(t, 'QR đang mở, vẫn ghi Vắng?')) return;
+      const k = S.sel, rows = []; studs().forEach((s) => { if (!cell(s.id, k).cg) { setCell(s.id, k, { cg: 'V', dg: false }); rows.push({ gid: S.gid, sid: s.id, k, cg: 'V', dg: false }); } });
+      setSave('Đang lưu…'); dd.setMarks(rows).then(() => setSave('Đã lưu')).catch((er) => { setSave('Lỗi lưu', true); toast(er.message); });
+      toast(`Đã ghi Vắng cho ${rows.length} ô trống của buổi ${k + 1}.`); render();
+    }
     else if (a === 'allC') {
       const k = S.sel, rows = [];
       studs().forEach((s) => { if (!cell(s.id, k).cg) { setCell(s.id, k, { cg: 'C' }); rows.push({ gid: S.gid, sid: s.id, k, cg: 'C', dg: cell(s.id, k).dg }); } });
@@ -432,7 +687,7 @@ export function mountGiaoVu(host, opts = {}) {
     else if (a === 'projHide') { S.proj = false; paintProj(); }
     else if (a === 'liveEnd') { dd.endLive(S.gid, false).then((r) => { S.live.until = r.now; toast('Đã hết giờ. Quét bây giờ không còn đúng giờ.'); projTick(); }).catch((er) => toast(er.message)); }
     else if (a === 'liveClose') {
-      dd.endLive(S.gid, true).then(() => { const k = S.live.k; S.live.closed = true; S.proj = false; paintProj(); const left = studs().filter((s) => !cell(s.id, k).cg).length; toast(`Đã đóng điểm danh.${left ? ` Còn ${left} bạn chưa có dấu, bạn đánh tay nhé.` : ''}`); render(); }).catch((er) => toast(er.message));
+      dd.endLive(S.gid, true).then(() => { const k = S.live.k; S.live.closed = true; S.proj = false; paintProj(); const left = studs().filter((s) => !cell(s.id, k).cg).length; toast(`Đã đóng điểm danh.${left ? ` Còn ${left} bạn chưa có dấu: đánh tay, hoặc bấm “Ô trống → Vắng”.` : ''}`); render(); }).catch((er) => toast(er.message));
     }
     else if (a === 'xlsx') exportXlsx().catch((er) => toast(er.message));
     else if (a === 'push') { S.push = !S.push; render(); }
@@ -443,6 +698,7 @@ export function mountGiaoVu(host, opts = {}) {
       dd.deleteDD(S.gid).then(() => { delete S.dd[S.gid]; S.data = null; S.mm = {}; S.tab = 'grid'; toast('Đã tắt điểm danh lớp này.'); render(); }).catch((er) => toast(er.message));
     }
   }
+  const defN = () => Math.max(1, Math.ceil(studs().length / (+opt().grpMax || 5)) || 8);
   const armed = new WeakMap();
   function arm(btn, label) { if (armed.get(btn)) return true; armed.set(btn, 1); const old = btn.textContent; btn.textContent = label; setTimeout(() => { armed.delete(btn); if (btn.isConnected) btn.textContent = old; }, 3500); return false; }
 
@@ -462,7 +718,8 @@ export function mountGiaoVu(host, opts = {}) {
     if (f.id === 'gv_enable' || f.id === 'gv_regen') {
       const list = dd.weekly(String(F.get('start')), Math.max(1, Math.min(60, +F.get('n') || 15)), Math.max(1, +F.get('step') || 7));
       if (f.id === 'gv_enable') {
-        const d = { opt: { ...dd.DEF_OPT }, sessions: list };
+        const no = !(gb().students || []).length, d = { opt: { ...dd.DEF_OPT, selfReg: no }, sessions: list };
+        if (no) S.tab = 'grid';
         try { await dd.saveDD(S.gid, d); S.dd[S.gid] = d; toast('Đã bật điểm danh. Xem tab Cài đặt để bật thêm phiếu xin nghỉ, Trễ, đầu giờ ★.'); await openClass(S.gid); } catch (er) { toast(er.message); }
       } else applySessions(list);
       return;
@@ -470,19 +727,21 @@ export function mountGiaoVu(host, opts = {}) {
     if (f.id === 'gv_addses') { const d = String(F.get('d')); if (sess().includes(d)) { toast('Ngày này đã có trong lịch.'); return; } applySessions([...sess(), d]); return; }
     if (f.id === 'gv_push') { pushToCouncil(String(F.get('kind')), String(F.get('col'))); return; }
     if (f.id === 'gv_imp') {
-      const ppl = parsePeople(S.impText); if (!ppl.length) { toast('Chưa đọc được sinh viên nào trong danh sách.'); return; }
-      const name = String(F.get('name')).trim(), start = String(F.get('start'));
-      const g = { id: uid(), name, course: String(F.get('course') || '').trim(), school: String(F.get('school') || '').trim(), term: String(F.get('term') || '').trim(), date: start, lecturer: 'ThS. Đỗ Huỳnh Lâm Thịnh', students: ppl.map((p) => ({ id: uid(), mssv: p.mssv, name: p.name, group: '' })), asm: [] };
-      const d = { opt: { ...dd.DEF_OPT }, sessions: dd.weekly(start, Math.max(1, Math.min(60, +F.get('n') || 15)), Math.max(1, +F.get('step') || 7)) };
+      const ppl = parsePeople(S.impText); if (!ppl.length && S.impText.trim()) { toast('Chưa đọc được sinh viên nào trong danh sách.'); return; }
+      const name = String(F.get('name')).trim(), start = String(F.get('start')), same = (g, k) => (g[k] || '').trim() === String(F.get(k) || '').trim(), btn = e.submitter || f.querySelector('button[type=submit]');
+      if (S.gbs.some((g) => (g.name || '').trim() === name && same(g, 'school') && same(g, 'term')) && !arm(btn, 'Đã có lớp trùng tên ở học kỳ này, vẫn tạo?')) { toast(`Đã có lớp ${name} ở học kỳ này. Muốn thêm danh sách vào lớp đó thì chọn lớp rồi mở tab Danh sách lớp.`); return; }
+      const g = { id: uid(), name, course: String(F.get('course') || '').trim(), school: String(F.get('school') || '').trim(), term: String(F.get('term') || '').trim(), date: start, lecturer: 'ThS. Đỗ Huỳnh Lâm Thịnh', students: ppl.map((p) => ({ id: uid(), mssv: p.mssv, name: p.name, group: '', ...(p.stt ? { stt: p.stt } : {}) })), asm: [] };
+      const d = { opt: { ...dd.DEF_OPT, selfReg: !ppl.length }, sessions: dd.weekly(start, Math.max(1, Math.min(60, +F.get('n') || 15)), Math.max(1, +F.get('step') || 7)) };
       setSave('Đang lưu…');
-      try { await hd.saveGradebook(g); await dd.saveDD(g.id, d); S.gbs.push(g); S.dd[g.id] = d; S.imp = false; S.impText = ''; S.fs = g.school && S.fs ? g.school : S.fs; S.ft = g.term && S.ft ? g.term : S.ft; S.tab = 'settings'; setSave('Đã lưu'); opts.onGradebook && opts.onGradebook();
-        toast(`Đã tạo lớp ${name} với ${ppl.length} sinh viên. Bật các công tắc bên dưới cho phù hợp.`); await openClass(g.id); }
+      try { await hd.saveGradebook(g); await dd.saveDD(g.id, d); S.gbs.push(g); S.dd[g.id] = d; S.imp = false; S.impText = ''; S.fs = g.school && S.fs ? g.school : S.fs; S.ft = g.term && S.ft ? g.term : S.ft; S.tab = ppl.length ? 'settings' : 'grid'; setSave('Đã lưu'); opts.onGradebook && opts.onGradebook();
+        toast(ppl.length ? `Đã tạo lớp ${name} với ${ppl.length} sinh viên. Bật các công tắc bên dưới cho phù hợp.` : `Đã tạo lớp ${name}. Bấm “Mở QR điểm danh” để sinh viên tự điền tên.`); await openClass(g.id); }
       catch (er) { setSave('Lỗi lưu', true); toast(er.message); }
     }
   }
   async function pushToCouncil(kind, col) {
     const o = opt();
     try {
+      if (opts.flush) await opts.flush(); // v146
       const { supabase } = await import('@/lib/supabaseClient');
       const r = await supabase.from('ws_gradebooks').select('id,data').eq('id', S.gid).single(); if (r.error) throw r.error;
       const g = { ...r.data.data, id: r.data.id }; g.asm = g.asm || [];
@@ -500,18 +759,30 @@ export function mountGiaoVu(host, opts = {}) {
     if (t.dataset.f) { S[t.dataset.f] = t.value; if (t.dataset.f === 'fs') S.ft = ''; saveFilter(); const list = shown(); if (!list.find((g) => g.id === S.gid) && list[0]) openClass(list[0].id); else render(); return; }
     if (t.dataset.opt || t.dataset.num) {
       const d = { ...(ddc() || {}) }; d.opt = { ...opt() };
-      if (t.dataset.opt) d.opt[t.dataset.opt] = t.checked; else { const v = parseFloat(t.value); if (isNaN(v)) return; d.opt[t.dataset.num] = v; }
+      if (t.dataset.opt) { d.opt[t.dataset.opt] = t.checked; if (t.dataset.opt === 'grpOpen' && t.checked && !+d.opt.grpN) d.opt.grpN = defN(); }
+      else if (/^grp/.test(t.dataset.num)) { const v = Math.round(+t.value); if (isNaN(v)) return; d.opt[t.dataset.num] = Math.max(+t.min, Math.min(+t.max, v)); }
+      else { const v = parseFloat(t.value); if (isNaN(v)) return; d.opt[t.dataset.num] = v; }
       S.dd[S.gid] = d; setSave('Đang lưu…'); dd.saveDD(S.gid, d).then(() => setSave('Đã lưu')).catch((er) => { setSave('Lỗi lưu', true); toast(er.message); });
       if (t.dataset.opt === 'leave' && !t.checked && S.tab === 'leave') S.tab = 'settings';
       render(); return;
     }
-    if (t.id === 'gv_impFile' && t.files && t.files[0]) {
+    if (t.dataset.gmv) {
+      const v = t.value; if (!v) return; t.blur(); const sid = t.dataset.gmv; let l = '';
+      if (v === 'new') { let n = 0; groupMap().list.forEach(([x]) => { const m = x.match(/(\d+)\s*$/); if (m) n = Math.max(n, +m[1]); }); l = 'Nhóm ' + (n + 1); if (n + 1 > (+opt().grpN || 0)) setOpt({ grpN: n + 1 }).catch(() => {}); } else if (v !== 'out') l = v.slice(2);
+      putGroups([{ sid, grp: l }]); return;
+    }
+    if (t.dataset.regto) {
+      const r = S.regs.find((x) => x.id === t.dataset.regto), o = inClass().find((s) => s.id === t.value); t.blur(); if (!r || !o) return;
+      doMerge([{ r, o }]).then(() => { toast(`Đã ghép ${r.name} vào ${o.name}.`); render(); }).catch((er) => toast(er.message)); return;
+    }
+    if (t.dataset.mt) { const id = t.dataset.mt; S.offOk.delete(id); S.offSkip.delete(id); (t.checked ? S.offOk : S.offSkip).add(id); const pv = q('#gv_offPrev'); if (pv) pv.innerHTML = offPreview(); return; }
+    if (t.id === 'gv_impFile' || t.id === 'gv_offFile') { if (!t.files || !t.files[0]) return; const off = t.id === 'gv_offFile';
       const fr = new FileReader();
-      fr.onload = async () => { try { const X = await import('xlsx'); const wb = X.read(fr.result, { type: 'array' }); const rows = X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false }); S.impText = rows.map((r) => r.filter((x) => x != null && x !== '').join('\t')).join('\n'); const ta = q('#gv_impText'); if (ta) ta.value = S.impText; const pv = q('#gv_impPrev'); if (pv) pv.innerHTML = importPreview(); } catch (er) { toast('Không đọc được file này.'); } };
+      fr.onload = async () => { try { const X = await import('xlsx'); const wb = X.read(fr.result, { type: 'array' }); const rows = X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, defval: '' }); const tx = rows.map((r) => r.map((x) => String(x ?? '').replace(/\s+/g, ' ').trim()).join('\t')).filter((l) => l.trim()).join('\n'); S[off ? 'offText' : 'impText'] = tx; const ta = q(off ? '#gv_offText' : '#gv_impText'); if (ta) ta.value = tx; const pv = q(off ? '#gv_offPrev' : '#gv_impPrev'); if (pv) pv.innerHTML = off ? offPreview() : importPreview(); } catch (er) { toast('Không đọc được file này.'); } };
       fr.readAsArrayBuffer(t.files[0]);
     }
   }
-  function onInput(e) { if (e.target.id === 'gv_impText') { S.impText = e.target.value; const pv = q('#gv_impPrev'); if (pv) pv.innerHTML = importPreview(); } }
+  function onInput(e) { if (e.target.id === 'gv_offText') { S.offText = e.target.value; const pv = q('#gv_offPrev'); if (pv) pv.innerHTML = offPreview(); return; } if (e.target.id === 'gv_impText') { S.impText = e.target.value; const pv = q('#gv_impPrev'); if (pv) pv.innerHTML = importPreview(); } }
   host.addEventListener('click', onClick);
   host.addEventListener('submit', onSubmit);
   host.addEventListener('change', onChange);
@@ -522,6 +793,10 @@ export function mountGiaoVu(host, opts = {}) {
     if (dead || !LIVE || !host.offsetParent || document.hidden || !S.gid || !ddc()) return;
     tick++; projTick();
     const live = liveOpen();
+    // v146: bạn mới tự điền / vừa chọn nhóm
+    if (!S.xMiss && !S.busy && ((tick % 4 === 0 && ((live && opt().selfReg) || S.gproj || (S.tab === 'groups' && opt().grpOpen))) || tick % 30 === 0)) {
+      try { if (await loadX()) { if (S.gproj) groupProj(); const nt = q('#gv_pjt'); if (nt) nt.textContent = '/' + studs().length; if (!root.querySelector('input:focus,textarea:focus,select:focus')) render(); } } catch (e) { /* lần sau thử lại */ }
+    }
     if ((live && tick % 4 === 0) || tick % 30 === 0) {
       try {
         if (tick % 30 === 0) {
@@ -533,7 +808,7 @@ export function mountGiaoVu(host, opts = {}) {
         const fresh = dd.markMap(S.data.marks);
         pending.forEach((_, key) => { const [sid, k] = key.split('|'); if (S.mm[sid] && S.mm[sid][k]) (fresh[sid] ||= {})[k] = S.mm[sid][k]; else if (fresh[sid]) delete fresh[sid][k]; });
         const changed = JSON.stringify(fresh) !== JSON.stringify(S.mm); S.mm = fresh;
-        if (S.proj) { const n = q('#gv_pjn'); if (n) n.textContent = projCount(); const fd = q('#gv_feed'); if (fd && changed) fd.innerHTML = feedHTML(); if (!liveOpen()) paintProj(); }
+        if (S.proj) { const n = q('#gv_pjn'); if (n) n.textContent = projCount(); const fd = q('#gv_feed'); if (fd) fd.innerHTML = feedHTML(); if (!liveOpen()) paintProj(); }
         if ((changed || tick % 30 === 0) && !root.querySelector('input:focus,textarea:focus,select:focus')) render();
       } catch (e) { /* bỏ qua, lần sau thử lại */ }
     }
@@ -541,7 +816,7 @@ export function mountGiaoVu(host, opts = {}) {
 
   init();
   return {
-    refresh() { if (!LIVE) { init(); return; } render(); paintProj(); },
+    refresh() { if (!LIVE) { init(); return; } render(); paintProj(); syncList(); }, // v146: luôn lấy danh sách lớp mới nhất
     count: () => (S.data ? pendingLeaves().length : 0),
     destroy() { dead = true; clearInterval(timer); pending.forEach((t) => clearTimeout(t)); host.removeEventListener('click', onClick); host.removeEventListener('submit', onSubmit); host.removeEventListener('change', onChange); host.removeEventListener('input', onInput); host.innerHTML = ''; },
   };

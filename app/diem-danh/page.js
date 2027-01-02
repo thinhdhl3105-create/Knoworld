@@ -3,12 +3,16 @@
 // v122: Trang điểm danh của sinh viên — một link chung cho mọi lớp.
 // Sinh viên nhập MSSV + họ tên → hệ thống tự tìm các lớp có tên mình (dd_me). Phiên này KHÔNG phải tài khoản Knoworld.
 // ?l=<id lớp>&m=<mã 4 số> (từ QR màn chiếu) → mở đúng lớp và tự điểm danh.
+// v146: vừa mở trang là đổi mã lấy vé 10 phút (dd_gate) nên gõ tên lâu vẫn kịp; lớp chưa có danh sách thì tự điền tên (dd_join).
+//       ?l=<id lớp>&g=1 → mở thẳng phần chọn nhóm.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as dd from '@/lib/workstation/diemdanh';
 
 const LS = 'kw-dd-me';
 const FONTS = 'https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&family=Space+Grotesk:wght@500;700&display=swap';
 const CK_ERR = { code: 'Mã chưa đúng hoặc đã đổi, nhìn lại màn chiếu nhé.', late: 'Đã hết giờ điểm danh đầu giờ, nhớ điểm danh cuối giờ nhé.', closed: 'Giảng viên đã đóng điểm danh.', denied: 'Không xác nhận được bạn trong lớp này, thử đăng nhập lại.' };
+const JN_ERR = { taken: 'MSSV này đã có trong lớp với họ tên khác. Kiểm tra lại MSSV và họ tên, nếu vẫn không được thì báo giảng viên.', mssv: 'MSSV chưa đúng, kiểm tra lại nhé.', hoten: 'Ghi đầy đủ họ và tên, có dấu.', code: 'Mã QR đã hết hạn. Quét lại QR trên màn chiếu nhé.', closed: 'Giảng viên đã đóng điểm danh.', full: 'Lớp đã đủ người, báo giảng viên nhé.', denied: 'Lớp này chưa mở cho sinh viên xem.' };
+const GR_ERR = { full: 'Nhóm này vừa đủ người, chọn nhóm khác nhé.', off: 'Giảng viên đã đóng đăng ký nhóm.', n: 'Nhóm này không còn nữa.', denied: 'Không xác nhận được bạn trong lớp này.' };
 const LV_ERR = { max: 'Bạn đã dùng hết lượt xin nghỉ của học kỳ.', dup: 'Bạn đã gửi phiếu cho buổi này rồi, chờ thầy xem nhé.', off: 'Lớp này không nhận phiếu xin nghỉ.', reason: 'Bạn cần ghi lý do.', k: 'Buổi học không hợp lệ.', denied: 'Không xác nhận được bạn trong lớp này.' };
 
 function readLS() { try { return JSON.parse(localStorage.getItem(LS) || 'null'); } catch (e) { return null; } }
@@ -25,22 +29,38 @@ export default function DiemDanhPage() {
   const [ckMsg, setCkMsg] = useState(null); // {ok, text}
   const [lvMsg, setLvMsg] = useState(null);
   const [openLeave, setOpenLeave] = useState(false);
+  const [gate, setGate] = useState(null); // v146: {name, course, self, grp, ticket}
+  const [note, setNote] = useState('');
+  const [grMsg, setGrMsg] = useState(null);
+  const gateRef = useRef(null);
   const counted = useRef(new Set());
   const param = useRef({ l: null, m: null, used: false });
 
   useEffect(() => {
     if (!document.querySelector('link[data-ws-fonts]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = FONTS; l.dataset.wsFonts = '1'; document.head.appendChild(l); }
-    const q = new URLSearchParams(location.search); param.current = { l: q.get('l'), m: (q.get('m') || '').replace(/\D/g, '').slice(0, 4) || null, used: false };
-    const saved = readLS();
-    if (saved && saved.mssv && saved.name && dd.ddReady()) login(saved.mssv, saved.name, true).finally(() => setReady(true));
-    else setReady(true);
+    const q = new URLSearchParams(location.search); param.current = { l: q.get('l'), m: (q.get('m') || '').replace(/\D/g, '').slice(0, 4) || null, g: q.get('g') === '1', used: false };
+    (async () => {
+      const P = param.current;
+      if (P.l && dd.ddReady()) { try { const x = await dd.gate(P.l, P.m); if (x && x.ok) { gateRef.current = x; setGate(x); } } catch (e) { /* chưa có dd_gate: chạy như cũ */ } }
+      const saved = readLS();
+      if (saved && saved.mssv && saved.name && dd.ddReady()) await login(saved.mssv, saved.name, true);
+      setReady(true);
+    })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function login(mssv, name, silent) {
     setBusy(true); setErr('');
     try {
-      const r = await dd.me(mssv.trim(), name.trim());
+      const P = param.current, gt = gateRef.current;
+      let r = await dd.me(mssv.trim(), name.trim());
+      // v146: lớp vừa quét cho tự điền mà chưa có tên bạn → ghi tên + điểm danh luôn
+      if (gt && gt.self && P.m && !P.used && !(r.classes || []).some((c) => c.gid === P.l)) {
+        const j = gt.ticket ? await dd.join(P.l, mssv.trim(), name.trim(), gt.ticket) : { ok: false, err: gt.live ? 'code' : 'closed' };
+        if (j.ok) { P.used = true; r = await dd.me(mssv.trim(), name.trim()); }
+        else if (r.error) { if (!silent) setErr(JN_ERR[j.err] || 'Chưa ghi tên được, thử lại nhé.'); return; }
+        else setNote(JN_ERR[j.err] || '');
+      }
       if (r.error) { if (!silent) setErr(r.error === 'name' ? 'MSSV và họ tên chưa khớp với danh sách lớp. Kiểm tra lại dấu và chính tả.' : 'Không tìm thấy MSSV này trong lớp nào đang mở điểm danh. Kiểm tra lại, hoặc nhắn giảng viên.'); if (silent) writeLS(null); return; }
       const m = { mssv: r.mssv, name: r.name, typed: name.trim(), classes: r.classes || [] };
       setMe(m); writeLS({ mssv: m.mssv, name: m.typed });
@@ -61,21 +81,21 @@ export default function DiemDanhPage() {
   useEffect(() => {
     if (!me || !gid) return;
     const first = !counted.current.has(gid); counted.current.add(gid);
-    setV(null); setCkMsg(null); setLvMsg(null); load(gid, first);
+    setV(null); setCkMsg(null); setLvMsg(null); setGrMsg(null); load(gid, first);
   }, [me, gid, load]);
 
   // làm mới: 10s khi lớp đang mở QR, 60s khi không
   useEffect(() => {
     if (!me || !gid) return undefined;
-    const t = setInterval(() => { if (!document.hidden) load(gid, false); }, v && v.live ? 10000 : 60000);
+    const t = setInterval(() => { if (!document.hidden) load(gid, false); }, v && (v.live || (v.opt && v.opt.grpOpen)) ? 10000 : 60000);
     return () => clearInterval(t);
-  }, [me, gid, v && v.live, load]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [me, gid, v && v.live, v && v.opt && v.opt.grpOpen, load]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // vào từ QR màn chiếu → tự điểm danh một lần
   useEffect(() => {
     const P = param.current;
     if (!v || !v.live || P.used || !P.m || (P.l && P.l !== gid)) return;
-    P.used = true; doCheckin(P.m);
+    P.used = true; doCheckin((gateRef.current && gateRef.current.ticket) || P.m);
     try { history.replaceState(null, '', location.pathname + (gid ? `?l=${encodeURIComponent(gid)}` : '')); } catch (e) { /* ignore */ }
   }, [v, gid]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -88,6 +108,14 @@ export default function DiemDanhPage() {
       setCkMsg({ ok: true, text: r.v === 'E' ? '★ Đã điểm danh đầu giờ. Nhớ điểm danh cuối giờ nữa nhé.' : r.v === 'T' ? 'Đã ghi nhận: Trễ.' : r.v === 'P' ? 'Buổi này bạn đã được cho phép nghỉ.' : '✓ Điểm danh thành công.' });
       load(gid, false);
     } catch (e) { setCkMsg({ ok: false, text: e.message }); }
+  }
+  async function pickGroup(n) {
+    setGrMsg({ ok: null, text: 'Đang ghi…' });
+    try {
+      const r = await dd.pickGroup(gid, me.mssv, me.typed, n);
+      setGrMsg(r.ok ? { ok: true, text: n ? `✓ Bạn đã vào Nhóm ${n}.` : 'Bạn đã rời nhóm.' } : { ok: false, text: GR_ERR[r.err] || 'Chưa ghi được, thử lại nhé.' });
+      await load(gid, false);
+    } catch (e) { setGrMsg({ ok: false, text: e.message }); }
   }
   async function sendLeave(e) {
     e.preventDefault(); const F = new FormData(e.target);
@@ -105,15 +133,17 @@ export default function DiemDanhPage() {
       <div className="ddp-wrap">
         <header className="ddp-head">
           <div className="ddp-logo">KNOWORLD · ĐIỂM DANH</div>
-          {!me ? <><h1>Xem điểm danh</h1><p>Nhập MSSV và họ tên, hệ thống tự tìm các lớp của bạn.</p></>
+          {!me ? (gate && (gate.self || gate.grp || gate.live) ? <><h1>{gate.name}</h1><p>{gate.course ? `${gate.course}. ` : ''}{gate.self && param.current.m ? 'Điền MSSV và họ tên đầy đủ có dấu để ghi tên vào lớp và điểm danh.' : param.current.g ? 'Nhập MSSV và họ tên để chọn nhóm.' : 'Nhập MSSV và họ tên để điểm danh.'}</p></>
+            : <><h1>Xem điểm danh</h1><p>Nhập MSSV và họ tên, hệ thống tự tìm các lớp của bạn.</p></>)
             : <><h1>Chào {me.name}</h1><p><span className="mono">{me.mssv}</span> · {me.classes.length} lớp · <button type="button" className="ddp-link" onClick={logout}>Thoát</button></p></>}
         </header>
         {!ready ? <p className="ddp-hint" style={{ textAlign: 'center' }}>Đang mở…</p>
           : !dd.ddReady() ? <p className="ddp-err">Trang điểm danh chưa kết nối máy chủ.</p>
-          : !me ? <Gate busy={busy} err={err} onSubmit={login} />
+          : !me ? <Gate busy={busy} err={err} onSubmit={login} cta={!gate ? '' : gate.self && param.current.m ? 'Ghi tên và điểm danh' : param.current.g ? 'Chọn nhóm' : param.current.m ? 'Điểm danh' : ''} strict={!!(gate && gate.self && param.current.m)} />
           : (
             <>
               <div className="ddp-sess">🔒 Phiên này chỉ dùng để xem điểm danh. Bạn <b>chưa</b> đăng nhập Knoworld. Muốn vào Knoworld thì đăng ký/đăng nhập riêng.</div>
+              {note ? <p className="ddp-err">{note}</p> : null}
               {me.classes.length > 1 && (
                 <nav className="ddp-ctabs" aria-label="Lớp của bạn">
                   {me.classes.map((c) => (
@@ -124,7 +154,7 @@ export default function DiemDanhPage() {
                 </nav>
               )}
               {vErr ? <p className="ddp-err">{vErr}</p> : !v ? <p className="ddp-hint" style={{ textAlign: 'center' }}>Đang tải bảng điểm danh…</p>
-                : <ClassView v={v} ckMsg={ckMsg} onCheckin={doCheckin} lvMsg={lvMsg} onLeave={sendLeave} openLeave={openLeave} setOpenLeave={setOpenLeave} initCode={param.current.m} />}
+                : <ClassView v={v} ckMsg={ckMsg} onCheckin={doCheckin} lvMsg={lvMsg} onLeave={sendLeave} openLeave={openLeave} setOpenLeave={setOpenLeave} initCode={param.current.m} grMsg={grMsg} onGroup={pickGroup} toGroup={param.current.g} />}
             </>
           )}
       </div>
@@ -132,19 +162,19 @@ export default function DiemDanhPage() {
   );
 }
 
-function Gate({ busy, err, onSubmit }) {
+function Gate({ busy, err, onSubmit, cta, strict }) {
   return (
     <form className="ddp-gate" onSubmit={(e) => { e.preventDefault(); const F = new FormData(e.currentTarget); onSubmit(String(F.get('mssv') || ''), String(F.get('name') || '')); }}>
-      <label className="ddp-lab">MSSV<input className="ddp-in mono" name="mssv" inputMode="numeric" autoComplete="off" required /></label>
+      <label className="ddp-lab">MSSV<input className="ddp-in mono" name="mssv" inputMode={strict ? 'text' : 'numeric'} autoComplete="off" required /></label>
       <label className="ddp-lab">Họ và tên<input className="ddp-in" name="name" autoComplete="name" required /></label>
       {err ? <div className="ddp-err">{err}</div> : null}
-      <button className="ddp-btn pri" type="submit" disabled={busy}>{busy ? 'Đang tìm lớp…' : 'Xem điểm danh'}</button>
-      <div className="ddp-sess">Chỉ để xem điểm danh, không phải tài khoản Knoworld. Gõ có dấu hay không dấu đều được.</div>
+      <button className="ddp-btn pri" type="submit" disabled={busy}>{busy ? (cta ? 'Đang gửi…' : 'Đang tìm lớp…') : cta || 'Xem điểm danh'}</button>
+      <div className="ddp-sess">Chỉ để xem điểm danh, không phải tài khoản Knoworld. {strict ? 'Lần sau vào lại bằng đúng MSSV và họ tên này.' : 'Gõ có dấu hay không dấu đều được.'}</div>
     </form>
   );
 }
 
-function ClassView({ v, ckMsg, onCheckin, lvMsg, onLeave, openLeave, setOpenLeave, initCode }) {
+function ClassView({ v, ckMsg, onCheckin, lvMsg, onLeave, openLeave, setOpenLeave, initCode, grMsg, onGroup, toGroup }) {
   const o = dd.optOf(v), ss = v.sessions || [], mm = dd.markMap(v.marks), meSid = v.me, today = dd.todayISO();
   const st = dd.stats(o, mm[meSid]);
   const L = v.live, mine = L ? (mm[meSid] || {})[L.k] || {} : {};
@@ -153,6 +183,10 @@ function ClassView({ v, ckMsg, onCheckin, lvMsg, onLeave, openLeave, setOpenLeav
   const future = ss.map((d, i) => i).filter((i) => ss[i] >= today && !['C', 'T', 'P'].includes(((mm[meSid] || {})[i] || {}).cg) && !(v.leaves || []).some((l) => l.k === i && l.status === 'new'));
   const done = L ? (L.phase === 'dau' ? mine.dg || mine.cg === 'P' : ['C', 'T', 'P'].includes(mine.cg)) : false;
   const [code, setCode] = useState(initCode || '');
+  // v146: nhóm
+  const R = v.roster || [], my = R.find((x) => x.sid === meSid) || {}, hasG = !!o.grpOpen || !!my.grp, gRef = useRef(null), jumped = useRef(false);
+  const gNames = [...new Set([...(o.grpOpen ? Array.from({ length: +o.grpN || 0 }, (_, i) => `Nhóm ${i + 1}`) : []), ...R.map((x) => x.grp).filter(Boolean)])].sort((a, b) => a.localeCompare(b, 'vi', { numeric: true }));
+  useEffect(() => { if (toGroup && hasG && !jumped.current && gRef.current) { jumped.current = true; gRef.current.scrollIntoView({ block: 'start' }); } }, [toGroup, hasG]);
   const tableRef = useRef(null);
   useEffect(() => { // cuộn bảng tới buổi hôm nay
     const el = tableRef.current; if (!el) return; const th = el.querySelector('th.cur'); if (th) el.scrollLeft = Math.max(0, th.offsetLeft - 260);
@@ -177,6 +211,28 @@ function ClassView({ v, ckMsg, onCheckin, lvMsg, onLeave, openLeave, setOpenLeav
           {ckMsg && !done ? <div className={ckMsg.ok ? 'ddp-ok' : ckMsg.ok === false ? 'ddp-err' : 'ddp-hint'}>{ckMsg.text}</div> : null}
         </section>
       ) : null}
+
+      {hasG ? (
+        <section className="ddp-box" ref={gRef}>
+          <h3>{o.grpOpen ? '👥 Đăng ký nhóm' : `👥 ${my.grp}`} <small>{o.grpOpen ? (my.grp ? `Bạn đang ở ${my.grp}, đổi được tới khi thầy chốt` : `Chọn một nhóm còn chỗ, tối đa ${o.grpMax} bạn`) : 'nhóm của bạn'}</small></h3>
+          {o.grpOpen ? (
+            <div className="ddp-grps">
+              {gNames.map((g) => {
+                const mem = R.filter((x) => x.grp === g), mine = g === my.grp, n = +(g.match(/^Nhóm (\d+)$/) || [])[1], full = mem.length >= o.grpMax;
+                return (
+                  <div key={g} className={`ddp-grp${mine ? ' on' : ''}`}>
+                    <div className="ddp-grt"><b>{g}</b><span className="mono">{mem.length}/{o.grpMax}</span></div>
+                    <p>{mem.map((x) => x.name).join(', ') || 'Chưa có ai'}</p>
+                    {mine ? <button type="button" className="ddp-btn sm" onClick={() => onGroup(0)}>Rời nhóm</button>
+                      : <button type="button" className="ddp-btn sm pri" disabled={full || !n || n > o.grpN} onClick={() => onGroup(n)}>{full ? 'Đủ người' : my.grp ? 'Chuyển qua đây' : 'Vào nhóm'}</button>}
+                  </div>
+                );
+              })}
+            </div>
+          ) : <p style={{ margin: 0 }}>{R.filter((x) => x.grp === my.grp).map((x) => x.name).join(', ')}</p>}
+          {grMsg ? <div role="status" style={{ marginTop: 10 }} className={grMsg.ok ? 'ddp-ok' : grMsg.ok === false ? 'ddp-err' : 'ddp-hint'}>{grMsg.text}</div> : null}
+        </section>
+      ) : toGroup ? <p className="ddp-hint" style={{ textAlign: 'center' }}>Giảng viên chưa mở hoặc đã đóng đăng ký nhóm.</p> : null}
 
       <div className="ddp-kpis">
         <div className="ddp-kpi"><small>Chuyên cần của bạn</small><b>{st.present}/{st.rec} buổi</b></div>
@@ -224,7 +280,7 @@ function ClassView({ v, ckMsg, onCheckin, lvMsg, onLeave, openLeave, setOpenLeav
                   return (
                     <tr key={x.sid} className={x.sid === meSid ? 'me' : ''}>
                       <td className="sl mono">{i + 1}</td>
-                      <td className="sl2 nm"><b>{x.name}</b><small>{x.mssv}</small></td>
+                      <td className="sl2 nm"><b>{x.name}</b><small>{x.mssv}{x.tmp ? ' · chờ đối chiếu' : ''}</small></td>
                       {ss.map((d, j) => { const c = (mm[x.sid] || {})[j] || {}; return <td key={j} className={d === today ? 'cur' : ''}>{o.early ? <i className={`ddp-eg${c.dg ? ' on' : ''}`}>{c.dg ? '★' : '☆'}</i> : null}<i className={`ddp-cell ${c.cg || ''}`}>{dd.SYM[c.cg] || '·'}</i></td>; })}
                       <td className="sum">{t.present}/{t.rec}</td>{o.early ? <td className={`sum ${t.bonus === 0 ? 'ddp-zero' : 'ddp-bonus'}`}>+{dd.fx(t.bonus)}</td> : null}
                     </tr>
