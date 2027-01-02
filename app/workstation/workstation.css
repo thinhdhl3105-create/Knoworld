@@ -333,6 +333,14 @@
 #hd-print .mono{font-family:var(--f-mono)}
 #hd-print h3{margin:0;font-size:18px}
 #hd-print{--f-body:"Be Vietnam Pro",Inter,system-ui,sans-serif;--f-mono:"JetBrains Mono",ui-monospace,Menlo,monospace;--f-display:"Space Grotesk","Be Vietnam Pro",system-ui,sans-serif}
+/* v144: nền, chữ, lề của phiếu khi in (trước đây chỉ áp dụng cho bản xem trước nên phiếu in ra sát mép giấy) */
+#hd-print .sheet{background:#fff;color:#16161a;font-family:var(--f-body);font-size:12.5px;line-height:1.45;padding:18mm 16mm}
+body.hd-shooting img{display:inline!important;max-width:none!important} /* html2canvas đo chân chữ bằng thẻ img, Tailwind đổi img thành block làm chữ bị lệch xuống */
+/* v144: khung ẩn để chụp phiếu thành PDF khi xuất hồ sơ đầy đủ */
+#hd-print.hd-shot{display:block;position:fixed;left:-12000px;top:0;width:210mm;background:#fff;pointer-events:none}
+#hd-print.hd-shot .sheet{width:210mm;min-height:297mm;box-sizing:border-box}
+.wsx .hdx .hxbox{display:grid;gap:12px}.wsx .hdx .hxbox[hidden]{display:none}.wsx .hdx .hxbox p{margin:0}.wsx .hdx .hxbox .acts{align-items:center}
+.wsx .hdx .hxopts{display:grid;gap:8px}.wsx .hdx .hxopts .toggle{align-items:flex-start}
 @media print{
   @page{size:A4;margin:0}
   html,body.hd-printing{overflow:visible!important;height:auto!important;background:#fff!important}

@@ -1054,20 +1054,7 @@ function openReview(id) {
   $('modal').hidden = false; drawReview();
 }
 /* khoanh đáp án đúng (xanh), tô ô sinh viên chọn (xanh = đúng, đỏ = sai); dùng cho màn duyệt và phiếu trả bài */
-function paintMarks(x, r, flagQ = new Set()) {
-  const L0 = sheetLayout(sheetN()), v = versionOf(r.code), picks = picksOf(r), K = OMR.K;
-  // v124: vẽ tại vị trí máy đã dò lệch (nếu có) để khung/ô khớp đúng vết tô trên ảnh
-  const A = r.omr.adj, L = A ? { ...L0, id: A.id.length ? L0.id.map((b) => A.id.find((x) => x.c === b.c && x.d === b.d) || b) : L0.id, code: A.code.length ? A.code : L0.code, q: L0.q.map((q, i) => (A.q[i] ? { ...q, opts: A.q[i], y: A.q[i][0].y } : q)) } : L0;
-  const circ = (b, stroke, fill, lw, grow) => { x.beginPath(); x.arc(b.x * K, b.y * K, (b.r + (grow || 0)) * K, 0, Math.PI * 2); if (fill) { x.fillStyle = fill; x.fill(); } if (stroke) { x.strokeStyle = stroke; x.lineWidth = lw || 3; x.stroke(); } };
-  L.q.forEach((q, i) => {
-    if (i >= n()) return;
-    if (v) circ(q.opts[v.items[i].key], '#12b76a', null, 3, 0.9);
-    const p = picks[i];
-    if (p != null && v) circ(q.opts[p], null, p === v.items[i].key ? 'rgba(18,183,106,.45)' : 'rgba(240,68,92,.5)');
-    if (flagQ.has(i)) { x.strokeStyle = '#f5a300'; x.lineWidth = 4; x.strokeRect((q.opts[0].x - 4.5) * K, (q.y - 3.6) * K, 33.5 * K, 7.2 * K); }
-  });
-  return { L, circ };
-}
+const paintMarks = (x, r, flagQ) => tb.drawMarks(x, { sheetN: sheetN(), total: n(), v: versionOf(r.code), picks: picksOf(r), adj: r.omr.adj, flagQ }); // v144: phần vẽ nằm ở trabai.js
 function drawReview() {
   const r = cur, cv = $('mCanvas'), x = cv.getContext('2d');
   $('mTitle').textContent = `Phiếu #${r.id}${r.name ? ' · ' + r.name : ''}`;
@@ -1375,7 +1362,7 @@ let council = null, councilCid = null;
 function renderCouncil() {
   const cid = councilCid; councilCid = null;
   if (council) { if (cid) council.open(cid); else council.refresh(); return; }
-  council = mountCouncil(root.querySelector('[data-panel="council"]'), { toast, setSave, scroller: $('wsBody'), cid });
+  council = mountCouncil(root.querySelector('[data-panel="council"]'), { toast, setSave, loadLib, saveFile, scroller: $('wsBody'), cid });
 }
 cleanups.push(() => { council?.destroy(); council = null; });
 // v116: Phòng Lưu Bút — dựng lần đầu khi mở trạm
@@ -1442,10 +1429,7 @@ function adjPack(adj) {
   const off = (a, b) => (a && b ? [r2(a.x - b.x), r2(a.y - b.y)] : [0, 0]);
   return { i: off(adj.id[0], L.id[0]), c: off(adj.code[0], L.code[0]), q: adj.q.map((o, i) => off(o && o[0], L.q[i] && L.q[i].opts[0])) };
 }
-function adjUnpack(j) {
-  const L = sheetLayout(sheetN()), mv = (b, o) => ({ ...b, x: b.x + (o?.[0] || 0), y: b.y + (o?.[1] || 0) });
-  return { id: L.id.map((b) => mv(b, j.i)), code: L.code.map((b) => mv(b, j.c)), q: L.q.map((q, i) => q.opts.map((b) => mv(b, j.q?.[i]))) };
-}
+const adjUnpack = (j) => tb.adjUnpack(j, sheetN());
 function resultRow(r) {
   return {
     id: r.uuid, exam_id: r.exam_id || EXAM.id, label: r.label || '', mssv: r.mssv || null, code: r.code || null,

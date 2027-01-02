@@ -4,10 +4,13 @@
 import * as store from '@/lib/workstation/hoidong';
 import * as wsStore from '@/lib/workstation/store';
 import { classStt, freezeStt } from '@/lib/workstation/stt'; // v133
+import { buildHoso } from '@/lib/workstation/hoso'; // v144: hồ sơ đầy đủ (.zip)
+import { folderOf, safeName } from '@/lib/workstation/trabai';
 import { makeCalc } from '@/lib/workstation/diemlop'; // v141: cách tính điểm dùng chung với Kho Điểm
 
 export function mountCouncil(host, opts = {}) {
-const {r1,r2,normTpl,isPts,isHead,CR,sumMax,langMaxTop,outOf,mk,tplOf,gkey,val,contribOf,bwSrc,result,GRADES,letterOf,adjOf,setAdj,asmScore,record}=makeCalc(()=>S);
+const calc=makeCalc(()=>S);
+const {r1,r2,normTpl,isPts,isHead,CR,sumMax,langMaxTop,outOf,mk,tplOf,gkey,val,contribOf,bwSrc,result,GRADES,letterOf,adjOf,setAdj,asmScore,record}=calc;
 host.innerHTML = '<div class="hd-banner" id="hd_banner" hidden></div><nav class="hd-tabs" id="hd_steps" aria-label="Các bước Phòng Hội Đồng"></nav><div id="hd_main"><p class="hint" style="padding:24px 0">Đang mở Phòng Hội Đồng…</p></div>';
 
 /* ---------- lưu: Supabase (ws_rubrics, ws_gradebooks) hoặc trình duyệt nếu chưa có bảng ---------- */
@@ -136,6 +139,7 @@ function sample(){
 let S={templates:[],classes:[]};
 let UI={tab:'rec',day:'auto',aid:null,rv:'all',rsid:null,cid:null,gk:null,tid:null,sel:null,parsed:null,pv:'s'};
 
+const HX={open:false,busy:false,note:'',opt:{rec:true,rub:true,grp:true,exam:true,att:true}}; // v144
 const toast=m=>opts.toast?opts.toast(m):null;
 
 /* ---------- tính điểm ---------- */
@@ -617,7 +621,7 @@ function rOut(){
     <div class="paperview">${hasGroups?`<div class="pvseg"><button class="${UI.pv!=='g'?'on':''}" data-pv="s">Phiếu cá nhân</button><button class="${UI.pv==='g'?'on':''}" data-pv="g">Phiếu ${selG?esc(selG.label):'nhóm'}</button></div>`:''}${sel?(UI.pv==='g'&&selG?groupSheetHTML(c,selG):sheetHTML(c,sel)):''}<div class="acts" style="margin-top:10px;justify-content:center"><button class="btn sm" id="hd_oPrintOne" style="background:#fff;color:#16161a;border-color:#bbb">In ${UI.pv==='g'&&selG?'phiếu '+esc(selG.label):'phiếu của '+(sel?esc(sel.name.split(' ').pop()):'')}</button><button class="btn sm" id="hd_oEdit" style="background:#fff;color:#16161a;border-color:#bbb">Sửa điểm</button></div></div>
   </div></div>`;
 }
-function printHTML(h){let el=document.getElementById('hd-print');if(!el){el=document.createElement('div');el.id='hd-print';document.body.appendChild(el)}el.innerHTML=h;document.body.classList.add('hd-printing');
+function printHTML(h){if(HX.busy){toast('Đang xuất hồ sơ đầy đủ, chờ xong rồi in.');return}let el=document.getElementById('hd-print');if(!el){el=document.createElement('div');el.id='hd-print';document.body.appendChild(el)}el.innerHTML=h;document.body.classList.add('hd-printing');
   const done=()=>{document.body.classList.remove('hd-printing');window.removeEventListener('afterprint',done)};window.addEventListener('afterprint',done);setTimeout(()=>{window.print();setTimeout(done,1500)},80)}
 function printSheets(list){const c=ctx();printHTML(list.map(s=>sheetHTML(c,s)).join(''))}
 function groupSheetHTML(c,g){
@@ -706,13 +710,14 @@ function rRec(){
     return `<div class="box gcard"><h3><span>${esc(g.label)} <small>${g.members.length} bạn${topic?' · '+esc(topic):''}</small></span><span class="gsum">TB <b>${fmt(st.avg)}</b> ${GRADES.filter(x=>st.cnt[x.k]).map(x=>`<span class="lp sm" style="--c:${x.c}">${x.k}×${st.cnt[x.k]}</span>`).join('')}</span></h3>
     <div class="tw"><table class="rec"><thead>${recHead(c,false)}</thead><tbody>${g.members.map((s,i)=>recRow(c,s,i,false)).join('')}</tbody></table></div></div>`}).join('')}</div>`;
   else{const i=c.students.findIndex(s=>s.id===UI.rsid),s=c.students[i];
-    body=`<div class="pnav"><button class="btn sm" data-pstep="-1"${i?'':' disabled'}>←</button><select class="in" id="hd_pSel">${c.students.map(x=>`<option value="${x.id}"${x.id===UI.rsid?' selected':''}>${esc(x.name)} · ${esc(x.mssv)}</option>`).join('')}</select><button class="btn sm" data-pstep="1"${i<c.students.length-1?'':' disabled'}>→</button><button class="btn sm" id="hd_pPrint">In hồ sơ bạn này</button></div>${profHTML(c,s)}`}
+    body=`<div class="pnav"><button class="btn sm" data-pstep="-1"${i?'':' disabled'}>←</button><select class="in" id="hd_pSel">${c.students.map(x=>`<option value="${x.id}"${x.id===UI.rsid?' selected':''}>${esc(x.name)} · ${esc(x.mssv)}</option>`).join('')}</select><button class="btn sm" data-pstep="1"${i<c.students.length-1?'':' disabled'}>→</button><button class="btn sm" id="hd_pPrint">In hồ sơ bạn này</button><button class="btn pri sm" data-hxgo="one">Xuất hồ sơ đầy đủ (.zip)</button></div>${profHTML(c,s)}`}
   if(UI.rv==='enter')loadExams();
   $('#hd_main').innerHTML=`<div class="panel">
   <div class="ph"><div><h2>Hồ sơ lớp · ${esc(c.name)}</h2><p>${esc(c.course)} · ${c.asm.map(A=>`${esc(A.short)} ${A.weight}%`).join(' + ')}. Ô điểm nhập tay gõ trực tiếp (Enter xuống dòng); ô thuyết trình bấm để mở phiếu chấm.${c.asm.some(A=>hasAdj(c,A))?' Ô điểm là điểm thực tế, nhãn +/− bên cạnh là phần cộng thêm đã tính vào tổng kết.':''}</p></div>${classChips()}</div>
   <div id="hd_recStats">${recStatsHTML(c)}</div>
   <div class="rtool"><div class="seg lamp"><button class="${UI.rv==='all'?'on':''}" data-rv="all">Cả lớp</button>${hasG?`<button class="${UI.rv==='group'?'on':''}" data-rv="group">Theo nhóm</button>`:''}<button class="${UI.rv==='one'?'on':''}" data-rv="one">Từng bạn</button><button class="${UI.rv==='enter'?'on':''}" data-rv="enter">✎ Nhập điểm</button><button class="${UI.rv==='adj'?'on':''}" data-rv="adj">± Cộng điểm</button></div>
-   <div class="acts">${manual.length?'<button class="btn" id="hd_rPasteT">Nhập cột điểm (Excel)</button>':''}<button class="btn" id="hd_rPrintAll">In hồ sơ cả lớp</button><button class="btn pri" id="hd_rXlsx">Xuất Excel hồ sơ lớp</button></div></div>
+   <div class="acts">${manual.length?'<button class="btn" id="hd_rPasteT">Nhập cột điểm (Excel)</button>':''}<button class="btn" id="hd_rPrintAll">In hồ sơ cả lớp</button><button class="btn" id="hd_rXlsx">Xuất Excel hồ sơ lớp</button><button class="btn pri" id="hd_hxT" aria-expanded="${!!HX.open}">Xuất hồ sơ đầy đủ</button></div></div>
+  <div class="box hxbox" id="hd_hx"${HX.open?'':' hidden'}>${hxHTML(c)}</div>
   <div class="box" id="hd_rPasteBox" hidden><h3>Nhập một cột điểm <small>ví dụ điểm danh, bài tập, kiểm tra</small></h3>
     <div class="pcol"><label class="lab">Vào cột<select class="in" id="hd_rPA">${manual.map(A=>`<option value="${A.id}"${A===pick?' selected':''}>${esc(A.short)} · ${esc(A.name)}</option>`).join('')}</select></label>
     <div class="pcards"><div class="ecard"><h4>Bằng file Excel</h4><p class="hint">Xuất file có sẵn danh sách lớp, điền điểm vào cột cuối rồi tải lên. Ô để trống giữ nguyên điểm đang có.</p>
@@ -843,6 +848,27 @@ $('#hd_main').addEventListener('click',async e=>{
   if(e.target.id==='hd_rPrintAll'){printHTML(c.students.map(s=>recSheetHTML(c,s)).join(''));return}
   if(e.target.id==='hd_rXlsx'){try{await recExcel(c)}catch(err){toast(err.message)}}
 });
+/* v144: XUẤT HỒ SƠ ĐẦY ĐỦ — mỗi bạn một thư mục: phiếu điểm, phiếu chấm mọi cột, trắc nghiệm đã chấm, điểm danh (lib/workstation/hoso.js) */
+function hxHTML(c){const o=HX.opt,d=HX.busy?' disabled':'',ck=(k,t,h)=>`<label class="toggle"><input type="checkbox" data-hxo="${k}"${o[k]?' checked':''}${d}><span>${t}${h?` <small class="hint">${h}</small>`:''}</span></label>`;
+  return `<h3>Xuất hồ sơ đầy đủ <small>file .zip, mỗi bạn một thư mục MSSV - Họ tên</small></h3>
+  <div class="hxopts">${ck('rec','Phiếu điểm học phần','PDF')}${ck('rub','Phiếu chấm thuyết trình','PDF, mọi cột chấm bằng phiếu')}${ck('grp','Phiếu nhóm','có điểm và nhận xét của cả nhóm, bỏ chọn nếu gửi riêng từng bạn')}${ck('exam','Bài trắc nghiệm đã chấm','PDF phiếu scan, kèm Excel lời giải nếu đã nhập')}${ck('att','Tóm tắt điểm danh','PDF')}</div>
+  <div class="acts"><button class="btn pri sm" data-hxgo="all"${d||(c.students.length?'':' disabled')}>Xuất cả lớp (${c.students.length} bạn)</button><span class="hint">Xuất một bạn: mở “Từng bạn”.</span></div>
+  <p class="hint" data-hxnote role="status">${esc(HX.note)}</p>`}
+function hxDraw(){const c=cls(),b=$('#hd_hx');if(b&&c)b.innerHTML=hxHTML(c);host.querySelectorAll('[data-hxgo="one"]').forEach(x=>{x.disabled=HX.busy})}
+async function hxGo(c,list,single){
+  if(HX.busy)return;if(!opts.loadLib||!opts.saveFile)return;if(!Object.values(HX.opt).some(Boolean)){toast('Chọn ít nhất một mục để xuất.');return}
+  const say=t=>{HX.note=t;const el=$('[data-hxnote]');if(el)el.textContent=t};
+  HX.busy=true;HX.open=true;const b=$('#hd_hx');if(b)b.hidden=false;hxDraw();
+  let st=document.getElementById('hd-print');if(!st){st=document.createElement('div');st.id='hd-print';document.body.appendChild(st)}st.innerHTML='';st.classList.add('hd-shot');document.body.classList.add('hd-shooting');
+  try{const r=await buildHoso({c,list:list.slice(),opt:{...HX.opt},live:LIVE,calc,html:{rec:recSheetHTML,sheet:sheetHTML,group:groupSheetHTML},groups,stage:st,loadLib:opts.loadLib,say,alive:()=>!dead,single});
+    if(r){await opts.saveFile(single?`Ho so ${folderOf(list[0])}.zip`:`Ho so day du ${safeName([c.name,c.term].filter(Boolean).join(' - '))}.zip`,r.blob);
+      const miss=r.rows.filter(x=>x.miss.length).length;
+      say(single?[`Đã xuất hồ sơ ${list[0].name}`,r.rows[0].miss.length?'Còn thiếu: '+r.rows[0].miss.join('; '):'',...r.notes].filter(Boolean).join('. ')+'.':[`Đã xuất ${r.rows.filter(x=>x.dir).length} bạn`,miss?`${miss} bạn còn thiếu điểm hoặc phiếu, xem cột “Còn thiếu” trong file Tổng hợp`:'',...r.notes].filter(Boolean).join('. ')+'.')}}
+  catch(e){say('Chưa xuất được. '+e.message);toast(e.message)}
+  st.classList.remove('hd-shot');document.body.classList.remove('hd-shooting');st.innerHTML='';HX.busy=false;if(!dead)hxDraw()}
+host.addEventListener('change',e=>{const k=e.target.dataset&&e.target.dataset.hxo;if(k)HX.opt[k]=e.target.checked});
+host.addEventListener('click',e=>{if(e.target.id==='hd_hxT'){HX.open=!HX.open;$('#hd_hx').hidden=!HX.open;e.target.setAttribute('aria-expanded',HX.open);return}
+  const g=e.target.closest('[data-hxgo]');if(!g)return;const c=cls();if(g.dataset.hxgo==='all')hxGo(c,c.students);else{const s=c.students.find(x=>x.id===UI.rsid);if(s)hxGo(c,[s],true)}});
 async function recExcel(c){
   const X=await loadXLSX(),E=(r,cc)=>X.utils.encode_cell({r,c:cc}),col=cc=>X.utils.encode_col(cc);
   const wb=X.utils.book_new(),n=c.students.length,A=c.asm,W=A.reduce((a,x)=>a+(+x.weight||0),0);
