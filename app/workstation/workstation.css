@@ -336,6 +336,19 @@
 /* v144: nền, chữ, lề của phiếu khi in (trước đây chỉ áp dụng cho bản xem trước nên phiếu in ra sát mép giấy) */
 #hd-print .sheet{background:#fff;color:#16161a;font-family:var(--f-body);font-size:12.5px;line-height:1.45;padding:18mm 16mm}
 body.hd-shooting img{display:inline!important;max-width:none!important} /* html2canvas đo chân chữ bằng thẻ img, Tailwind đổi img thành block làm chữ bị lệch xuống */
+/* v145: rubric trong phiếu điểm */
+.wsx .hdx .sheet .rbs,#hd-print .sheet .rbs{margin-top:16px}
+.wsx .hdx .sheet .rbs h2,#hd-print .sheet .rbs h2{font-family:var(--f-body);font-size:1.15em;font-weight:700;margin:0;color:#16161a}
+.wsx .hdx .sheet .rbs p,#hd-print .sheet .rbs p{margin:2px 0 8px;color:#555;max-width:none}
+.wsx .hdx .sheet .rbk,#hd-print .sheet .rbk{margin-bottom:12px;font-size:.95em}
+.wsx .hdx .sheet .rbk th,#hd-print .sheet .rbk th{padding:5px 4px}
+.wsx .hdx .sheet .rbk .rbt,#hd-print .sheet .rbk .rbt{text-align:left;padding:6px 7px;background:#dfe4ef;font-size:1em}
+.wsx .hdx .sheet .rbk td.lvc,#hd-print .sheet .rbk td.lvc{padding:5px 2px;color:#666;font-size:.92em;white-space:nowrap}
+.wsx .hdx .sheet .rbk td.hit,#hd-print .sheet .rbk td.hit{background:#cfeedd;color:#0b4a2b;font-weight:700;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.wsx .hdx .paperview.rbv{margin-top:14px}.wsx .hdx .paperview.rbv .sheet{max-width:820px;margin:0 auto;font-size:12.5px}.wsx .hdx .paperview.rbv .rbs{margin-top:0}
+.wsx .hdx .hxopts .hxsub{margin-left:24px}
+#hd-print .sheet tr,#hd-print .sheet .cm,#hd-print .sheet .sign{break-inside:avoid}#hd-print .sheet h2{break-after:avoid}
+#hd-print .sheet tfoot{display:table-row-group}#hd-print .sheet{-webkit-box-decoration-break:clone;box-decoration-break:clone} /* phiếu dài nhiều trang: dòng tổng chỉ ở cuối bảng, trang nào cũng có lề */
 /* v144: khung ẩn để chụp phiếu thành PDF khi xuất hồ sơ đầy đủ */
 #hd-print.hd-shot{display:block;position:fixed;left:-12000px;top:0;width:210mm;background:#fff;pointer-events:none}
 #hd-print.hd-shot .sheet{width:210mm;min-height:297mm;box-sizing:border-box}

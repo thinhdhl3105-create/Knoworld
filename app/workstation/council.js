@@ -90,6 +90,9 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 const uid=()=>Math.random().toString(36).slice(2,8)+Date.now().toString(36).slice(-4);
 const num=v=>{if(v===''||v==null)return null;const x=parseFloat(String(v).replace(',','.'));return isNaN(x)?null:x};
 const fmt=(x,d=2)=>x==null||isNaN(x)?'–':String(+(+x).toFixed(d)).replace('.',',');
+/* v145: mức đạt của một điểm trong rubric. Ngưỡng của mỗi mức = số nhỏ hơn giữa giá trị nút chấm nhanh và tỉ lệ thật, nên bấm nút nào thì ra đúng mức đó */
+const lvFrom=max=>LEVELS.map(([,p])=>Math.min(lvVal(max,p),max*p));
+const lvIdx=(max,v)=>{let k=0;lvFrom(max).forEach((x,i)=>{if(i&&v>=x-1e-9)k=i});return k};
 const LEVELS=[['Chưa đạt',.4],['Trung bình',.6],['Khá',.75],['Tốt',.9],['Xuất sắc',1]];
 const lvVal=(max,p)=>Math.round(max*p*4)/4;
 const levelsOf=max=>{const m=new Map();LEVELS.forEach(([n,p])=>m.set(lvVal(max,p),n));return [...m].map(([v,n])=>[n,v])};
@@ -137,7 +140,7 @@ function sample(){
   return {templates:[tG,tI],classes:[c1,c2]};
 }
 let S={templates:[],classes:[]};
-let UI={tab:'rec',day:'auto',aid:null,rv:'all',rsid:null,cid:null,gk:null,tid:null,sel:null,parsed:null,pv:'s'};
+let UI={tab:'rec',day:'auto',aid:null,rv:'all',rsid:null,cid:null,gk:null,tid:null,sel:null,parsed:null,pv:'s',rbk:true};
 
 const HX={open:false,busy:false,note:'',opt:{rec:true,rub:true,grp:true,exam:true,att:true}}; // v144
 const toast=m=>opts.toast?opts.toast(m):null;
@@ -208,7 +211,7 @@ function rTpl(){
   <div class="tpl-grid">
     <div class="box"><h3>Mẫu đã có <small>${S.templates.length} mẫu</small></h3><div class="tlist">${S.templates.map(x=>`<button class="tcard${x.id===UI.tid?' on':''}" data-tid="${x.id}"><b>${esc(x.name)}</b><span>${CR(x).length} tiêu chí${x.criteria.some(isHead)?' · '+x.criteria.filter(isHead).length+' phần':''} · ${wLabel(x)} · ${used(x.id)} lớp đang dùng</span></button>`).join('')}</div></div>
     ${t?`<div class="box" id="hd_tEd">
-      <h3>Chỉnh mẫu <span class="acts"><button class="btn sm" id="hd_tDup" title="Tạo bản sao để chỉnh cho môn khác">⧉ Nhân đôi mẫu</button><button class="btn sm danger" id="hd_tDel"${used(t.id)?' disabled title="Đang có lớp dùng mẫu này"':''}>Xoá</button></span></h3>
+      <h3>Chỉnh mẫu <span class="acts"><button class="btn sm pri" id="hd_tRb" title="Bảng tiêu chí và mức điểm, không có điểm của ai, để gửi hoặc chiếu cho lớp">In / PDF rubric</button><button class="btn sm" id="hd_tDup" title="Tạo bản sao để chỉnh cho môn khác">⧉ Nhân đôi mẫu</button><button class="btn sm danger" id="hd_tDel"${used(t.id)?' disabled title="Đang có lớp dùng mẫu này"':''}>Xoá</button></span></h3>
       <div class="form" style="margin-bottom:14px">
         <label class="lab">Tên mẫu<input class="in" data-tf="name" value="${esc(t.name)}"></label>
         <label class="lab">Tiêu đề in trên phiếu<input class="in" data-tf="title" value="${esc(t.title)}"></label>
@@ -303,6 +306,7 @@ $('#hd_main').addEventListener('click',e=>{
   const t=S.templates.find(x=>x.id===UI.tid);
   if(e.target.id==='hd_tNew'){const n=normTpl({id:uid(),name:'Mẫu mới',title:'PHIẾU CHẤM ĐIỂM THUYẾT TRÌNH',scale:10,wG:70,useContrib:true,criteria:[{id:uid(),name:'Nội dung',desc:'',max:5,scope:'group'},{id:uid(),name:'Phong thái',desc:'',max:5,scope:'indiv'}],quick:[]});S.templates.push(n);UI.tid=n.id;save();rTpl();return}
   if(!t)return;
+  if(e.target.id==='hd_tRb'){printHTML(rubricSheet(t));return}
   if(e.target.id==='hd_tDup'){const n=JSON.parse(JSON.stringify(t));n.id=uid();n.name=t.name+' (bản sao)';const idm={};n.criteria.forEach(c=>{const o=c.id;c.id=uid();idm[o]=c.id});S.templates.push(n);UI.tid=n.id;save();rTpl();const ni=host.querySelector('[data-tf=name]');if(ni){ni.focus();ni.select()}toast('Đã nhân đôi — đổi tên mẫu cho môn mới');return}
   if(e.target.id==='hd_tDel'){S.templates=S.templates.filter(x=>x!==t);removeDoc('t',t.id);UI.tid=S.templates[0]&&S.templates[0].id;save();rTpl();return}
   const md=e.target.closest('[data-mode]');if(md){t.mode=md.dataset.mode;save();rTpl();return}
@@ -710,7 +714,7 @@ function rRec(){
     return `<div class="box gcard"><h3><span>${esc(g.label)} <small>${g.members.length} bạn${topic?' · '+esc(topic):''}</small></span><span class="gsum">TB <b>${fmt(st.avg)}</b> ${GRADES.filter(x=>st.cnt[x.k]).map(x=>`<span class="lp sm" style="--c:${x.c}">${x.k}×${st.cnt[x.k]}</span>`).join('')}</span></h3>
     <div class="tw"><table class="rec"><thead>${recHead(c,false)}</thead><tbody>${g.members.map((s,i)=>recRow(c,s,i,false)).join('')}</tbody></table></div></div>`}).join('')}</div>`;
   else{const i=c.students.findIndex(s=>s.id===UI.rsid),s=c.students[i];
-    body=`<div class="pnav"><button class="btn sm" data-pstep="-1"${i?'':' disabled'}>←</button><select class="in" id="hd_pSel">${c.students.map(x=>`<option value="${x.id}"${x.id===UI.rsid?' selected':''}>${esc(x.name)} · ${esc(x.mssv)}</option>`).join('')}</select><button class="btn sm" data-pstep="1"${i<c.students.length-1?'':' disabled'}>→</button><button class="btn sm" id="hd_pPrint">In hồ sơ bạn này</button><button class="btn pri sm" data-hxgo="one">Xuất hồ sơ đầy đủ (.zip)</button></div>${profHTML(c,s)}`}
+    body=`<div class="pnav"><button class="btn sm" data-pstep="-1"${i?'':' disabled'}>←</button><select class="in" id="hd_pSel">${c.students.map(x=>`<option value="${x.id}"${x.id===UI.rsid?' selected':''}>${esc(x.name)} · ${esc(x.mssv)}</option>`).join('')}</select><button class="btn sm" data-pstep="1"${i<c.students.length-1?'':' disabled'}>→</button><button class="btn sm" id="hd_pPrint">In hồ sơ bạn này</button><button class="btn pri sm" data-hxgo="one">Xuất hồ sơ đầy đủ (.zip)</button><label class="toggle"><input type="checkbox" data-rbk${UI.rbk?' checked':''}>Kèm rubric chi tiết</label></div>${profHTML(c,s)}${(h=>h?`<div class="paperview rbv"><div class="sheet">${h}</div></div>`:'')(UI.rbk?rubricPart(c,s):'')}`}
   if(UI.rv==='enter')loadExams();
   $('#hd_main').innerHTML=`<div class="panel">
   <div class="ph"><div><h2>Hồ sơ lớp · ${esc(c.name)}</h2><p>${esc(c.course)} · ${c.asm.map(A=>`${esc(A.short)} ${A.weight}%`).join(' + ')}. Ô điểm nhập tay gõ trực tiếp (Enter xuống dòng); ô thuyết trình bấm để mở phiếu chấm.${c.asm.some(A=>hasAdj(c,A))?' Ô điểm là điểm thực tế, nhãn +/− bên cạnh là phần cộng thêm đã tính vào tổng kết.':''}</p></div>${classChips()}</div>
@@ -828,7 +832,23 @@ $('#hd_main').addEventListener('focusout',e=>{if(UI.tab==='rec'&&e.target.datase
 $('#hd_main').addEventListener('change',e=>{if(UI.tab==='rec'&&e.target.id==='hd_pSel'){UI.rsid=e.target.value;rRec()}
   if(UI.tab==='rec'&&e.target.id==='hd_eFile'){const f=e.target.files[0];e.target.value='';if(f)entryImport(cls(),f).catch(err=>toast(err.message))}
   if(UI.tab==='rec'&&e.target.id==='hd_rPFile'){const f=e.target.files[0],c=cls(),A=c.asm.find(a=>a.id===$('#hd_rPA').value);e.target.value='';if(!f||!A)return;if(isLk(c,A)){toast('Cột '+A.short+' đang khoá điểm');return}UI.ma=A.id;entryImport(c,f,A).catch(err=>toast(err.message))}});
-function recSheetHTML(c,s){return `<div class="sheet"><h1>HỒ SƠ ĐIỂM HỌC PHẦN</h1><div class="sub">Môn: ${esc(c.course)} · Lớp: ${esc(c.name)}${c.term?' · '+esc(c.term):''}</div><div class="psheet">${profHTML(c,s)}</div><div class="sign"><div><i>Ngày ..... tháng ..... năm ${(c.date||'').slice(0,4)||'......'}</i><b>Giảng viên</b><div style="margin-top:4px">${esc(c.lecturer||'')}</div></div></div></div>`}
+/* v145: RUBRIC — bảng tiêu chí × mức đạt. X = mk(lớp, cột), s: bảng của một bạn, tô mức bạn đạt; không có s: rubric trống để công bố cho lớp */
+function rubricHTML(t,X,s){const r=s?result(X,s):null,G=t.criteria.filter(x=>x.scope==='group'),I=t.criteria.filter(x=>x.scope==='indiv'),mixed=!!(G.length&&I.length),pts=isPts(t),W=Math.min(100,Math.max(0,+t.wG||0));let n=0;
+  const row=cr=>{const max=+cr.max||0,v=s?val(X,cr,s):null,f=lvFrom(max),k=v==null||!max?-1:lvIdx(max,v);
+    return `<tr><td class="c">${++n}</td><td><b>${esc(cr.name)}</b>${cr.desc?`<small>${esc(cr.desc)}</small>`:''}</td>${LEVELS.map((_,i)=>`<td class="c lvc${i===k?' hit':''}">${i===k?'✓ ':''}${i?(i===LEVELS.length-1?fmt(max):'từ '+fmt(f[i])):'dưới '+fmt(f[1])}</td>`).join('')}<td class="c">${s?`<b>${v==null?'–':fmt(v)}</b>/${fmt(max)}`:fmt(max)}</td></tr>`};
+  const head=(h,cs)=>{const vs=s?cs.map(cr=>val(X,cr,s)).filter(v=>v!=null):[];return `<tr class="hrow lv${h.lv===2?2:1}"><td></td><td colspan="6">${esc(h.name)}</td><td class="c">${vs.length?fmt(r2(vs.reduce((a,b)=>a+b,0)))+'/':''}${fmt(sumMax(cs))}</td></tr>`};
+  const sec=x=>`<tr><td colspan="8" class="sec">${x}</td></tr>`,sub=(x,y)=>`<tr class="subt"><td colspan="7" class="r">${x}</td><td class="c">${y}</td></tr>`;
+  const iMax=r?fmt(r.iT):t.langOn?t.langs.map(l=>`${fmt(l.max)}đ ${l.k}`).join(' / '):fmt(t.iMax);let b='';
+  if(G.length){if(mixed)b+=sec(pts?`A. NỘI DUNG — điểm nhóm (tối đa ${fmt(t.gMax)}đ)`:`A. NỘI DUNG — điểm nhóm (${W}%)`);b+=withHeads(t,G,row,head);if(r&&r.useCt&&r.ct!==100)b+=sub('Mức đóng góp của bạn',r.ct+'%')}
+  if(I.length){if(mixed)b+=sec(pts?`B. THUYẾT TRÌNH — điểm cá nhân (tối đa ${iMax}${r||!t.langOn?'đ':''}${r&&r.lang?' · '+esc(r.lang):''})`:`B. THUYẾT TRÌNH — điểm cá nhân (${100-W}%)`);
+    b+=r&&r.bw?sub(`Không thuyết trình ở cột này, lấy điểm thuyết trình từ ${esc(r.bw.name)}`,r.bw.ok?`${fmt(r.pI)}/${fmt(r.iT)}`:'chưa chấm'):withHeads(t,I,row,head)}
+  return `<table class="rbk"><thead>${s?`<tr><th colspan="8" class="rbt">${esc(X.asmName)}${X.topic[gkey(s)]?' · '+esc(X.topic[gkey(s)]):''}</th></tr>`:''}<tr><th class="c" style="width:28px">TT</th><th>Tiêu chí</th>${LEVELS.map(([x])=>`<th class="c" style="width:62px">${x}</th>`).join('')}<th class="c" style="width:62px">${s?'Điểm':'Tối đa'}</th></tr></thead><tbody>${b}</tbody>${r?`<tfoot><tr><td colspan="7" class="r">Điểm phiếu chấm <small style="display:inline;font-weight:500">${esc(bdText(r))}</small></td><td class="c">${r.done?`${fmt(r.conv)}/${fmt(r.max)}`:'chưa đủ'}</td></tr></tfoot>`:''}</table>`}
+function rubricsOf(c,s){return rubricAsms(c).map(A=>mk(c,A)).filter(X=>result(X,s).filled).map(X=>rubricHTML(tplOf(X),X,s)).join('')}
+const RBN='Số trong mỗi ô là mức điểm để đạt mức đó.';
+function rubricPart(c,s){const h=rubricsOf(c,s);return h?`<div class="rbs"><h2>Chi tiết chấm theo rubric</h2><p>${RBN} Ô có dấu ✓ là mức bạn đạt.</p>${h}</div>`:''}
+function rubricSheet(t){const P=isPts(t),G=t.criteria.some(x=>x.scope==='group'),ct=G&&t.useContrib;
+  return `<div class="sheet"><h1>RUBRIC CHẤM ĐIỂM</h1><div class="sub">${esc(t.name)}</div><div class="rbs"><p>${RBN}</p>${rubricHTML(t)}<p><b>Cách tính điểm:</b> ${esc(wLabel(t))}${ct?'. Điểm nhóm nhân với % đóng góp của từng thành viên':''}. ${P?'Tổng tối đa':'Thang điểm'} ${fmt(outOf(t))}.</p></div></div>`}
+function recSheetHTML(c,s){return `<div class="sheet"><h1>HỒ SƠ ĐIỂM HỌC PHẦN</h1><div class="sub">Môn: ${esc(c.course)} · Lớp: ${esc(c.name)}${c.term?' · '+esc(c.term):''}</div><div class="psheet">${profHTML(c,s)}</div>${UI.rbk?rubricPart(c,s):''}<div class="sign"><div><i>Ngày ..... tháng ..... năm ${(c.date||'').slice(0,4)||'......'}</i><b>Giảng viên</b><div style="margin-top:4px">${esc(c.lecturer||'')}</div></div></div></div>`}
 $('#hd_main').addEventListener('click',async e=>{
   if(UI.tab!=='rec')return;const c=cls();
   const rv=e.target.closest('[data-rv]');if(rv){UI.rv=rv.dataset.rv;rRec();return}
@@ -851,7 +871,7 @@ $('#hd_main').addEventListener('click',async e=>{
 /* v144: XUẤT HỒ SƠ ĐẦY ĐỦ — mỗi bạn một thư mục: phiếu điểm, phiếu chấm mọi cột, trắc nghiệm đã chấm, điểm danh (lib/workstation/hoso.js) */
 function hxHTML(c){const o=HX.opt,d=HX.busy?' disabled':'',ck=(k,t,h)=>`<label class="toggle"><input type="checkbox" data-hxo="${k}"${o[k]?' checked':''}${d}><span>${t}${h?` <small class="hint">${h}</small>`:''}</span></label>`;
   return `<h3>Xuất hồ sơ đầy đủ <small>file .zip, mỗi bạn một thư mục MSSV - Họ tên</small></h3>
-  <div class="hxopts">${ck('rec','Phiếu điểm học phần','PDF')}${ck('rub','Phiếu chấm thuyết trình','PDF, mọi cột chấm bằng phiếu')}${ck('grp','Phiếu nhóm','có điểm và nhận xét của cả nhóm, bỏ chọn nếu gửi riêng từng bạn')}${ck('exam','Bài trắc nghiệm đã chấm','PDF phiếu scan, kèm Excel lời giải nếu đã nhập')}${ck('att','Tóm tắt điểm danh','PDF')}</div>
+  <div class="hxopts">${ck('rec','Phiếu điểm học phần','PDF')}<label class="toggle hxsub"><input type="checkbox" data-rbk${UI.rbk?' checked':''}${d}><span>Kèm rubric chi tiết <small class="hint">từng tiêu chí và mức bạn đạt, áp dụng cả khi in hồ sơ</small></span></label>${ck('rub','Phiếu chấm thuyết trình','PDF, mọi cột chấm bằng phiếu')}${ck('grp','Phiếu nhóm','có điểm và nhận xét của cả nhóm, bỏ chọn nếu gửi riêng từng bạn')}${ck('exam','Bài trắc nghiệm đã chấm','PDF phiếu scan, kèm Excel lời giải nếu đã nhập')}${ck('att','Tóm tắt điểm danh','PDF')}</div>
   <div class="acts"><button class="btn pri sm" data-hxgo="all"${d||(c.students.length?'':' disabled')}>Xuất cả lớp (${c.students.length} bạn)</button><span class="hint">Xuất một bạn: mở “Từng bạn”.</span></div>
   <p class="hint" data-hxnote role="status">${esc(HX.note)}</p>`}
 function hxDraw(){const c=cls(),b=$('#hd_hx');if(b&&c)b.innerHTML=hxHTML(c);host.querySelectorAll('[data-hxgo="one"]').forEach(x=>{x.disabled=HX.busy})}
@@ -866,7 +886,7 @@ async function hxGo(c,list,single){
       say(single?[`Đã xuất hồ sơ ${list[0].name}`,r.rows[0].miss.length?'Còn thiếu: '+r.rows[0].miss.join('; '):'',...r.notes].filter(Boolean).join('. ')+'.':[`Đã xuất ${r.rows.filter(x=>x.dir).length} bạn`,miss?`${miss} bạn còn thiếu điểm hoặc phiếu, xem cột “Còn thiếu” trong file Tổng hợp`:'',...r.notes].filter(Boolean).join('. ')+'.')}}
   catch(e){say('Chưa xuất được. '+e.message);toast(e.message)}
   st.classList.remove('hd-shot');document.body.classList.remove('hd-shooting');st.innerHTML='';HX.busy=false;if(!dead)hxDraw()}
-host.addEventListener('change',e=>{const k=e.target.dataset&&e.target.dataset.hxo;if(k)HX.opt[k]=e.target.checked});
+host.addEventListener('change',e=>{if(e.target.dataset&&e.target.dataset.rbk!=null){if(HX.busy){e.target.checked=UI.rbk;return}UI.rbk=e.target.checked;rRec();return}const k=e.target.dataset&&e.target.dataset.hxo;if(k)HX.opt[k]=e.target.checked});
 host.addEventListener('click',e=>{if(e.target.id==='hd_hxT'){HX.open=!HX.open;$('#hd_hx').hidden=!HX.open;e.target.setAttribute('aria-expanded',HX.open);return}
   const g=e.target.closest('[data-hxgo]');if(!g)return;const c=cls();if(g.dataset.hxgo==='all')hxGo(c,c.students);else{const s=c.students.find(x=>x.id===UI.rsid);if(s)hxGo(c,[s],true)}});
 async function recExcel(c){
