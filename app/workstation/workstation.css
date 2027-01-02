@@ -933,6 +933,31 @@ body.hd-shooting img{display:inline!important;max-width:none!important} /* html2
 @media (max-width:560px){.wsx .gvx .gv-share{grid-template-columns:1fr}}
 .wsx .gvx .gv-note{border-left:3px solid var(--info);padding:8px 12px;background:color-mix(in srgb,var(--info) 8%,transparent);border-radius:0 8px 8px 0;font-size:12.5px;color:var(--muted)}
 .wsx .gvx .gv-note b{color:var(--fg)}
+/* v147: cả lớp có mặt / vắng, form xin nghỉ, lịch Thinh's Island */
+.wsx .gvx .gv-seg{display:inline-flex;border:1px solid var(--rule);border-radius:10px;overflow:hidden;background:var(--ink)}
+.wsx .gvx .gv-seg button{border:0;background:transparent;color:var(--muted);font-weight:600;font-size:13px;padding:7px 12px;border-right:1px solid var(--rule)}
+.wsx .gvx .gv-seg button:last-child{border-right:0}
+.wsx .gvx .gv-seg button.on{background:var(--deck-2);color:var(--fg)}
+.wsx .gvx .gv-seg button.C.on{background:color-mix(in srgb,var(--ok) 24%,transparent);color:var(--ok)}
+.wsx .gvx .gv-seg button.V.on{background:color-mix(in srgb,var(--bad) 24%,transparent);color:var(--bad)}
+.wsx .gvx .gv-sub2{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:-4px 0 12px}
+.wsx .gvx .gv-mk{font-style:normal;font-family:var(--f-body);font-size:10px;font-weight:700;color:var(--info);border:1px solid color-mix(in srgb,var(--info) 50%,transparent);border-radius:999px;padding:0 5px;white-space:nowrap}
+.wsx .gvx .gv-g th .gv-mk{display:table;margin:2px auto 0}
+.wsx .gvx .gv-calpick{display:flex;gap:10px;flex-wrap:wrap;align-items:center;border:1px dashed color-mix(in srgb,var(--info) 45%,var(--rule));border-radius:10px;padding:12px;margin-bottom:12px}
+.wsx .gvx .gv-calpick select{flex:1;min-width:240px;max-width:100%}
+.wsx .gvx .gv-calpick p{flex-basis:100%;margin:0}
+.wsx .gvx .gv-offf{border:1px solid var(--rule);background:var(--deck-2);border-radius:10px;padding:12px;margin-bottom:12px}
+.wsx .gvx .gv-offs{margin-top:14px}
+.wsx .gvx .gv-offs s{color:var(--muted)}
+.wsx .gvx .gv-lvset{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,320px);gap:20px}
+@media (max-width:860px){.wsx .gvx .gv-lvset{grid-template-columns:1fr}}
+.wsx .gvx .gv-phone{background:var(--ink);border:1px solid var(--rule);border-radius:22px;padding:18px 16px;display:grid;gap:7px;align-content:start}
+.wsx .gvx .gv-phone.off{opacity:.5}
+.wsx .gvx .gv-phone>small{color:var(--muted);font-size:11.5px;text-align:center}
+.wsx .gvx .gv-phone .lab{margin-top:4px}
+.wsx .gvx .gv-phone .fk{border:1px solid var(--rule);border-radius:9px;padding:9px 11px;font-size:13.5px}
+.wsx .gvx .gv-phone .ta{min-height:58px}
+.wsx .gvx .gv-phone .fb{background:var(--lamp);color:var(--lamp-ink);border-radius:10px;padding:9px;text-align:center;font-weight:700;font-size:13.5px;margin-top:4px}
 /* v146: xoá lớp, tự điền, nhóm */
 .wsx .gvx .gv-del{border-color:color-mix(in srgb,var(--bad) 60%,transparent)}
 .wsx .gvx .gv-del p{margin:0 0 10px}

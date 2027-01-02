@@ -14,6 +14,7 @@ import {
   fromMin, updateEvent, updateSeriesFrom,
 } from '@/lib/island';
 import { toast } from '@/lib/engagement';
+import { syncLinkedClasses } from '@/lib/workstation/ddlich'; // v147: lớp ở Phòng Giáo Vụ theo lịch này
 import './island.css';
 
 const ADMIN_EMAIL = 'thinh.dhl3105@gmail.com';
@@ -153,6 +154,14 @@ function Island() {
     setForm({ ...form, weekdays: has ? form.weekdays.filter((x) => x !== v) : [...form.weekdays, v] });
   };
 
+  // v147: nghỉ / bù / dời buổi → lịch điểm danh của lớp đang nối đổi theo
+  const syncGV = () => {
+    syncLinkedClasses().then((x) => {
+      if (x.done.length) toast(`Attendance dates updated: ${x.done.join(', ')}`, 'how_to_reg');
+      if (x.wait.length) toast(`${x.wait.join(', ')}: open Phòng Giáo Vụ to confirm the new dates`, 'how_to_reg');
+    }).catch(() => { /* chưa chạy SQL v147 hoặc mất mạng: Phòng Giáo Vụ tự đối chiếu lại khi mở */ });
+  };
+
   const openForm = () => {
     setForm({ ...EMPTY_FORM, date: todayKey });
     setAdding((a) => !a);
@@ -168,7 +177,7 @@ function Island() {
     setAdding(false);
     setWeekStart(mondayOf(parseYmd(res.first || form.date)));
     setForm(EMPTY_FORM);
-    load();
+    load(); syncGV();
   };
 
   const remove = async (all) => {
@@ -177,7 +186,7 @@ function Island() {
     if (!res.ok) { toast(res.error || 'Could not remove', 'error'); return; }
     toast(all ? 'Removed this and the following sessions' : 'Removed from the island', 'delete');
     setSelectedId(null);
-    load();
+    load(); syncGV();
   };
 
   // ---- v38: sửa thông tin ----
@@ -209,7 +218,7 @@ function Island() {
     toast(res.count > 1 ? `Updated ${res.count} sessions` : 'Class updated', 'edit_calendar');
     setMode(null);
     if (ed.date !== selected.date) setWeekStart(mondayOf(parseYmd(ed.date)));
-    load();
+    load(); syncGV();
   };
 
   // ---- v38: kéo-thả buổi học sang ngày / giờ khác ----
@@ -221,7 +230,7 @@ function Island() {
     const res = await updateEvent(e.id, { date, start: s0, end: s1 });
     if (!res.ok) toast(res.error || 'Could not move', 'error');
     else toast(`Moved to ${fmtDay(parseYmd(date))}, ${s0}–${s1}`, 'open_with');
-    load();
+    load(); syncGV();
   };
 
   useEffect(() => {
@@ -316,7 +325,7 @@ function Island() {
       toast(`Make-up class added on ${fmtDay(parseYmd(mk.date))}`, 'event_available');
     }
     setMode(null);
-    load();
+    load(); syncGV();
   };
 
   const restore = async () => {
@@ -324,7 +333,7 @@ function Island() {
     const res = await restoreEvent(selected.id);
     if (!res.ok) { toast(res.error || 'Could not restore', 'error'); return; }
     toast(makeupOfSelected ? 'Class restored. The make-up class is still on the board — remove it if not needed.' : 'Class restored', 'event_available');
-    load();
+    load(); syncGV();
   };
 
   const jumpTo = (e) => {

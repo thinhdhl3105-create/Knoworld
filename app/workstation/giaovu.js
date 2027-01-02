@@ -5,6 +5,8 @@
 // Sinh viên xem ở /diem-danh (trang riêng, nhập MSSV + họ tên, không phải tài khoản Knoworld).
 import { classStt, freezeStt, readRoster } from '@/lib/workstation/stt'; // v133, v146
 import * as dd from '@/lib/workstation/diemdanh';
+import * as lich from '@/lib/workstation/ddlich'; // v147: nối lịch Thinh's Island
+import { cancelEvent, restoreEvent, addMakeup } from '@/lib/island';
 import * as hd from '@/lib/workstation/hoidong';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
@@ -16,7 +18,8 @@ export function mountGiaoVu(host, opts = {}) {
   const setSave = (t, err) => opts.setSave && opts.setSave(t, err);
   let dead = false, LIVE = false, MISSING = false, timer = null, tick = 0;
   const S = { gbs: [], dd: {}, gid: null, fs: '', ft: '', tab: 'grid', sel: 0, data: null, mm: {}, imp: false, push: false, proj: false, live: null, offset: 0, code: '', w: -1, impText: '', loading: false,
-    regs: [], grp: {}, xMiss: '', xv: 0, del: null, gproj: false, offText: '', offSkip: new Set(), offOk: new Set(), busy: false }; // v146
+    regs: [], grp: {}, xMiss: '', xv: 0, del: null, gproj: false, offText: '', offSkip: new Set(), offOk: new Set(), busy: false,
+    rows: null, calErr: '', calWait: null, calGone: false, offAsk: null, calPick: undefined }; // v146
   try { const f = JSON.parse(localStorage.getItem('ws_gv_filter') || '{}'); S.fs = f.fs || ''; S.ft = f.ft || ''; S.gid = f.gid || null; } catch (e) { /* ignore */ }
   const saveFilter = () => { try { localStorage.setItem('ws_gv_filter', JSON.stringify({ fs: S.fs, ft: S.ft, gid: S.gid })); } catch (e) { /* ignore */ } };
   host.innerHTML = '<div class="gv-root"><p class="hint" style="padding:24px 0">Đang mở Phòng Giáo Vụ…</p></div><div class="gv-proj" hidden></div>';
@@ -50,16 +53,16 @@ export function mountGiaoVu(host, opts = {}) {
     await openClass(S.gid, true);
   }
   async function openClass(gid, first) {
-    S.gid = gid; saveFilter(); S.data = null; S.mm = {}; S.push = false; S.regs = []; S.grp = {}; S.xMiss = ''; S.del = null; S.gproj = false; S.offText = ''; S.offSkip = new Set(); S.offOk = new Set(); paintProj();
+    S.gid = gid; saveFilter(); S.data = null; S.mm = {}; S.push = false; S.regs = []; S.grp = {}; S.xMiss = ''; S.del = null; S.gproj = false; S.offText = ''; S.offSkip = new Set(); S.offOk = new Set(); S.calWait = null; S.calGone = false; S.offAsk = null; S.calPick = undefined; paintProj();
     if (gid && S.dd[gid]) {
       S.loading = true; render();
-      try { S.data = await dd.loadClass(gid); S.mm = dd.markMap(S.data.marks); S.live = S.data.live ? { ...S.data.live } : null; staleLive(); await loadX(); await autoMerge(); }
+      try { S.data = await dd.loadClass(gid); S.mm = dd.markMap(S.data.marks); S.live = S.data.live ? { ...S.data.live } : null; staleLive(); await loadX(); await autoMerge(); if (S.dd[gid].link) await syncCal(); }
       catch (e) { toast(e.message); }
       if (S.gid !== gid) return;
       S.loading = false;
       S.sel = dd.curSession(sess());
     }
-    if (!first || !dead) render();
+    if (!first || !dead) { render(); needRows(); }
   }
 
   /* ---------- v146: bạn tự điền + nhóm nháp ---------- */
@@ -94,10 +97,54 @@ export function mountGiaoVu(host, opts = {}) {
       if (opts.flush) await opts.flush();
       const r = await dd.loadAdmin(); if (dead) return; S.gbs = r.gradebooks; S.dd = r.dd;
       if (!gb()) { await openClass((shown()[0] || S.gbs[0] || {}).id || null); return; }
-      await autoMerge(); if (!root.querySelector('input:focus,textarea:focus,select:focus')) render();
+      await autoMerge(); if (ddc() && ddc().link) await syncCal(); if (!root.querySelector('input:focus,textarea:focus,select:focus')) render();
     } catch (e) { /* giữ màn hình đang có */ }
   }
-  function setOpt(patch) { const d = { ...(ddc() || {}) }; d.opt = { ...opt(), ...patch }; S.dd[S.gid] = d; setSave('Đang lưu…'); return dd.saveDD(S.gid, d).then(() => setSave('Đã lưu')).catch((er) => { setSave('Lỗi lưu', true); toast(er.message); throw er; }); }
+  /* ---------- v147: theo lịch Thinh's Island ---------- */
+  async function loadRows(force) { if (S.rows && !force) return S.rows; try { S.rows = await lich.teachRows(); S.calErr = ''; } catch (e) { S.rows = null; S.calErr = e.message; } return S.rows; }
+  const OFF_ERR = { live: 'Đang mở QR điểm danh. Đóng điểm danh rồi lịch mới đổi được.', changed: 'Lịch vừa đổi ở tab khác, đang tải lại.', gone: 'Lớp này đã tắt điểm danh.' };
+  // trả về true nếu lịch đổi. Có dấu điểm danh sẽ mất thì chờ xác nhận.
+  async function syncCal(link, force) {
+    const gid = S.gid, data = S.dd[gid]; if (!data || !(link || data.link)) return false; if (!(await loadRows(true)) || S.gid !== gid) return false;
+    const p = lich.planOf(data, S.rows, link); S.calGone = !!(p && p.gone); S.calWait = null; if (!p || p.gone || (!p.changed && !link)) return false;
+    try {
+      const r = await lich.applyPlan(gid, p, force);
+      if (!r.ok) {
+        if (r.err === 'drop') S.calWait = { link, n: r.n, text: lich.diffText(p), lost: p.lost }; else if (r.err === 'changed') { S.dd[gid] = (await dd.getDD(gid)) || data; if (link || force) toast(OFF_ERR.changed); }
+        else if (link || force) toast(OFF_ERR[r.err] || 'Chưa đổi được lịch.'); return false;
+      }
+      S.dd[gid] = { ...data, ...p.patch };
+      if (p.dates || r.leaves) { const x = await dd.loadClass(gid); if (S.gid !== gid) return true; S.data = x; S.mm = dd.markMap(x.marks); await loadX(); S.sel = dd.curSession(sess()); const t = lich.diffText(p); if (t) toast(`Lịch đổi theo Thinh's Island: ${t}.${r.leaves ? ` ${r.leaves} phiếu xin nghỉ của buổi đã nghỉ được bỏ.` : ''}`); }
+      return true;
+    } catch (e) { S.calErr = e.message; if (link || force) toast(e.message); return false; }
+  }
+  const evOn = (d) => (S.rows || []).find((x) => ddc().link && ddc().link.ev[x.id] === d && x.date === d && x.status !== 'cancelled');
+  /* ---------- v147: có mặt hết / vắng hết cho một buổi ----------
+     bulk[ngày] = {m:'C'|'V', prev:{sid:[cg,dg]}}. Trả lại bình thường: ô nào còn đúng dấu đánh hàng loạt thì về như trước, ô bạn tự sửa (hoặc SV quét QR) thì giữ. */
+  const bulkOf = (k) => ((ddc() && ddc().bulk) || {})[sess()[k]] || null;
+  async function setBulk(mode) {
+    const k = S.sel, date = sess()[k], cur = bulkOf(k); if (!date || S.busy || (cur ? cur.m : '') === mode) return; if (pending.size) { toast('Đang lưu, thử lại sau một giây.'); return; }
+    const st = studs(), prev = cur ? { ...cur.prev } : Object.fromEntries(st.map((s) => { const c = cell(s.id, k); return [s.id, [c.cg || '', c.dg ? 1 : 0]]; }));
+    const put = [], del = []; let keep = 0;
+    st.forEach((s) => {
+      const c = cell(s.id, k); if (c.cg === 'P') return; // có phép thì không đụng
+      if (cur && c.cg !== cur.m) { if (c.cg) { keep++; return; } if (!mode) return; }
+      const b = prev[s.id] || (cur ? null : ['', 0]); if (!mode && !b) return;
+      const to = mode ? { cg: mode, dg: mode === 'V' ? false : c.dg || !!(b && b[1]) } : { cg: b[0] || null, dg: !!b[1] || c.dg };
+      if (to.cg || to.dg) put.push({ gid: S.gid, sid: s.id, k, ...to }); else del.push(s.id); setCell(s.id, k, to);
+    });
+    const bulk = { ...(ddc().bulk || {}) }; if (mode) bulk[date] = { m: mode, prev }; else delete bulk[date];
+    const gid = S.gid; S.busy = true; S.dd[gid] = { ...ddc(), bulk }; setSave('Đang lưu…'); render();
+    try { await dd.patchDD(gid, { bulk }); await dd.setMarks(put); await dd.delMarks(gid, k, del); setSave('Đã lưu'); toast(mode === 'C' ? `Buổi ${k + 1}: có mặt hết. Bấm vào bạn nào vắng, một lần là đổi.` : mode === 'V' ? `Buổi ${k + 1}: vắng hết. Bấm vào bạn có mặt, hoặc mở QR, ai quét thì tự thành có mặt.` : `Buổi ${k + 1} đã trả lại bình thường.${keep ? ` Giữ ${keep} ô bạn đã sửa hoặc sinh viên đã quét.` : ''}`); }
+    catch (e) { setSave('Lỗi lưu', true); toast(e.message); }
+    S.busy = false; render();
+  }
+  async function clearSession() {
+    const k = S.sel, date = sess()[k], ids = Object.keys(S.mm).filter((sid) => S.mm[sid][k]), bulk = { ...(ddc().bulk || {}) }; delete bulk[date];
+    setSave('Đang lưu…'); try { await dd.patchDD(S.gid, { bulk }); await dd.delMarks(S.gid, k, ids); S.dd[S.gid] = { ...ddc(), bulk }; ids.forEach((sid) => { delete S.mm[sid][k]; }); setSave('Đã lưu'); toast(`Đã xoá hết dấu của buổi ${k + 1}.`); } catch (e) { setSave('Lỗi lưu', true); toast(e.message); }
+    render();
+  }
+  function setOpt(patch) { const gid = S.gid, d = { ...(ddc() || {}) }; d.opt = { ...opt(), ...patch }; S.dd[gid] = d; setSave('Đang lưu…'); return dd.patchDD(gid, { opt: d.opt }).then(() => setSave('Đã lưu')).catch((er) => { setSave('Lỗi lưu', true); toast(er.message); throw er; }); }
 
   function staleLive() { if (S.live && S.live.opened_at && Date.now() - new Date(S.live.opened_at).getTime() > 4 * 3600e3) S.live.closed = true; }
   /* ---------- lưu từng ô (gộp các lần bấm nhanh) ---------- */
@@ -126,8 +173,10 @@ export function mountGiaoVu(host, opts = {}) {
     if (S.tab === 'settings' && ddc()) { const el = q('#gv_shareQR'); if (el) qrInto(el, shareURL(), 132); }
     const pv = q('#gv_impPrev'); if (pv) pv.innerHTML = importPreview();
     const of = q('#gv_offPrev'); if (of) of.innerHTML = offPreview();
+    const lq = q('#gv_lvQR'); if (lq) qrInto(lq, leaveURL(), 132);
     const gq = q('#gv_grpQR'); if (gq) qrInto(gq, grpURL(), 132);
   }
+  const leaveURL = () => `${shareURL(S.gid)}&p=1`;
   const grpURL = () => `${shareURL(S.gid)}&g=1`;
   const shareURL = (gid) => `${location.origin}/diem-danh${gid ? `?l=${encodeURIComponent(gid)}` : ''}`;
   let QR = null;
@@ -180,9 +229,11 @@ export function mountGiaoVu(host, opts = {}) {
     return `<section class="box gv-enable">
       <h3><span>${esc(g.name)} chưa bật điểm danh <small>${(g.students || []).length} sinh viên · từ Phòng Hội Đồng</small></span> ${delBtn()}</h3>
       <form id="gv_enable" class="gv-form">
+        <div class="gv-calpick" style="flex-basis:100%"><b>🏝 Lấy lịch từ Thinh's Island</b>${S.rows ? calSelect(suggest()) : `<span class="hint">${esc(S.calErr || 'Đang đọc lịch…')}</span>`}<p class="hint">${S.rows && chosen() ? 'Buổi học, ngày nghỉ và ngày bù lấy theo lịch này.' : 'Không chọn thì tự đặt ngày ở dưới.'}</p></div>
+        ${S.rows && chosen() ? '' : `
         <label class="lab">Ngày buổi 1<input class="in" type="date" name="start" value="${dd.todayISO()}" required></label>
         <label class="lab">Số buổi<input class="in" type="number" name="n" value="15" min="1" max="60"></label>
-        <label class="lab">Cách nhau (ngày)<input class="in" type="number" name="step" value="7" min="1" max="30"></label>
+        <label class="lab">Cách nhau (ngày)<input class="in" type="number" name="step" value="7" min="1" max="30"></label>`}
         <button class="btn pri" type="submit">Bật điểm danh cho lớp này</button>
       </form>
       <p class="hint" style="margin:8px 0 0">Bật xong có thể sửa từng ngày học, bật phiếu xin nghỉ, Trễ, điểm danh 2 lần (đầu giờ ★) ở tab Cài đặt.${n0 ? ' <b>Lớp chưa có danh sách:</b> cứ bật, rồi mở QR cho sinh viên tự điền MSSV + họ tên, hoặc nhập danh sách ở tab Danh sách lớp.' : ''}</p>
@@ -231,11 +282,11 @@ export function mountGiaoVu(host, opts = {}) {
       <button class="${S.tab === 'grid' ? 'on' : ''}" data-tab="grid">Bảng điểm danh</button>
       <button class="${S.tab === 'list' ? 'on' : ''}" data-tab="list">Danh sách lớp${S.regs.length ? `<span class="gv-badge" title="Bạn tự điền chưa đối chiếu">${S.regs.length}</span>` : ''}</button>
       <button class="${S.tab === 'groups' ? 'on' : ''}" data-tab="groups">Nhóm${o.grpOpen ? ' <span class="gv-dot" title="Đang mở đăng ký"></span>' : ''}</button>
-      ${o.leave ? `<button class="${S.tab === 'leave' ? 'on' : ''}" data-tab="leave">Phiếu xin nghỉ${pend ? `<span class="gv-badge">${pend}</span>` : ''}</button>` : ''}
+      <button class="${S.tab === 'leave' ? 'on' : ''}" data-tab="leave">Phiếu xin nghỉ${o.leave ? pend ? `<span class="gv-badge">${pend}</span>` : '' : ' <span class="hint">đang tắt</span>'}</button>
       <button class="${S.tab === 'visits' ? 'on' : ''}" data-tab="visits">Ai đã vào xem <span class="hint">${nv}/${st.length}</span></button>
       <button class="${S.tab === 'settings' ? 'on' : ''}" data-tab="settings">Cài đặt lớp & link</button>
     </nav>
-    ${S.tab === 'leave' && o.leave ? leaveTab() : S.tab === 'visits' ? visitsTab() : S.tab === 'settings' ? settingsTab() : S.tab === 'list' ? listTab() : S.tab === 'groups' ? groupsTab() : gridTab()}`;
+    ${S.tab === 'leave' ? leaveTab() : S.tab === 'visits' ? visitsTab() : S.tab === 'settings' ? settingsTab() : S.tab === 'list' ? listTab() : S.tab === 'groups' ? groupsTab() : gridTab()}`;
   }
 
   function legend(o) {
@@ -255,12 +306,11 @@ export function mountGiaoVu(host, opts = {}) {
       <div class="gv-opt"><b>Đã có danh sách</b><p class="hint">Chọn file Excel hoặc dán MSSV + họ tên.</p><button class="btn sm pri" data-tab="list">Nhập danh sách lớp</button></div>
       <div class="gv-opt"><b>Chưa có danh sách</b><p class="hint">Buổi đầu chiếu QR, sinh viên tự điền MSSV + họ tên và được điểm danh luôn. Có danh sách thật thì đối chiếu sau.</p><button class="btn sm" data-act="selfOn">Cho sinh viên tự điền</button></div></div></section>`;
     if (!ss.length) return `<section class="box"><p>Lớp chưa có buổi học nào. Thêm ngày ở tab <b>Cài đặt lớp & link</b>.</p></section>`;
-    const lv = liveOpen() && S.live.k === k ? S.live.phase : '';
+    const lv = liveOpen() && S.live.k === k ? S.live.phase : '', bk = bulkOf(k), nMark = st.filter((s) => cell(s.id, k).cg || cell(s.id, k).dg).length, nFree = st.filter((s) => !cell(s.id, k).cg).length, mkd = ((ddc().cal || {}).mk || {});
     return `<section class="box">
       <div class="gv-tool">
         <b>Buổi ${k + 1} · ${wday(ss[k])} ${fmtD(ss[k])}${ss[k] === dd.todayISO() ? ' <span class="pill ok">hôm nay</span>' : ''}</b>
-        <button class="btn sm" data-act="allC">✓ Ô trống → Có mặt</button>
-        <button class="btn sm" data-act="allV" title="Sau khi đóng QR: bạn nào chưa quét thì ghi Vắng">✗ Ô trống → Vắng</button>
+        <div class="gv-seg" role="group" aria-label="Đánh cả lớp buổi ${k + 1}">${[['', 'Bình thường'], ['C', '✓ Có mặt hết'], ['V', '✗ Vắng hết']].map(([m, t]) => `<button class="${m}${(bk ? bk.m : '') === m ? ' on' : ''}" data-bulk="${m}" aria-pressed="${(bk ? bk.m : '') === m}"${S.busy ? ' disabled' : ''}>${t}</button>`).join('')}</div>
         ${o.early ? `<button class="btn sm pri" data-act="live" data-ph="dau">📽 QR đầu giờ ★${lv === 'dau' ? ' · đang mở' : ''}</button><button class="btn sm" data-act="live" data-ph="cuoi">📽 QR cuối giờ${lv === 'cuoi' ? ' · đang mở' : ''}</button>`
           : `<button class="btn sm pri" data-act="live" data-ph="one">📽 Mở QR điểm danh${lv === 'one' ? ' · đang mở' : ''}</button>`}
         <span style="flex:1"></span>
@@ -268,11 +318,13 @@ export function mountGiaoVu(host, opts = {}) {
         <button class="btn sm${S.push ? ' pri' : ''}" data-act="push">→ Đổ sang Phòng Hội Đồng</button>
       </div>
       ${S.push ? pushBox() : ''}
+      ${calWaitBox()}
+      ${bk || (nMark && st.length) ? `<div class="gv-sub2"><span class="hint">${bk ? `Buổi ${k + 1} đang để <b>${bk.m === 'C' ? 'có mặt hết' : 'vắng hết'}</b>, bấm một lần vào ô để đổi bạn ${bk.m === 'C' ? 'vắng' : 'có mặt'}. Chọn “Bình thường” để trả lại như trước.` : ''}</span>${nFree && !bk ? `<button class="btn sm ghost" data-act="allC">✓ ${nFree} ô trống → Có mặt</button><button class="btn sm ghost" data-act="allV" title="Sau khi đóng QR: bạn nào chưa quét thì ghi Vắng">✗ ${nFree} ô trống → Vắng</button>` : ''}${nMark ? '<button class="btn sm ghost" data-act="clearSes">Xoá hết dấu buổi này</button>' : ''}</div>` : ''}
       ${!st.length ? '<div class="gv-note" style="margin-bottom:12px"><b>Lớp chưa có danh sách.</b> Mở QR, sinh viên quét rồi tự điền MSSV + họ tên, tên sẽ hiện dần ở bảng dưới.</div>' : S.regs.length ? `<div class="gv-note" style="margin-bottom:12px"><b>${S.regs.length} bạn tự điền tên</b>, chưa đối chiếu với danh sách chính thức. <button class="btn sm" data-tab="list">Đối chiếu</button></div>` : ''}
       ${legend(o)}
-      <p class="hint" style="margin:-2px 0 10px">Bấm ô để đổi: · → ✓ → ${o.late ? 'T → ' : ''}✗ → ${o.leave ? 'P → ' : ''}·${o.early ? '. Bấm ☆ phía trên để bật/tắt đầu giờ' : ''}. Bấm tiêu đề cột để chọn buổi.</p>
+      <p class="hint" style="margin:-2px 0 10px">Bấm ô để đổi: ${bk ? `${bk.m === 'C' ? '✓ → ✗' : '✗ → ✓'}${o.late ? ' → T' : ''}${o.leave ? ' → P' : ''}` : `· → ✓ → ${o.late ? 'T → ' : ''}✗ → ${o.leave ? 'P → ' : ''}·`}${o.early ? '. Bấm ☆ phía trên để bật/tắt đầu giờ' : ''}. Bấm tiêu đề cột để chọn buổi.</p>
       <div class="gv-gwrap"><table class="gv-g">
-        <thead><tr><th class="sl">#</th><th class="sl2">Sinh viên</th>${ss.map((d, j) => `<th class="ses${j === k ? ' cur' : ''}" data-ses="${j}"><b>B${j + 1}</b>${fmtD(d)}</th>`).join('')}
+        <thead><tr><th class="sl">#</th><th class="sl2">Sinh viên</th>${ss.map((d, j) => `<th class="ses${j === k ? ' cur' : ''}" data-ses="${j}"${mkd[d] != null ? ` title="Buổi bù${mkd[d] ? ' cho ' + fmtD(mkd[d]) : ''}"` : ''}><b>B${j + 1}</b>${fmtD(d)}${mkd[d] != null ? '<em class="gv-mk">bù</em>' : ''}</th>`).join('')}
         <th>Có mặt</th>${o.late ? '<th>Trễ</th>' : ''}<th>Vắng</th>${o.leave ? '<th>Phép</th>' : ''}${o.early ? '<th>Đầu giờ ★</th><th>Điểm cộng</th>' : ''}</tr></thead>
         <tbody>${st.map((s, i) => `<tr data-row="${esc(s.id)}">${rowHTML(s, i)}</tr>`).join('')}</tbody>
       </table></div>
@@ -436,7 +488,18 @@ export function mountGiaoVu(host, opts = {}) {
   function leaveTab() {
     const o = opt(), ss = sess(), by = new Map(studs().map((s) => [s.id, s]));
     const list = [...((S.data && S.data.leaves) || [])].sort((a, b) => (a.status === 'new' ? 0 : 1) - (b.status === 'new' ? 0 : 1) || (b.created_at || '').localeCompare(a.created_at || ''));
-    return `<section class="box"><h3>Phiếu xin nghỉ sinh viên gửi <small>Bạn đọc rồi tự quyết. “Đánh dấu Có phép” sẽ ghi P vào buổi đó.</small></h3>
+    const head = `<section class="box"><h3>Form xin nghỉ cho sinh viên <small>Nằm ở trang điểm danh của sinh viên, mục “Gửi phiếu xin nghỉ”</small></h3>
+      <div class="gv-lvset"><div style="display:grid;gap:12px;align-content:start">
+        <label class="gv-sw"><input type="checkbox" class="gv-tg" data-opt="leave" ${o.leave ? 'checked' : ''}><span><b>${o.leave ? 'Đang nhận phiếu xin nghỉ' : 'Nhận phiếu xin nghỉ'}</b><span class="hint">Sinh viên gửi, bạn duyệt ở mục dưới. Được duyệt thì ghi P, tính là có mặt.</span>${o.leave ? `<span class="gv-sub">Tối đa <input class="in mono" type="number" data-num="leaveMax" value="${o.leaveMax}" step="1" min="0" max="10"> lần / học kỳ</span>` : ''}</span></label>
+        ${o.leave ? `<div class="gv-share"><div class="gv-qr" id="gv_lvQR"></div><div style="display:grid;gap:8px;min-width:0"><code class="mono" style="font-size:12.5px;color:var(--info);word-break:break-all">${esc(leaveURL())}</code>
+          <div class="acts"><button class="btn sm pri" data-act="lvLink">Sao chép link</button><button class="btn sm" data-act="lvMsg">Sao chép tin nhắn kèm link</button><a class="btn sm" href="${esc(leaveURL())}" target="_blank" rel="noopener">Mở trang thật ↗</a></div>
+          <p class="hint" style="margin:0">Sinh viên bấm link, nhập MSSV + họ tên là tới thẳng form của lớp này.${o.share ? '' : ' <b style="color:var(--warn)">Lớp đang tắt “Cho sinh viên xem” nên link chưa vào được.</b>'}</p></div></div>` : ''}
+      </div>
+      <div class="gv-phone${o.leave ? '' : ' off'}" aria-label="Xem trước form xin nghỉ"><small>Sinh viên thấy như thế này</small><b>📝 Gửi phiếu xin nghỉ <span class="hint">· còn ${o.leaveMax} lượt</span></b>
+        <span class="lab">Buổi xin nghỉ</span><div class="fk">${(() => { const i = ss.findIndex((d) => d >= dd.todayISO()); return i < 0 ? 'Không còn buổi nào' : `Buổi ${i + 1} · ${wday(ss[i])} ${fmtD(ss[i])} ▾`; })()}</div>
+        <span class="lab">Lý do (bắt buộc)</span><div class="fk ta"></div><span class="lab">Link minh chứng (không bắt buộc)</span><div class="fk hint">Ảnh giấy khám, lịch thực tập…</div><div class="fb">Gửi phiếu</div>
+        <span class="hint">Gửi phiếu chưa có nghĩa là được phép. Thầy xem rồi mới đánh dấu P, và P được tính là có mặt.</span></div></div></section>`;
+    return `${head}<section class="box"><h3>Phiếu xin nghỉ sinh viên gửi <small>Bạn đọc rồi tự quyết. “Đánh dấu Có phép” sẽ ghi P vào buổi đó.</small></h3>
       <div class="gv-lv">${list.length ? list.map((l) => { const s = by.get(l.sid) || { name: '(SV đã rời lớp)', mssv: '' }; const used = usedP(l.sid, l.k), full = used >= o.leaveMax;
         return `<div class="gv-lvi${l.status !== 'new' ? ' done' : ''}"><div>
           <div class="gv-meta"><b>${esc(s.name)}</b><span class="mono">${esc(s.mssv)}</span><span class="pill" style="color:var(--info);border-color:color-mix(in srgb,var(--info) 45%,transparent)">Buổi ${l.k + 1}${ss[l.k] ? ' · ' + fmtD(ss[l.k]) : ''}</span>
@@ -457,25 +520,49 @@ export function mountGiaoVu(host, opts = {}) {
       </div></section>`;
   }
 
+  /* ---------- v147: lịch buổi học, nối Thinh's Island ---------- */
+  function calWaitBox() {
+    const w = S.calWait; if (!w) return '';
+    return `<div class="gv-banner" role="alert" style="margin-bottom:12px"><b>Lịch trên Thinh's Island khác với lịch điểm danh</b>${w.text ? ` (${esc(w.text)})` : ''}. ${w.n} dấu điểm danh của ${w.lost.length ? 'buổi ' + w.lost.map((d) => fmtD(d)).join(', ') : 'buổi cũ'} sẽ bị bỏ nếu đổi theo.<div class="acts" style="margin-top:8px"><button class="btn sm danger" data-act="calForce">Đổi theo, bỏ ${w.n} dấu</button><button class="btn sm" data-act="calLater">Giữ lịch hiện tại</button></div></div>`;
+  }
+  const calSelect = (sug) => { const G = lich.calGroups(S.rows || []), pick = S.calPick !== undefined ? S.calPick : sug ? sug.id : ''; return `<select class="in" data-calpick="1" aria-label="Lớp trên Thinh's Island"><option value="">${G.length ? 'Chọn lớp trên Thinh\'s Island…' : 'Chưa có lịch dạy nào trên Thinh\'s Island'}</option>${G.map((x) => `<option value="${esc(x.id)}" ${x.id === pick ? 'selected' : ''}>${x === sug || (sug && x.id === sug.id) ? '★ ' : ''}${esc(x.label)}</option>`).join('')}</select>`; };
+  const suggest = () => lich.guess(lich.calGroups(S.rows || []), gb(), ddc() ? sess() : []);
+  const chosen = () => { const id = S.calPick !== undefined ? S.calPick : (suggest() || {}).id; return lich.calGroups(S.rows || []).find((x) => x.id === id) || null; };
+  function sessBox() {
+    const ss = sess(), c = ddc(), L = c.link, cal = c.cal || {}, mk = cal.mk || {}, offs = (L && cal.off) || [], f = (d) => `${wday(d)} ${fmtD(d)}/${d.slice(2, 4)}`;
+    const chips = ss.map((d, i) => `<span class="gv-sd${d === dd.todayISO() ? ' today' : ''}"><b>B${i + 1}</b> ${f(d)}${mk[d] != null ? `<em class="gv-mk" title="${mk[d] ? 'Bù cho ' + fmtD(mk[d]) : 'Buổi bù'}">bù${mk[d] ? ' ' + fmtD(mk[d]) : ''}</em>` : ''}${L ? `<button data-offses="${i}" title="Cho nghỉ buổi này" aria-label="Cho nghỉ buổi ${i + 1}">nghỉ</button>` : `<button data-rmses="${i}" title="Xoá buổi này" aria-label="Xoá buổi ${i + 1}">✕</button>`}</span>`).join('');
+    const A = S.offAsk, e = A && (S.rows || []).find((x) => x.id === A.id);
+    const ask = A && e ? `<form id="gv_off" class="gv-form gv-offf"><b style="flex-basis:100%">${A.mk ? `Xếp buổi bù cho ${f(A.d)}` : `Cho nghỉ buổi ${f(A.d)}`}</b>
+        ${A.mk ? '' : '<label class="lab">Lý do (chỉ bạn thấy)<input class="in" name="reason" placeholder="Nghỉ lễ, công tác…"></label>'}
+        <label class="lab">Ngày bù${A.mk ? '' : ' (để trống nếu chưa xếp)'}<input class="in" type="date" name="date"${A.mk ? ' required' : ''}></label><label class="lab">Từ<input class="in" type="time" name="start" value="${esc(e.start)}"></label><label class="lab">Đến<input class="in" type="time" name="end" value="${esc(e.end)}"></label><label class="lab">Phòng<input class="in" name="place" value="${esc(e.place || '')}"></label>
+        <button class="btn sm pri" type="submit">${A.mk ? 'Xếp buổi bù' : 'Cho nghỉ'}</button><button class="btn sm" type="button" data-act="offNo">Thôi</button></form>` : '';
+    return `<section class="box"><h3><span>Buổi học <small>${ss.length} buổi${offs.length ? ` · ${offs.length} buổi nghỉ` : ''}</small></span>${L ? '<span class="acts"><button class="btn sm" data-act="calSync">↻ Cập nhật từ lịch</button><a class="btn sm" href="/island" target="_blank" rel="noopener">Mở Thinh\'s Island ↗</a><button class="btn sm ghost" data-act="calCut">Ngắt nối</button></span>' : ''}</h3>
+      ${calWaitBox()}
+      ${L ? `<div class="gv-note" style="margin-bottom:12px">🏝 Đang theo lịch <b>${esc(L.title)}</b>. Cho nghỉ, xếp bù hay kéo buổi sang ngày khác ở Thinh's Island thì ở đây đổi theo, và ngược lại.${S.calGone ? ' <b style="color:var(--warn)">Không còn thấy lớp này trên đảo, lịch đang giữ nguyên.</b>' : ''}</div>`
+        : `<div class="gv-calpick"><b>🏝 Nối với lịch Thinh's Island</b>${S.calErr ? `<span class="hint" style="color:var(--warn)">${esc(S.calErr)}</span>` : S.rows ? `${calSelect(suggest())}<button class="btn sm pri" data-act="calLink"${chosen() ? '' : ' disabled'}>Nối lịch</button>` : '<span class="hint">Đang đọc lịch…</span>'}<p class="hint">Nối rồi thì ngày nghỉ, ngày bù lấy từ đảo, dấu điểm danh đi theo đúng buổi.</p></div>`}
+      ${ask}
+      <div class="gv-sess">${chips}</div>
+      ${offs.length ? `<div class="gv-offs"><b>Đã cho nghỉ</b>${offs.map((x) => `<div class="gv-vrow"><span><s>${f(x.d)}</s> ${x.to && x.to.length ? `→ bù ${x.to.map(f).join(', ')}` : '<span class="pill warn">chưa xếp bù</span>'}${x.r ? `<small>${esc(x.r)}</small>` : ''}</span><span class="acts">${x.to && x.to.length ? '' : `<button class="btn sm" data-offmk="${esc(x.id)}" data-d="${x.d}">Xếp buổi bù</button>`}<button class="btn sm ghost" data-offback="${esc(x.id)}">Học lại bình thường</button></span></div>`).join('')}</div>` : ''}
+      ${L ? '' : `<form id="gv_addses" class="gv-form" style="margin-top:12px"><label class="lab">Thêm buổi<input class="in" type="date" name="d" required></label><button class="btn sm" type="submit">＋ Thêm</button></form>
+      <form id="gv_regen" class="gv-form" style="margin-top:8px"><label class="lab">Tạo lại từ ngày<input class="in" type="date" name="start" value="${ss[0] || dd.todayISO()}" required></label><label class="lab">Số buổi<input class="in" type="number" name="n" value="${ss.length || 15}" min="1" max="60"></label><label class="lab">Cách nhau (ngày)<input class="in" type="number" name="step" value="7" min="1" max="30"></label><button class="btn sm" type="submit">Tạo lại lịch</button></form>
+      <p class="hint" style="margin:8px 0 0">Xoá hay thêm buổi thì dấu điểm danh vẫn đi theo đúng ngày. Tạo lại lịch giữ dấu của những ngày còn trong lịch mới.</p>`}
+    </section>`;
+  }
+
   function settingsTab() {
     const o = opt(), ss = sess(), g = gb();
     const sw = (key, title, desc, sub = '') => `<label class="gv-sw"><input type="checkbox" class="gv-tg" data-opt="${key}" ${o[key] ? 'checked' : ''}><span><b>${title}</b><span class="hint">${desc}</span>${o[key] && sub ? `<span class="gv-sub">${sub}</span>` : ''}</span></label>`;
     const num = (key, step, min, max) => `<input class="in mono" type="number" data-num="${key}" value="${o[key]}" step="${step}" min="${min}" max="${max}">`;
     return `<section class="box"><h3>Công tắc cho lớp ${esc(g.name)} <small>Mỗi lớp, mỗi trường một kiểu</small></h3>
       <div class="gv-sets">
-        ${sw('leave', 'Phiếu xin nghỉ', 'Sinh viên gửi phiếu ở trang điểm danh, bạn xem rồi đánh dấu P. Có phép được tính là có mặt.', `Tối đa ${num('leaveMax', 1, 0, 10)} lần / học kỳ`)}
+        ${sw('leave', 'Phiếu xin nghỉ', 'Sinh viên gửi phiếu ở trang điểm danh, bạn xem rồi đánh dấu P. Có phép được tính là có mặt.', `Tối đa ${num('leaveMax', 1, 0, 10)} lần / học kỳ <button type="button" class="btn sm" data-tab="leave">Xem form và lấy link</button>`)}
         ${sw('late', 'Trạng thái Trễ', 'Đánh tay, hoặc tự ghi khi quét QR điểm danh (1 lần) sau thời gian mở.', `Quy đổi <select class="in" data-num="lateRule">${[0, 2, 3, 4].map((v) => `<option value="${v}" ${+o.lateRule === v ? 'selected' : ''}>${v ? `${v} lần trễ = 1 vắng` : 'không trừ'}</option>`).join('')}</select>`)}
         ${sw('early', 'Điểm danh 2 lần: đầu giờ ★ + cuối giờ', 'Đầu giờ (QR đổi mã mỗi 20 giây) tính điểm cộng. Cuối giờ (QR hoặc đánh tay) tính chuyên cần. Tắt thì điểm danh 1 lần, không có điểm cộng.', `QR đầu giờ mở ${num('earlyMin', 1, 1, 60)} phút · đủ đầu giờ +${num('bonusMax', 0.5, 0, 5)} · mỗi buổi thiếu −${num('perAbs', 0.05, 0, 2)}`)}
         ${!o.early ? `<div class="gv-sw"><span class="gv-ic">⏱</span><span><b>Thời gian mở QR điểm danh</b><span class="hint">Quét trong thời gian này ghi ✓, sau đó ghi Trễ (nếu bật Trễ).</span><span class="gv-sub">Mở ${num('earlyMin', 1, 1, 60)} phút</span></span></div>` : ''}
         ${sw('share', 'Cho sinh viên xem', 'Tắt thì lớp này ẩn khỏi trang điểm danh của sinh viên.')}
         ${sw('mask', 'Che bớt MSSV người khác', 'Sinh viên thấy cả lớp, nhưng MSSV người khác hiện dạng 2273•••005.')}
       </div></section>
-    <section class="box"><h3>Buổi học <small>${ss.length} buổi · sửa ngày nếu lớp nghỉ lễ, học bù</small></h3>
-      <div class="gv-sess">${ss.map((d, i) => `<span class="gv-sd${d === dd.todayISO() ? ' today' : ''}"><b>B${i + 1}</b> ${wday(d)} ${fmtD(d)}/${d.slice(2, 4)}<button data-rmses="${i}" title="Xoá buổi này" aria-label="Xoá buổi ${i + 1}">✕</button></span>`).join('')}</div>
-      <form id="gv_addses" class="gv-form" style="margin-top:12px"><label class="lab">Thêm buổi<input class="in" type="date" name="d" required></label><button class="btn sm" type="submit">＋ Thêm</button></form>
-      <form id="gv_regen" class="gv-form" style="margin-top:8px"><label class="lab">Tạo lại từ ngày<input class="in" type="date" name="start" value="${ss[0] || dd.todayISO()}" required></label><label class="lab">Số buổi<input class="in" type="number" name="n" value="${ss.length || 15}" min="1" max="60"></label><label class="lab">Cách nhau (ngày)<input class="in" type="number" name="step" value="7" min="1" max="30"></label><button class="btn sm" type="submit">Tạo lại lịch</button></form>
-      <p class="hint" style="margin:8px 0 0">Xoá hay thêm buổi thì dấu điểm danh vẫn đi theo đúng ngày. Tạo lại lịch giữ dấu của những ngày còn trong lịch mới.</p>
-    </section>
+    ${sessBox()}
     <section class="box"><h3>Link cho sinh viên <small>Một link chung cho mọi lớp, sinh viên nhập MSSV là tự vào đúng lớp</small></h3>
       <div class="gv-share"><div class="gv-qr" id="gv_shareQR"></div><div style="display:grid;gap:8px;min-width:0">
         <code class="mono" style="font-size:15px;color:var(--info);word-break:break-all">${esc(shareURL())}</code>
@@ -532,6 +619,13 @@ export function mountGiaoVu(host, opts = {}) {
     next = [...new Set(next.filter(Boolean))].sort();
     const old = sess(), map = new Map(next.map((d, i) => [d, i]));
     const remap = (k) => (old[k] != null && map.has(old[k]) ? map.get(old[k]) : -1);
+    try { // v147: đổi trong một giao dịch trên máy chủ; chưa chạy SQL v147 thì dùng cách cũ bên dưới
+      const bulk = Object.fromEntries(Object.entries((ddc() || {}).bulk || {}).filter(([d]) => map.has(d)));
+      const r = await dd.reschedule(S.gid, old, { sessions: next, bulk }, Object.fromEntries(old.map((d, i) => [i, map.has(d) ? map.get(d) : null])), true);
+      if (!r.ok) { toast(OFF_ERR[r.err] || 'Chưa đổi được lịch.'); if (r.err === 'changed') { S.dd[S.gid] = await dd.getDD(S.gid); await openClass(S.gid); } return; }
+      S.dd[S.gid] = { ...ddc(), sessions: next, bulk }; S.data = await dd.loadClass(S.gid); S.mm = dd.markMap(S.data.marks); S.sel = Math.min(dd.curSession(next), Math.max(0, next.length - 1));
+      setSave('Đã lưu'); if (r.n) toast(`Đã bỏ ${r.n} dấu điểm danh của các buổi bị xoá.`); render(); return;
+    } catch (e) { if (!e.missing) { setSave('Lỗi lưu', true); toast(e.message); return; } }
     const rows = []; let dropped = 0;
     Object.entries(S.mm).forEach(([sid, ks]) => Object.entries(ks).forEach(([k, c]) => { const nk = remap(+k); if (nk < 0) dropped++; else rows.push({ gid: S.gid, sid, k: nk, cg: c.cg || null, dg: !!c.dg }); }));
     setSave('Đang lưu…');
@@ -619,16 +713,26 @@ export function mountGiaoVu(host, opts = {}) {
     const t = e.target.closest('button,a,th.ses'); if (!t || !host.contains(t)) return;
     if (t.dataset.goCouncil) { e.preventDefault(); opts.openPanel && opts.openPanel('council'); return; }
     if (t.dataset.gid) { openClass(t.dataset.gid); return; }
-    if (t.dataset.tab) { S.tab = t.dataset.tab; render(); return; }
+    if (t.dataset.tab) { e.preventDefault(); S.tab = t.dataset.tab; render(); needRows(); return; }
+    if (t.dataset.bulk != null) { setBulk(t.dataset.bulk); return; }
+    if (t.dataset.offses != null || t.dataset.offmk) {
+      const d = t.dataset.offmk ? t.dataset.d : sess()[+t.dataset.offses];
+      loadRows().then(() => { const ev = t.dataset.offmk ? { id: t.dataset.offmk } : evOn(d); if (!ev) { toast('Không thấy buổi này trên đảo. Bấm “Cập nhật từ lịch”.'); return; } S.offAsk = { id: ev.id, d, mk: !!t.dataset.offmk }; render(); const el = q('#gv_off'); if (el) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.querySelector('input').focus({ preventScroll: true }); } }); return;
+    }
+    if (t.dataset.offback) {
+      const o = ((ddc().cal || {}).off || []).find((x) => x.id === t.dataset.offback); t.disabled = true;
+      restoreEvent(t.dataset.offback).then(async (r) => { if (!r.ok) { toast(r.error); return; } await syncCal(); if (o && o.to && o.to.length) toast('Đã học lại. Buổi bù vẫn còn trên lịch, không cần thì cho nghỉ hoặc xoá ở Thinh\'s Island.'); render(); }); return;
+    }
     if (t.dataset.ses != null && t.matches('th.ses')) { S.sel = +t.dataset.ses; render(); return; }
     const tr = t.closest('tr[data-row]');
     if (tr && (t.dataset.cg != null || t.dataset.eg != null)) {
       const sid = tr.dataset.row, o = opt();
       if (t.dataset.eg != null) { const k = +t.dataset.eg; setCell(sid, k, { dg: !cell(sid, k).dg }); queueMark(sid, k); }
       else {
-        const k = +t.dataset.cg, order = ['', 'C']; if (o.late) order.push('T'); order.push('V'); if (o.leave) order.push('P');
+        const k = +t.dataset.cg, bk = bulkOf(k); let order = ['', 'C']; if (o.late) order.push('T'); order.push('V'); if (o.leave) order.push('P');
+        if (bk) order = [bk.m, bk.m === 'C' ? 'V' : 'C', ...(o.late ? ['T'] : []), ...(o.leave ? ['P'] : [])]; // v147: bấm một lần là ra ngoại lệ
         let nx = order[(order.indexOf(cell(sid, k).cg || '') + 1) % order.length];
-        if (nx === 'P' && usedP(sid, k) >= o.leaveMax) { nx = ''; toast(`Sinh viên này đã dùng đủ ${o.leaveMax} lần phép, bỏ qua P.`); }
+        if (nx === 'P' && usedP(sid, k) >= o.leaveMax) { nx = bk ? bk.m : ''; toast(`Sinh viên này đã dùng đủ ${o.leaveMax} lần phép, bỏ qua P.`); }
         const patch = { cg: nx || null }; if (!nx || nx === 'V' || nx === 'P') patch.dg = false;
         setCell(sid, k, patch); queueMark(sid, k);
       }
@@ -648,12 +752,22 @@ export function mountGiaoVu(host, opts = {}) {
     }
     const a = t.dataset.act; if (!a) return;
     e.preventDefault();
+    if (a === 'live' && (bulkOf(S.sel) || {}).m === 'C') toast('Buổi này đang để “Có mặt hết” nên ai không quét vẫn tính có mặt. Muốn lọc bằng QR thì chọn “Vắng hết” trước.');
     if (a === 'imp') { S.imp = !S.imp; render(); }
     else if (a === 'reload') { const g = S.gid; init().then(() => { if (g) toast('Đã làm mới.'); }); }
     else if (a === 'delAsk') {
       S.del = S.gid; S.canRestore = null; render(); root.querySelector('.gv-del')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
       hd.lockStatus().then(() => { S.canRestore = true; render(); }).catch((er) => { S.canRestore = er.missing ? false : null; if (!er.missing) { S.del = null; toast(er.message); } render(); });
     }
+    else if (a === 'clearSes') { if (arm(t, 'Bấm lần nữa để xoá hết')) clearSession(); }
+    else if (a === 'lvLink') { navigator.clipboard?.writeText(leaveURL()).then(() => toast('Đã sao chép link xin nghỉ.')).catch(() => toast(leaveURL())); }
+    else if (a === 'lvMsg') { const g = gb(), x = `Các bạn lớp ${g.name}${g.course ? ` (${g.course})` : ''} cần xin nghỉ thì điền phiếu ở đây: ${leaveURL()}\nNhập MSSV + họ tên, chọn buổi và ghi lý do. Mỗi bạn tối đa ${opt().leaveMax} lần trong học kỳ. Phiếu được duyệt mới tính là có phép.`; navigator.clipboard?.writeText(x).then(() => toast('Đã sao chép tin nhắn, dán vào nhóm lớp.')).catch(() => toast(x)); }
+    else if (a === 'calLink') { const x = chosen(); if (!x || S.busy) return; S.busy = true; syncCal(lich.newLink(x)).then((ok) => { S.busy = false; if (ok) toast(`Đã nối lịch ${x.title}: ${sess().length} buổi.`); render(); }); }
+    else if (a === 'calSync') syncCal(null, false).then((ok) => { if (!ok && !S.calWait) toast(S.calErr || (S.calGone ? 'Không còn thấy lớp này trên đảo.' : 'Lịch đã khớp với Thinh\'s Island.')); render(); });
+    else if (a === 'calForce') { const w = S.calWait; syncCal(w && w.link, true).then(() => render()); }
+    else if (a === 'calLater') { S.calWait = null; render(); }
+    else if (a === 'calCut') { if (!arm(t, 'Ngắt nối? Lịch giữ nguyên')) return; dd.patchDD(S.gid, { link: null }).then((d) => { S.dd[S.gid] = d; S.offAsk = null; S.calPick = ''; toast('Đã ngắt nối, từ giờ sửa buổi bằng tay.'); render(); needRows(); }).catch((er) => toast(er.message)); }
+    else if (a === 'offNo') { S.offAsk = null; render(); }
     else if (a === 'delNo') { S.del = null; render(); }
     else if (a === 'delYes') deleteClass();
     else if (a === 'selfOn') setOpt({ selfReg: true }).then(() => { toast('Đã bật. Bấm “Mở QR điểm danh” để chiếu lên lớp.'); render(); }).catch(() => {});
@@ -698,6 +812,8 @@ export function mountGiaoVu(host, opts = {}) {
       dd.deleteDD(S.gid).then(() => { delete S.dd[S.gid]; S.data = null; S.mm = {}; S.tab = 'grid'; toast('Đã tắt điểm danh lớp này.'); render(); }).catch((er) => toast(er.message));
     }
   }
+  // đọc lịch trên đảo khi cần hiện ô chọn lớp
+  function needRows() { if (S.rows || S.calErr || !S.gid || (ddc() && S.tab !== 'settings')) return; loadRows().then(() => { if (!dead) render(); }); }
   const defN = () => Math.max(1, Math.ceil(studs().length / (+opt().grpMax || 5)) || 8);
   const armed = new WeakMap();
   function arm(btn, label) { if (armed.get(btn)) return true; armed.set(btn, 1); const old = btn.textContent; btn.textContent = label; setTimeout(() => { armed.delete(btn); if (btn.isConnected) btn.textContent = old; }, 3500); return false; }
@@ -716,6 +832,12 @@ export function mountGiaoVu(host, opts = {}) {
     const f = e.target; if (!host.contains(f) || !f.id || !f.id.startsWith('gv_')) return;
     e.preventDefault(); const F = new FormData(f);
     if (f.id === 'gv_enable' || f.id === 'gv_regen') {
+      if (f.id === 'gv_enable' && S.rows && chosen()) {
+        const x = chosen(), no = !(gb().students || []).length, p = lich.planOf({}, S.rows, lich.newLink(x)); if (!p || p.gone) { toast('Lớp này không còn buổi nào trên đảo.'); return; }
+        const d = { opt: { ...dd.DEF_OPT, selfReg: no }, ...p.patch };
+        try { await dd.saveDD(S.gid, d); S.dd[S.gid] = d; if (no) S.tab = 'grid'; toast(`Đã bật điểm danh theo lịch ${x.title}: ${p.patch.sessions.length} buổi.`); await openClass(S.gid); } catch (er) { toast(er.message); }
+        return;
+      }
       const list = dd.weekly(String(F.get('start')), Math.max(1, Math.min(60, +F.get('n') || 15)), Math.max(1, +F.get('step') || 7));
       if (f.id === 'gv_enable') {
         const no = !(gb().students || []).length, d = { opt: { ...dd.DEF_OPT, selfReg: no }, sessions: list };
@@ -723,6 +845,15 @@ export function mountGiaoVu(host, opts = {}) {
         try { await dd.saveDD(S.gid, d); S.dd[S.gid] = d; toast('Đã bật điểm danh. Xem tab Cài đặt để bật thêm phiếu xin nghỉ, Trễ, đầu giờ ★.'); await openClass(S.gid); } catch (er) { toast(er.message); }
       } else applySessions(list);
       return;
+    }
+    if (f.id === 'gv_off') {
+      const A = S.offAsk, ev = (S.rows || []).find((x) => x.id === A.id), date = String(F.get('date') || ''); if (!ev || S.busy) return;
+      if (date && date === A.d) { toast('Ngày bù trùng với ngày nghỉ.'); return; }
+      const k = sess().indexOf(A.d), n = A.mk || k < 0 ? 0 : Object.values(S.mm).filter((m) => m[k] && (m[k].cg || m[k].dg)).length, btn = e.submitter || f.querySelector('[type=submit]');
+      if (n && !arm(btn, `Buổi này có ${n} dấu, vẫn cho nghỉ?`)) return; if (liveOpen()) { toast(OFF_ERR.live); return; }
+      S.busy = true; setSave('Đang lưu…');
+      let r = A.mk ? { ok: true } : await cancelEvent(ev.id, String(F.get('reason') || '')); if (r.ok && date) r = await addMakeup(ev, { date, start: String(F.get('start') || ''), end: String(F.get('end') || ''), place: String(F.get('place') || '') });
+      if (!r.ok) toast(r.error || 'Chưa lưu được.'); S.offAsk = null; await syncCal(null, n > 0); S.busy = false; setSave(r.ok ? 'Đã lưu' : 'Lỗi lưu', !r.ok); render(); return;
     }
     if (f.id === 'gv_addses') { const d = String(F.get('d')); if (sess().includes(d)) { toast('Ngày này đã có trong lịch.'); return; } applySessions([...sess(), d]); return; }
     if (f.id === 'gv_push') { pushToCouncil(String(F.get('kind')), String(F.get('col'))); return; }
@@ -762,10 +893,11 @@ export function mountGiaoVu(host, opts = {}) {
       if (t.dataset.opt) { d.opt[t.dataset.opt] = t.checked; if (t.dataset.opt === 'grpOpen' && t.checked && !+d.opt.grpN) d.opt.grpN = defN(); }
       else if (/^grp/.test(t.dataset.num)) { const v = Math.round(+t.value); if (isNaN(v)) return; d.opt[t.dataset.num] = Math.max(+t.min, Math.min(+t.max, v)); }
       else { const v = parseFloat(t.value); if (isNaN(v)) return; d.opt[t.dataset.num] = v; }
-      S.dd[S.gid] = d; setSave('Đang lưu…'); dd.saveDD(S.gid, d).then(() => setSave('Đã lưu')).catch((er) => { setSave('Lỗi lưu', true); toast(er.message); });
-      if (t.dataset.opt === 'leave' && !t.checked && S.tab === 'leave') S.tab = 'settings';
+      S.dd[S.gid] = d; setSave('Đang lưu…'); dd.patchDD(S.gid, { opt: d.opt }).then(() => setSave('Đã lưu')).catch((er) => { setSave('Lỗi lưu', true); toast(er.message); });
+      if (t.dataset.opt === 'leave' && t.checked) toast('Đã bật. Form và link cho sinh viên nằm ở tab Phiếu xin nghỉ.');
       render(); return;
     }
+    if (t.dataset.calpick) { S.calPick = t.value; t.blur(); render(); return; }
     if (t.dataset.gmv) {
       const v = t.value; if (!v) return; t.blur(); const sid = t.dataset.gmv; let l = '';
       if (v === 'new') { let n = 0; groupMap().list.forEach(([x]) => { const m = x.match(/(\d+)\s*$/); if (m) n = Math.max(n, +m[1]); }); l = 'Nhóm ' + (n + 1); if (n + 1 > (+opt().grpN || 0)) setOpt({ grpN: n + 1 }).catch(() => {}); } else if (v !== 'out') l = v.slice(2);
@@ -800,6 +932,8 @@ export function mountGiaoVu(host, opts = {}) {
     if ((live && tick % 4 === 0) || tick % 30 === 0) {
       try {
         if (tick % 30 === 0) {
+          const nd = await dd.getDD(S.gid); // v147: lịch vừa đổi ở Thinh's Island (tab khác)
+          if (nd && !pending.size && !S.busy && JSON.stringify(nd.sessions) !== JSON.stringify(sess()) && !root.querySelector('input:focus,textarea:focus,select:focus')) { S.dd[S.gid] = nd; await openClass(S.gid); return; }
           const r = await dd.loadClass(S.gid); S.data = r;
           if (r.live) { if (!S.live || S.live.secret !== r.live.secret) S.live = { ...r.live }; else { S.live.closed = r.live.closed; S.live.until = r.live.until; } }
           else if (S.live && S.live.gid === S.gid) S.live.closed = true;

@@ -38,7 +38,8 @@ export default function DiemDanhPage() {
 
   useEffect(() => {
     if (!document.querySelector('link[data-ws-fonts]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = FONTS; l.dataset.wsFonts = '1'; document.head.appendChild(l); }
-    const q = new URLSearchParams(location.search); param.current = { l: q.get('l'), m: (q.get('m') || '').replace(/\D/g, '').slice(0, 4) || null, g: q.get('g') === '1', used: false };
+    const q = new URLSearchParams(location.search); param.current = { l: q.get('l'), m: (q.get('m') || '').replace(/\D/g, '').slice(0, 4) || null, g: q.get('g') === '1', p: q.get('p') === '1', used: false };
+    if (param.current.p) setOpenLeave(true); // v147: link thẳng tới form xin nghỉ
     (async () => {
       const P = param.current;
       if (P.l && dd.ddReady()) { try { const x = await dd.gate(P.l, P.m); if (x && x.ok) { gateRef.current = x; setGate(x); } } catch (e) { /* chưa có dd_gate: chạy như cũ */ } }
@@ -133,13 +134,13 @@ export default function DiemDanhPage() {
       <div className="ddp-wrap">
         <header className="ddp-head">
           <div className="ddp-logo">KNOWORLD · ĐIỂM DANH</div>
-          {!me ? (gate && (gate.self || gate.grp || gate.live) ? <><h1>{gate.name}</h1><p>{gate.course ? `${gate.course}. ` : ''}{gate.self && param.current.m ? 'Điền MSSV và họ tên đầy đủ có dấu để ghi tên vào lớp và điểm danh.' : param.current.g ? 'Nhập MSSV và họ tên để chọn nhóm.' : 'Nhập MSSV và họ tên để điểm danh.'}</p></>
+          {!me ? (gate && (gate.self || gate.grp || gate.live || param.current.p) ? <><h1>{gate.name}</h1><p>{gate.course ? `${gate.course}. ` : ''}{gate.self && param.current.m ? 'Điền MSSV và họ tên đầy đủ có dấu để ghi tên vào lớp và điểm danh.' : param.current.p ? 'Nhập MSSV và họ tên để gửi phiếu xin nghỉ.' : param.current.g ? 'Nhập MSSV và họ tên để chọn nhóm.' : 'Nhập MSSV và họ tên để điểm danh.'}</p></>
             : <><h1>Xem điểm danh</h1><p>Nhập MSSV và họ tên, hệ thống tự tìm các lớp của bạn.</p></>)
             : <><h1>Chào {me.name}</h1><p><span className="mono">{me.mssv}</span> · {me.classes.length} lớp · <button type="button" className="ddp-link" onClick={logout}>Thoát</button></p></>}
         </header>
         {!ready ? <p className="ddp-hint" style={{ textAlign: 'center' }}>Đang mở…</p>
           : !dd.ddReady() ? <p className="ddp-err">Trang điểm danh chưa kết nối máy chủ.</p>
-          : !me ? <Gate busy={busy} err={err} onSubmit={login} cta={!gate ? '' : gate.self && param.current.m ? 'Ghi tên và điểm danh' : param.current.g ? 'Chọn nhóm' : param.current.m ? 'Điểm danh' : ''} strict={!!(gate && gate.self && param.current.m)} />
+          : !me ? <Gate busy={busy} err={err} onSubmit={login} cta={!gate ? '' : gate.self && param.current.m ? 'Ghi tên và điểm danh' : param.current.p ? 'Mở phiếu xin nghỉ' : param.current.g ? 'Chọn nhóm' : param.current.m ? 'Điểm danh' : ''} strict={!!(gate && gate.self && param.current.m)} />
           : (
             <>
               <div className="ddp-sess">🔒 Phiên này chỉ dùng để xem điểm danh. Bạn <b>chưa</b> đăng nhập Knoworld. Muốn vào Knoworld thì đăng ký/đăng nhập riêng.</div>
@@ -154,7 +155,7 @@ export default function DiemDanhPage() {
                 </nav>
               )}
               {vErr ? <p className="ddp-err">{vErr}</p> : !v ? <p className="ddp-hint" style={{ textAlign: 'center' }}>Đang tải bảng điểm danh…</p>
-                : <ClassView v={v} ckMsg={ckMsg} onCheckin={doCheckin} lvMsg={lvMsg} onLeave={sendLeave} openLeave={openLeave} setOpenLeave={setOpenLeave} initCode={param.current.m} grMsg={grMsg} onGroup={pickGroup} toGroup={param.current.g} />}
+                : <ClassView v={v} ckMsg={ckMsg} onCheckin={doCheckin} lvMsg={lvMsg} onLeave={sendLeave} openLeave={openLeave} setOpenLeave={setOpenLeave} initCode={param.current.m} grMsg={grMsg} onGroup={pickGroup} toGroup={param.current.g} toLeave={param.current.p} />}
             </>
           )}
       </div>
@@ -174,7 +175,7 @@ function Gate({ busy, err, onSubmit, cta, strict }) {
   );
 }
 
-function ClassView({ v, ckMsg, onCheckin, lvMsg, onLeave, openLeave, setOpenLeave, initCode, grMsg, onGroup, toGroup }) {
+function ClassView({ v, ckMsg, onCheckin, lvMsg, onLeave, openLeave, setOpenLeave, initCode, grMsg, onGroup, toGroup, toLeave }) {
   const o = dd.optOf(v), ss = v.sessions || [], mm = dd.markMap(v.marks), meSid = v.me, today = dd.todayISO();
   const st = dd.stats(o, mm[meSid]);
   const L = v.live, mine = L ? (mm[meSid] || {})[L.k] || {} : {};
@@ -187,6 +188,9 @@ function ClassView({ v, ckMsg, onCheckin, lvMsg, onLeave, openLeave, setOpenLeav
   const R = v.roster || [], my = R.find((x) => x.sid === meSid) || {}, hasG = !!o.grpOpen || !!my.grp, gRef = useRef(null), jumped = useRef(false);
   const gNames = [...new Set([...(o.grpOpen ? Array.from({ length: +o.grpN || 0 }, (_, i) => `Nhóm ${i + 1}`) : []), ...R.map((x) => x.grp).filter(Boolean)])].sort((a, b) => a.localeCompare(b, 'vi', { numeric: true }));
   useEffect(() => { if (toGroup && hasG && !jumped.current && gRef.current) { jumped.current = true; gRef.current.scrollIntoView({ block: 'start' }); } }, [toGroup, hasG]);
+  // v147: link xin nghỉ + ngày nghỉ, ngày bù
+  const lRef = useRef(null), lJump = useRef(false), mk = (v.cal && v.cal.mk) || {}, offs = (v.cal && v.cal.off) || [], fd = (d) => `${dd.wday(d)} ${dd.fmtD(d)}`;
+  useEffect(() => { if (toLeave && !lJump.current && lRef.current) { lJump.current = true; lRef.current.scrollIntoView({ block: 'start' }); } }, [toLeave, o.leave]);
   const tableRef = useRef(null);
   useEffect(() => { // cuộn bảng tới buổi hôm nay
     const el = tableRef.current; if (!el) return; const th = el.querySelector('th.cur'); if (th) el.scrollLeft = Math.max(0, th.offsetLeft - 260);
@@ -244,7 +248,7 @@ function ClassView({ v, ckMsg, onCheckin, lvMsg, onLeave, openLeave, setOpenLeav
       </div>
 
       {o.leave ? (
-        <details className="ddp-box" open={openLeave} onToggle={(e) => setOpenLeave(e.currentTarget.open)}>
+        <details className="ddp-box" ref={lRef} open={openLeave} onToggle={(e) => setOpenLeave(e.currentTarget.open)}>
           <summary>📝 Gửi phiếu xin nghỉ <span className="ddp-hint">· còn {left} lượt</span></summary>
           <div className="ddp-lv">
             {(v.leaves || []).length ? (
@@ -252,7 +256,7 @@ function ClassView({ v, ckMsg, onCheckin, lvMsg, onLeave, openLeave, setOpenLeav
             ) : null}
             {left > 0 && future.length ? (
               <form className="ddp-lvform" onSubmit={onLeave}>
-                <label className="ddp-lab">Buổi xin nghỉ<select className="ddp-in" name="k">{future.map((i) => <option key={i} value={i}>Buổi {i + 1} · {dd.wday(ss[i])} {dd.fmtD(ss[i])}{ss[i] === today ? ' (hôm nay)' : ''}</option>)}</select></label>
+                <label className="ddp-lab">Buổi xin nghỉ<select className="ddp-in" name="k">{future.map((i) => <option key={i} value={i}>Buổi {i + 1} · {dd.wday(ss[i])} {dd.fmtD(ss[i])}{ss[i] === today ? ' (hôm nay)' : ''}{mk[ss[i]] != null ? ' (học bù)' : ''}</option>)}</select></label>
                 <label className="ddp-lab">Lý do<textarea className="ddp-in" name="reason" rows={3} maxLength={1000} required /></label>
                 <label className="ddp-lab">Link minh chứng (không bắt buộc)<input className="ddp-in" name="proof" maxLength={500} placeholder="Ảnh giấy khám, lịch thực tập…" /></label>
                 <button className="ddp-btn pri" type="submit">Gửi phiếu</button>
@@ -262,7 +266,9 @@ function ClassView({ v, ckMsg, onCheckin, lvMsg, onLeave, openLeave, setOpenLeav
             {lvMsg ? <div className={lvMsg.ok ? 'ddp-ok' : lvMsg.ok === false ? 'ddp-err' : 'ddp-hint'}>{lvMsg.text}</div> : null}
           </div>
         </details>
-      ) : null}
+      ) : toLeave ? <p className="ddp-hint" style={{ textAlign: 'center' }}>Lớp này hiện không nhận phiếu xin nghỉ.</p> : null}
+
+      {offs.length ? <section className="ddp-box"><h3>📅 Lịch nghỉ, học bù</h3>{offs.map((x) => <div key={x.d} className="ddp-off"><span>Nghỉ {fd(x.d)}</span><b>{x.to && x.to.length ? `Bù ${x.to.map(fd).join(', ')}` : 'Chưa có ngày bù'}</b></div>)}</section> : null}
 
       <section className="ddp-box">
         <h3>Bảng điểm danh cả lớp <small>dòng của bạn được tô sáng</small></h3>
@@ -273,7 +279,7 @@ function ClassView({ v, ckMsg, onCheckin, lvMsg, onLeave, openLeave, setOpenLeav
         {!ss.length ? <p className="ddp-hint">Lớp chưa có lịch buổi học.</p> : (
           <div className="ddp-gwrap" ref={tableRef}>
             <table className="ddp-g">
-              <thead><tr><th className="sl">#</th><th className="sl2">Sinh viên</th>{ss.map((d, i) => <th key={i} className={d === today ? 'cur' : ''}><b>B{i + 1}</b>{dd.fmtD(d)}</th>)}<th>Có mặt</th>{o.early ? <th>Điểm cộng</th> : null}</tr></thead>
+              <thead><tr><th className="sl">#</th><th className="sl2">Sinh viên</th>{ss.map((d, i) => <th key={i} className={d === today ? 'cur' : ''}><b>B{i + 1}</b>{dd.fmtD(d)}{mk[d] != null ? <em className="ddp-mk">bù</em> : null}</th>)}<th>Có mặt</th>{o.early ? <th>Điểm cộng</th> : null}</tr></thead>
               <tbody>
                 {(v.roster || []).map((x, i) => {
                   const t = dd.stats(o, mm[x.sid]);
