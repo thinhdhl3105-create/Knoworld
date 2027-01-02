@@ -487,26 +487,28 @@ export function mountGiaoVu(host, opts = {}) {
 
   function leaveTab() {
     const o = opt(), ss = sess(), by = new Map(studs().map((s) => [s.id, s]));
-    const list = [...((S.data && S.data.leaves) || [])].sort((a, b) => (a.status === 'new' ? 0 : 1) - (b.status === 'new' ? 0 : 1) || (b.created_at || '').localeCompare(a.created_at || ''));
-    const head = `<section class="box"><h3>Form xin nghỉ cho sinh viên <small>Nằm ở trang điểm danh của sinh viên, mục “Gửi phiếu xin nghỉ”</small></h3>
+    // v148: các ngày gửi trong cùng một phiếu (cùng bạn, cùng lý do, gửi sát nhau) gom vào một thẻ
+    const cards = []; [...((S.data && S.data.leaves) || [])].sort((a, b) => (b.created_at || '').localeCompare(a.created_at || '')).forEach((l) => {
+      const C = cards.find((c) => c[0].sid === l.sid && c[0].reason === l.reason && c[0].proof === l.proof && Math.abs(new Date(c[0].created_at) - new Date(l.created_at)) < 120000); if (C) C.push(l); else cards.push([l]);
+    });
+    cards.forEach((C) => C.sort((a, b) => a.k - b.k)); const nw = (C) => (C.some((l) => l.status === 'new') ? 0 : 1); cards.sort((a, b) => nw(a) - nw(b));
+    const head = `<section class="box"><h3>Phiếu xin nghỉ của lớp ${esc(gb().name)} <small>Một link dùng cho cả lớp, cả học kỳ</small></h3>
       <div class="gv-lvset"><div style="display:grid;gap:12px;align-content:start">
         <label class="gv-sw"><input type="checkbox" class="gv-tg" data-opt="leave" ${o.leave ? 'checked' : ''}><span><b>${o.leave ? 'Đang nhận phiếu xin nghỉ' : 'Nhận phiếu xin nghỉ'}</b><span class="hint">Sinh viên gửi, bạn duyệt ở mục dưới. Được duyệt thì ghi P, tính là có mặt.</span>${o.leave ? `<span class="gv-sub">Tối đa <input class="in mono" type="number" data-num="leaveMax" value="${o.leaveMax}" step="1" min="0" max="10"> lần / học kỳ</span>` : ''}</span></label>
         ${o.leave ? `<div class="gv-share"><div class="gv-qr" id="gv_lvQR"></div><div style="display:grid;gap:8px;min-width:0"><code class="mono" style="font-size:12.5px;color:var(--info);word-break:break-all">${esc(leaveURL())}</code>
           <div class="acts"><button class="btn sm pri" data-act="lvLink">Sao chép link</button><button class="btn sm" data-act="lvMsg">Sao chép tin nhắn kèm link</button><a class="btn sm" href="${esc(leaveURL())}" target="_blank" rel="noopener">Mở trang thật ↗</a></div>
-          <p class="hint" style="margin:0">Sinh viên bấm link, nhập MSSV + họ tên là tới thẳng form của lớp này.${o.share ? '' : ' <b style="color:var(--warn)">Lớp đang tắt “Cho sinh viên xem” nên link chưa vào được.</b>'}</p></div></div>` : ''}
+          <p class="hint" style="margin:0">Chỉ cần gửi link này <b>một lần</b>. Ai cần nghỉ thì mở link, nhập MSSV + họ tên, chọn ngày rồi ghi lý do. Ngày nghỉ, ngày bù đổi thì phiếu tự đổi theo.${o.share ? '' : ' <b style="color:var(--warn)">Lớp đang tắt “Cho sinh viên xem” nên link chưa vào được.</b>'}</p></div></div>` : ''}
       </div>
       <div class="gv-phone${o.leave ? '' : ' off'}" aria-label="Xem trước form xin nghỉ"><small>Sinh viên thấy như thế này</small><b>📝 Gửi phiếu xin nghỉ <span class="hint">· còn ${o.leaveMax} lượt</span></b>
-        <span class="lab">Buổi xin nghỉ</span><div class="fk">${(() => { const i = ss.findIndex((d) => d >= dd.todayISO()); return i < 0 ? 'Không còn buổi nào' : `Buổi ${i + 1} · ${wday(ss[i])} ${fmtD(ss[i])} ▾`; })()}</div>
+        <span class="lab">Chọn ngày xin nghỉ</span><div class="fdays">${(() => { const up = ss.map((d, i) => [d, i]).filter(([d]) => d >= dd.todayISO()); return up.slice(0, 6).map(([d, i], n) => `<span class="${n === 1 || up.length === 1 ? 'on' : ''}"><b>${wday(d)} ${fmtD(d)}</b><small>Buổi ${i + 1}</small></span>`).join('') + (up.length > 6 ? `<span class="more">+${up.length - 6} ngày</span>` : '') || '<span class="hint">Không còn buổi nào</span>'; })()}</div>
         <span class="lab">Lý do (bắt buộc)</span><div class="fk ta"></div><span class="lab">Link minh chứng (không bắt buộc)</span><div class="fk hint">Ảnh giấy khám, lịch thực tập…</div><div class="fb">Gửi phiếu</div>
         <span class="hint">Gửi phiếu chưa có nghĩa là được phép. Thầy xem rồi mới đánh dấu P, và P được tính là có mặt.</span></div></div></section>`;
     return `${head}<section class="box"><h3>Phiếu xin nghỉ sinh viên gửi <small>Bạn đọc rồi tự quyết. “Đánh dấu Có phép” sẽ ghi P vào buổi đó.</small></h3>
-      <div class="gv-lv">${list.length ? list.map((l) => { const s = by.get(l.sid) || { name: '(SV đã rời lớp)', mssv: '' }; const used = usedP(l.sid, l.k), full = used >= o.leaveMax;
-        return `<div class="gv-lvi${l.status !== 'new' ? ' done' : ''}"><div>
-          <div class="gv-meta"><b>${esc(s.name)}</b><span class="mono">${esc(s.mssv)}</span><span class="pill" style="color:var(--info);border-color:color-mix(in srgb,var(--info) 45%,transparent)">Buổi ${l.k + 1}${ss[l.k] ? ' · ' + fmtD(ss[l.k]) : ''}</span>
-          <span class="pill ${full && l.status === 'new' ? 'bad' : 'warn'}">Đã dùng ${usedP(l.sid, -1)}/${o.leaveMax} lượt</span><span>${new Date(l.created_at).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>
-          ${l.status === 'done' ? '<span class="pill ok">Đã đánh dấu P</span>' : l.status === 'skip' ? '<span class="pill bad">Không duyệt</span>' : ''}</div>
-          <p>${esc(l.reason)}</p>${l.proof ? `<div class="hint">📎 ${/^https?:\/\//.test(l.proof) ? `<a href="${esc(l.proof)}" target="_blank" rel="noopener" style="color:var(--info)">${esc(l.proof)}</a>` : esc(l.proof)}</div>` : ''}
-        </div><div class="gv-lvacts">${l.status === 'new' ? `<button class="btn sm pri" data-lv="ok" data-id="${l.id}" ${full ? 'disabled' : ''}>${full ? 'Hết lượt phép' : 'Đánh dấu Có phép'}</button><button class="btn sm ghost" data-lv="no" data-id="${l.id}">Không duyệt</button>` : `<button class="btn sm ghost" data-lv="undo" data-id="${l.id}">Hoàn tác</button>`}</div></div>`; }).join('') : '<p class="hint">Chưa có phiếu nào.</p>'}</div></section>`;
+      <div class="gv-lv">${cards.length ? cards.map((C) => { const l0 = C[0], s = by.get(l0.sid) || { name: '(SV đã rời lớp)', mssv: '' }, wait = C.some((l) => l.status === 'new');
+        return `<div class="gv-lvi one${wait ? '' : ' done'}"><div>
+          <div class="gv-meta"><b>${esc(s.name)}</b><span class="mono">${esc(s.mssv)}</span><span class="pill warn">Đã dùng ${usedP(l0.sid, -1)}/${o.leaveMax} lượt</span><span>gửi ${new Date(l0.created_at).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span></div>
+          <p>${esc(l0.reason)}</p>${l0.proof ? `<div class="hint">📎 ${/^https?:\/\//.test(l0.proof) ? `<a href="${esc(l0.proof)}" target="_blank" rel="noopener" style="color:var(--info)">${esc(l0.proof)}</a>` : esc(l0.proof)}</div>` : ''}</div>
+          <div class="gv-lvdays">${C.map((l) => { const full = usedP(l.sid, l.k) >= o.leaveMax; return `<div><span><b>${ss[l.k] ? `${wday(ss[l.k])} ${fmtD(ss[l.k])}` : ''}</b> <span class="hint">buổi ${l.k + 1}</span> ${l.status === 'done' ? '<span class="pill ok">Đã đánh dấu P</span>' : l.status === 'skip' ? '<span class="pill bad">Không duyệt</span>' : ''}</span><span class="gv-lvacts">${l.status === 'new' ? `<button class="btn sm pri" data-lv="ok" data-id="${l.id}" ${full ? 'disabled' : ''}>${full ? 'Hết lượt phép' : 'Đánh dấu Có phép'}</button><button class="btn sm ghost" data-lv="no" data-id="${l.id}">Không duyệt</button>` : `<button class="btn sm ghost" data-lv="undo" data-id="${l.id}">Hoàn tác</button>`}</span></div>`; }).join('')}</div></div>`; }).join('') : '<p class="hint">Chưa có phiếu nào.</p>'}</div></section>`;
   }
 
   function visitsTab() {
@@ -761,7 +763,7 @@ export function mountGiaoVu(host, opts = {}) {
     }
     else if (a === 'clearSes') { if (arm(t, 'Bấm lần nữa để xoá hết')) clearSession(); }
     else if (a === 'lvLink') { navigator.clipboard?.writeText(leaveURL()).then(() => toast('Đã sao chép link xin nghỉ.')).catch(() => toast(leaveURL())); }
-    else if (a === 'lvMsg') { const g = gb(), x = `Các bạn lớp ${g.name}${g.course ? ` (${g.course})` : ''} cần xin nghỉ thì điền phiếu ở đây: ${leaveURL()}\nNhập MSSV + họ tên, chọn buổi và ghi lý do. Mỗi bạn tối đa ${opt().leaveMax} lần trong học kỳ. Phiếu được duyệt mới tính là có phép.`; navigator.clipboard?.writeText(x).then(() => toast('Đã sao chép tin nhắn, dán vào nhóm lớp.')).catch(() => toast(x)); }
+    else if (a === 'lvMsg') { const g = gb(), x = `Các bạn lớp ${g.name}${g.course ? ` (${g.course})` : ''} cần xin nghỉ thì điền phiếu ở đây: ${leaveURL()}\nLink này dùng cho cả học kỳ. Nhập MSSV + họ tên, chọn ngày xin nghỉ và ghi lý do. Mỗi bạn tối đa ${opt().leaveMax} buổi trong học kỳ. Phiếu được duyệt mới tính là có phép.`; navigator.clipboard?.writeText(x).then(() => toast('Đã sao chép tin nhắn, dán vào nhóm lớp.')).catch(() => toast(x)); }
     else if (a === 'calLink') { const x = chosen(); if (!x || S.busy) return; S.busy = true; syncCal(lich.newLink(x)).then((ok) => { S.busy = false; if (ok) toast(`Đã nối lịch ${x.title}: ${sess().length} buổi.`); render(); }); }
     else if (a === 'calSync') syncCal(null, false).then((ok) => { if (!ok && !S.calWait) toast(S.calErr || (S.calGone ? 'Không còn thấy lớp này trên đảo.' : 'Lịch đã khớp với Thinh\'s Island.')); render(); });
     else if (a === 'calForce') { const w = S.calWait; syncCal(w && w.link, true).then(() => render()); }

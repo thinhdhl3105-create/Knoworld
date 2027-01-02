@@ -120,12 +120,15 @@ export default function DiemDanhPage() {
   }
   async function sendLeave(e) {
     e.preventDefault(); const F = new FormData(e.target);
+    const form = e.target, ks = F.getAll('k').map(Number); // v148: một phiếu chọn được nhiều ngày
+    if (!ks.length) { setLvMsg({ ok: false, text: 'Chọn ít nhất một ngày xin nghỉ.' }); return; }
     setLvMsg({ ok: null, text: 'Đang gửi…' });
+    let sent = 0, bad = '';
     try {
-      const r = await dd.leave(gid, me.mssv, me.typed, +F.get('k'), String(F.get('reason') || ''), String(F.get('proof') || ''));
-      if (!r.ok) { setLvMsg({ ok: false, text: LV_ERR[r.err] || 'Không gửi được, thử lại nhé.' }); return; }
-      setLvMsg({ ok: true, text: 'Đã gửi phiếu. Thầy sẽ xem và đánh dấu.' }); e.target.reset(); load(gid, false);
-    } catch (er) { setLvMsg({ ok: false, text: er.message }); }
+      for (const k of ks) { const r = await dd.leave(gid, me.mssv, me.typed, k, String(F.get('reason') || ''), String(F.get('proof') || '')); if (r.ok) sent++; else { bad = LV_ERR[r.err] || 'Không gửi được, thử lại nhé.'; break; } }
+    } catch (er) { bad = er.message; }
+    if (sent) { form.reset(); await load(gid, false); }
+    setLvMsg(bad ? { ok: false, text: sent ? `Đã gửi ${sent}/${ks.length} ngày. ${bad}` : bad } : { ok: true, text: `Đã gửi phiếu xin nghỉ ${sent} ngày. Thầy sẽ xem và đánh dấu.` });
   }
   function logout() { writeLS(null); setMe(null); setV(null); setGid(null); counted.current = new Set(); }
 
@@ -256,7 +259,9 @@ function ClassView({ v, ckMsg, onCheckin, lvMsg, onLeave, openLeave, setOpenLeav
             ) : null}
             {left > 0 && future.length ? (
               <form className="ddp-lvform" onSubmit={onLeave}>
-                <label className="ddp-lab">Buổi xin nghỉ<select className="ddp-in" name="k">{future.map((i) => <option key={i} value={i}>Buổi {i + 1} · {dd.wday(ss[i])} {dd.fmtD(ss[i])}{ss[i] === today ? ' (hôm nay)' : ''}{mk[ss[i]] != null ? ' (học bù)' : ''}</option>)}</select></label>
+                <fieldset className="ddp-days"><legend>Chọn ngày xin nghỉ{left > 1 ? ` (chọn được tối đa ${left} ngày)` : ''}</legend>
+                  <div>{future.map((i) => <label key={i}><input type="checkbox" name="k" value={i} onChange={(e) => { const f = e.target.form, n = f.querySelectorAll('input[name=k]:checked').length; if (n > left) { if (left === 1) f.querySelectorAll('input[name=k]').forEach((x) => { x.checked = x === e.target; }); else e.target.checked = false; } }} /><span><b>{dd.wday(ss[i])} {dd.fmtD(ss[i])}</b><small>Buổi {i + 1}{ss[i] === today ? ' · hôm nay' : ''}{mk[ss[i]] != null ? ' · học bù' : ''}</small></span></label>)}</div>
+                </fieldset>
                 <label className="ddp-lab">Lý do<textarea className="ddp-in" name="reason" rows={3} maxLength={1000} required /></label>
                 <label className="ddp-lab">Link minh chứng (không bắt buộc)<input className="ddp-in" name="proof" maxLength={500} placeholder="Ảnh giấy khám, lịch thực tập…" /></label>
                 <button className="ddp-btn pri" type="submit">Gửi phiếu</button>

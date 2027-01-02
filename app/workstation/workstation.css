@@ -956,6 +956,14 @@ body.hd-shooting img{display:inline!important;max-width:none!important} /* html2
 .wsx .gvx .gv-phone>small{color:var(--muted);font-size:11.5px;text-align:center}
 .wsx .gvx .gv-phone .lab{margin-top:4px}
 .wsx .gvx .gv-phone .fk{border:1px solid var(--rule);border-radius:9px;padding:9px 11px;font-size:13.5px}
+.wsx .gvx .gv-phone .fdays{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.wsx .gvx .gv-phone .fdays span{display:grid;place-content:center;text-align:center;border:1px solid var(--rule);border-radius:9px;padding:6px 4px;font-size:12.5px}
+.wsx .gvx .gv-phone .fdays small{color:var(--muted);font-size:10.5px}
+.wsx .gvx .gv-phone .fdays .on{border-color:var(--lamp);background:color-mix(in srgb,var(--lamp) 18%,transparent)}
+.wsx .gvx .gv-phone .fdays .more,.wsx .gvx .gv-phone .fdays .hint{grid-column:1/-1;border:0;color:var(--muted);padding:0}
+.wsx .gvx .gv-lvi.one{grid-template-columns:1fr}
+.wsx .gvx .gv-lvdays{display:grid;border-top:1px solid var(--rule)}
+.wsx .gvx .gv-lvdays>div{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 0 0}
 .wsx .gvx .gv-phone .ta{min-height:58px}
 .wsx .gvx .gv-phone .fb{background:var(--lamp);color:var(--lamp-ink);border-radius:10px;padding:9px;text-align:center;font-weight:700;font-size:13.5px;margin-top:4px}
 /* v146: xoá lớp, tự điền, nhóm */
